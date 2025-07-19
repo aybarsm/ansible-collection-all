@@ -1,0 +1,9 @@
+- name: Run ansible.builtin.debug Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.debug:
+    msg: "{{ item.msg | default(omit) }}"
+    var: "{{ item.var | default(omit) }}"
+    verbosity: "{{ item.verbosity | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  register: handler__exec_debug
+  tags: always

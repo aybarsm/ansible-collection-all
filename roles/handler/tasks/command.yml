@@ -1,0 +1,16 @@
+- name: Run ansible.builtin.command Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.command:
+    argv: "{{ item.argv | default(omit) }}"
+    chdir: "{{ item.chdir | default(omit) }}"
+    cmd: "{{ item.cmd | default(omit) }}"
+    creates: "{{ item.creates | default(omit) }}"
+    expand_argument_vars: "{{ item.expand_argument_vars | default(omit) }}"
+    free_form: "{{ item.free_form | default(omit) }}"
+    removes: "{{ item.removes | default(omit) }}"
+    stdin: "{{ item.stdin | default(omit) }}"
+    stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
+    strip_empty_ends: "{{ item.strip_empty_ends | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  register: handler__exec_command
+  tags: always

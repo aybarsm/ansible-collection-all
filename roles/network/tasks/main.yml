@@ -1,0 +1,40 @@
+---
+- name: Include Wireguard Tasks
+  ansible.builtin.include_tasks:
+    file: wireguard.yml
+  tags: never, wireguard
+
+# - name: Include systemd network tasks
+#   ansible.builtin.include_tasks:
+#     file: systemd.yml
+#   tags: [never, linux::network, network::systemd]
+
+# - name: Include udev rules tasks
+#   ansible.builtin.include_tasks:
+#     file: udev_rules.yml
+#   tags: [never, linux::network, network::udev_rules]
+
+# - name: Include interfaces tasks
+#   ansible.builtin.include_tasks:
+#     file: interfaces.yml
+#   tags: [never, linux::network, network::interfaces]
+
+# - name: Include posix sysctl tasks
+#   ansible.builtin.include_tasks:
+#     file: sysctl.yml
+#   tags: [never, linux::network, network::sysctl]
+
+# - name: Include hostname tasks
+#   ansible.builtin.include_tasks:
+#     file: hostname.yml
+#   tags: [never, linux::network, network::hostname]
+
+# - name: Include hosts tasks
+#   ansible.builtin.include_tasks:
+#     file: hosts.yml
+#   tags: [never, linux::network, network::hosts]
+
+# - name: Include iptables tasks
+#   ansible.builtin.include_tasks:
+#     file: iptables.yml
+#   tags: [never, linux::network, network::iptables]

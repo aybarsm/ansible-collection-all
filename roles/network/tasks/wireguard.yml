@@ -1,0 +1,64 @@
+---
+- name: Deploy Wireguard Interface Configurations
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.template:
+    attributes: "{{ item.attributes | default(omit) }}"
+    backup: "{{ item.backup | default(omit) }}"
+    block_end_string: "{{ item.block_end_string | default(omit) }}"
+    block_start_string: "{{ item.block_start_string | default(omit) }}"
+    comment_end_string: "{{ item.comment_end_string | default(omit) }}"
+    comment_start_string: "{{ item.comment_start_string | default(omit) }}"
+    dest: "{{ item.dest | default('/etc/wireguard/wg' + item_index + '.conf') }}"
+    follow: "{{ item.follow | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    lstrip_blocks: "{{ item.lstrip_blocks | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    newline_sequence: "{{ item.newline_sequence | default(omit) }}"
+    output_encoding: "{{ item.output_encoding | default(omit) }}"
+    owner: "{{ item.owner | default(omit) }}"
+    selevel: "{{ item.selevel | default(omit) }}"
+    serole: "{{ item.serole | default(omit) }}"
+    setype: "{{ item.setype | default(omit) }}"
+    seuser: "{{ item.seuser | default(omit) }}"
+    src: "{{ item.src | default('templates/etc/wireguard/wg.conf.j2') }}"
+    trim_blocks: "{{ item.trim_blocks | default(omit) }}"
+    unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
+    validate: "{{ item.validate | default(omit) }}"
+    variable_end_string: "{{ item.variable_end_string | default(omit) }}"
+    variable_start_string: "{{ item.variable_start_string | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ network__wireguard }}"
+  loop_control:
+    loop_var: item
+    index_var: item_index
+  when: network__wireguard | default([]) | length > 0
+  register: network__apply_wireguard
+  tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      network__apply_wireguard: "{{ network__apply_wireguard }}"
+  delegate_to: localhost
+
+# - name: Run ansible.builtin.service Module
+#   become: "{{ item._module.become | default(omit, true) }}"
+#   ansible.builtin.service:
+#     arguments: "{{ item.arguments | default(omit) }}"
+#     enabled: "{{ item.enabled | default(omit) }}"
+#     name: "{{ item.name }}"
+#     pattern: "{{ item.pattern | default(omit) }}"
+#     runlevel: "{{ item.runlevel | default(omit) }}"
+#     sleep: "{{ item.sleep | default(omit) }}"
+#     state: "{{ item.state | default(omit) }}"
+#     use: "{{ item.use | default(omit) }}"
+#   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+#   run_once: "{{ item._module.run_once | default(omit, true) }}"
+#   loop: "{{ network__wireguard_service }}"
+#   when: network__wireguard_service | default([]) | length > 0
+#   vars:
+#     wg__services: "{{ network__apply_wireguard.results | default([{}]) }}"
+#   register: network__apply_wireguard_service
+#   tags: always

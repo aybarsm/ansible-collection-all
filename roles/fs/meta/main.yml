@@ -1,0 +1,4 @@
+---
+allow_duplicates: true
+dependencies:
+  - role: aybarsm.all.role_helper

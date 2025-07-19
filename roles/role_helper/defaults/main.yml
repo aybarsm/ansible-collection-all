@@ -1,0 +1,2 @@
+---
+__r_hns: "{{ inventory_hostname }}"

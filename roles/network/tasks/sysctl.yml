@@ -1,0 +1,17 @@
+---
+- name: Deploy posix sysctl configuration
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.posix.sysctl:
+    ignoreerrors: "{{ item.ignoreerrors | default(omit) }}"
+    name: "{{ item.name }}"
+    reload: "{{ item.reload | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    sysctl_file: "{{ item.sysctl_file | default(omit) }}"
+    sysctl_set: "{{ item.sysctl_set | default(omit) }}"
+    value: "{{ item.value | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ network__sysctl }}"
+  when: network__sysctl | default([]) | length > 0
+  register: network__apply_sysctl
+  tags: always

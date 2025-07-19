@@ -1,0 +1,15 @@
+- name: Run ansible.builtin.systemd_service Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.systemd_service:
+    daemon_reexec: "{{ item.daemon_reexec | default(omit) }}"
+    daemon_reload: "{{ item.daemon_reload | default(omit) }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    masked: "{{ item.masked | default(omit) }}"
+    name: "{{ item.name | default(omit) }}"
+    no_block: "{{ item.no_block | default(omit) }}"
+    scope: "{{ item.scope | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  register: handler__exec_systemd_service
+  tags: always

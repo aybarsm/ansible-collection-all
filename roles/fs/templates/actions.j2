@@ -1,0 +1,45 @@
+{%- macro __fs_get_relative(__path) -%}
+{{ __path | regex_replace('^' + (fs__path_root | regex_escape), '') | trim('/') }}
+{%- endmacro -%}
+{%- macro __fs_get_host(__path) -%}
+{{ __path | regex_replace('^' + ([(fs__path_root | regex_escape), ('(' + (ansible_play_hosts | map('regex_escape') | join('|')) + ')'), '.*'] | path_join) + '$', '\\1') }}
+{%- endmacro -%}
+{%- macro __fs_get_base(__path) -%}
+{{ __path | regex_replace('^' + ([(fs__path_root | regex_escape), (__fs_get_host(__path) | regex_escape)] | path_join), '') }}
+{%- endmacro -%}
+{%- macro __fs_get_dest(__path) -%}
+{{ __fs_get_base(__path) | regex_replace('\\.j2$', '') }}
+{%- endmacro -%}
+{%- macro __fs_is_template(__path) -%}
+{{ __path is aybarsm.all.str_ends('.j2') }}
+{%- endmacro -%}
+{%- macro __fs_is_eligible(__path) -%}
+{{ __fs_get_dest(__path) is aybarsm.all.str_regex(fs__filter | aybarsm.all.str_cli(iterable=true)) if (fs__filter | aybarsm.all.str_cli(iterable=true)) | length > 0 else true }}
+{%- endmacro -%}
+{%- macro __fs_get_defaults(__dest, __mod) -%}
+{%-     set __fn_ret = [{}] -%}
+{%-     for __def in (fs__defaults | default([])) if __def._p | default('') is aybarsm.all.filled and __dest is match(__def._p | aybarsm.all.str_wrap('^', '$')) -%}
+{%-         set _ = __fn_ret.append(__def) -%}
+{%-     endfor -%}
+{{  {} | combine(*(__fn_ret + [{'_meta': {'mod': __mod}}]), recursive=true) }}
+{%- endmacro -%}
+{% set _meta = {} %}
+{% set ret = {} %}
+{% for __res in fs__found.files | default([]) if not __res.isdir and __fs_is_eligible(__res.path) and __fs_get_dest(__res.path) is aybarsm.all.filled and (__fs_get_dest(__res.path) | basename) not in ['.gitkeep', '.blrmignore'] %}
+{%  set mod = 'file' if __res.isdir else ('template' if __fs_is_template(__res.path) else 'copy') %}
+{%  set key =  'fs__' + mod %}
+{%  set host = __fs_get_host(__res.path) %}
+{%  if ret[host] is undefined %}
+{%      set _ = ret.update({host: {'fs__file': [], 'fs__copy': [], 'fs__template': []}}) %}
+{%      set _ = _meta.update({host: {'dirs_expected': []}}) %}
+{%  endif %}
+{%  set dest = __fs_get_dest(__res.path) %}
+{%  set _ = ret[host][key].append(__fs_get_defaults(dest, mod) | combine({'src': __res.path, 'dest': dest})) %}
+{%  set _ = _meta[host].dirs_expected.append(dest | dirname) %}
+{% endfor %}
+{% for host in _meta.keys() %}
+{%  for req_dir in _meta[host].dirs_expected | aybarsm.all.req_dirs %}
+{%      set _ = ret[host].fs__file.append(__fs_get_defaults(req_dir, 'file') | combine({'path': req_dir, 'state': 'directory', 'recurse': true})) %}
+{%  endfor %}
+{% endfor %}
+{{ ret }}

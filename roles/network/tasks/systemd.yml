@@ -1,0 +1,43 @@
+---
+#TODO: udev persistent rules interfering with link files, need to be fixed
+- name: Cleanup unexpected systemd-network unit files
+  block:
+    - name: Find unexpected systemd-network unit files
+      become: true
+      ansible.builtin.find:
+        paths: "{{ network__systemd_dir }}"
+        patterns: "{{ network__systemd_cleanup_patterns | default(omit) }}"
+        use_regex: "{{ network__systemd_cleanup_use_regex | default(omit) }}"
+      register: network__systemd_find_cleanup_files
+
+    - name: Remove unexpected systemd-network unit files
+      become: true
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop: "{{ network__systemd_find_cleanup_files.files | map(attribute='path') }}"
+      register: network__systemd_cleanup_files
+      notify: "network__systemd_apply_changes"
+      when: network__systemd_find_cleanup_files.files | default([]) | length > 0
+  tags: [never, network::systemd::cleanup]
+
+- name: Deploy systemd-network unit files
+  become: true
+  ansible.builtin.template:
+    src: "{{ network__systemd_template }}"
+    dest: "{{ network__systemd_dir }}/{{ item.name }}"
+    backup: "{{ network__systemd_backup | default(omit) }}"
+    mode: "0644"
+  loop: "{{ network__systemd_all }}"
+  register: network__systemd_deploy
+  notify: "network__systemd_apply_changes"
+  when: network__systemd_all | default([]) | length > 0
+  tags: [never, network::systemd]
+
+- name: Apply network systemd changes
+  ansible.builtin.meta: 'flush_handlers'
+  when:
+    - network__systemd_change_strategy.moduele is defined
+    - network__systemd_change_strategy.module in __network_systemd_available_change_modules
+    - network__systemd_change_strategy.immediate | default(false) | bool
+  tags: [never, network::systemd]

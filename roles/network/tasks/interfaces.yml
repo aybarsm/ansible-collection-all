@@ -1,0 +1,33 @@
+---
+- name: Deploy network interfaces file configuration
+  become: true
+  ansible.builtin.template:
+    attributes: "{{ network__interfaces.attributes | default(omit) }}"
+    backup: "{{ network__interfaces.backup | default(omit) }}"
+    block_end_string: "{{ network__interfaces.block_end_string | default(omit) }}"
+    block_start_string: "{{ network__interfaces.block_start_string | default(omit) }}"
+    comment_end_string: "{{ network__interfaces.comment_end_string | default(omit) }}"
+    comment_start_string: "{{ network__interfaces.comment_start_string | default(omit) }}"
+    dest: "{{ network__interfaces.dest }}"
+    follow: "{{ network__interfaces.follow | default(omit) }}"
+    force: "{{ network__interfaces.force | default(omit) }}"
+    group: "{{ network__interfaces.group | default(omit) }}"
+    lstrip_blocks: "{{ network__interfaces.lstrip_blocks | default(omit) }}"
+    mode: "{{ network__interfaces.mode | default(omit) }}"
+    newline_sequence: "{{ network__interfaces.newline_sequence | default(omit) }}"
+    output_encoding: "{{ network__interfaces.output_encoding | default(omit) }}"
+    owner: "{{ network__interfaces.owner | default(omit) }}"
+    selevel: "{{ network__interfaces.selevel | default(omit) }}"
+    serole: "{{ network__interfaces.serole | default(omit) }}"
+    setype: "{{ network__interfaces.setype | default(omit) }}"
+    seuser: "{{ network__interfaces.seuser | default(omit) }}"
+    src: "{{ network__interfaces.src }}"
+    trim_blocks: "{{ network__interfaces.trim_blocks | default(omit) }}"
+    unsafe_writes: "{{ network__interfaces.unsafe_writes | default(omit) }}"
+    validate: "{{ network__interfaces.validate | default(omit) }}"
+    variable_end_string: "{{ network__interfaces.variable_end_string | default(omit) }}"
+    variable_start_string: "{{ network__interfaces.variable_start_string | default(omit) }}"
+  vars:
+    network__interfaces: "{{ network__all |  }}"
+  register: network__interfaces_deploy
+  tags: always

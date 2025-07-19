@@ -1,0 +1,19 @@
+[Interface]
+{% for iKey, iVal in item.interface.items() %}
+{%  if iKey in ['PreUp', 'PostUp', 'PreDown', 'PreDown'] %}
+{%      for item in iVal %}
+{{ iKey }} = {{ item }}
+{%      endfor %}
+{%  else %}
+{{ iKey }} = {{ iVal }}
+{%  endif %}
+{% endfor %}
+
+{% if item.peers | default([]) | length > 0 %}
+{%  for peer in item.peers %}
+[Peer]
+{%      for pKey, pVal in peer.items() %}
+{{ pKey }} = {{ pVal }}
+{%      endfor %}
+{%  endfor %}
+{% endif %}
