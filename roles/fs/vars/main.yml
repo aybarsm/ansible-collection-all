@@ -1,0 +1,7 @@
+---
+__fs__callback_tree_watch:
+  - exec_file
+  - exec_copy
+  - exec_template
+  - exec_deploy_test
+  - exec_test

@@ -34,7 +34,7 @@
         unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
         validate: "{{ item.validate | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_copy_test
+      register: fs__exec_deploy_test
       when: item._meta.mod == 'copy'
   
     - name: Run ansible.builtin.template Module
@@ -66,7 +66,7 @@
         variable_end_string: "{{ item.variable_end_string | default(omit) }}"
         variable_start_string: "{{ item.variable_start_string | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_template_test
+      register: fs__exec_deploy_test
       when: item._meta.mod == 'template'
     
     - name: Run ansible.builtin.command Module For Test
@@ -83,11 +83,11 @@
         stdin_add_newline: "{{ __test_item.stdin_add_newline | default(omit) }}"
         strip_empty_ends: "{{ __test_item.strip_empty_ends | default(omit) }}"
       delegate_to: "{{ __test_item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_command
+      register: fs__exec_test
       vars:
         __test_item: "{{ item._role.test }}"
       when: item._role.test._module == 'command'
-      failed_when: fs__exec_test_command.rc | default(1) != 0
+      failed_when: fs__exec_test.rc | default(1) != 0
     
     - name: Run ansible.builtin.shell Module For Test
       become: "{{ __test_item._module.become | default(omit, true) }}"
@@ -103,9 +103,9 @@
       delegate_to: "{{ __test_item._module.delegate_to | default(omit, true) }}"
       vars:
         __test_item: "{{ item._role.test }}"
-      register: fs__exec_test_shell
+      register: fs__exec_test
       when: item._role.test._module == 'shell'
-      failed_when: fs__exec_test_shell.rc | default(1) != 0
+      failed_when: fs__exec_test.rc | default(1) != 0
 
   rescue:
     - name: Restore Backup File on Test Failure
@@ -118,7 +118,7 @@
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
       vars:
         __file_existed: "{{ fs__exec_stat_test.stat.exists | default(false) }}"
-        __backup_file: "{{ fs__exec_copy_test.backup_file | default('') if item._meta.mod == 'copy' else fs__exec_template_test.backup_file | default('') }}"
+        __backup_file: "{{ fs__exec_deploy_test.backup_file | default('') }}"
       when:
         - __file_existed
         - __backup_file is aybarsm.all.filled
@@ -131,6 +131,6 @@
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
       vars:
         __file_existed: "{{ fs__exec_stat_test.stat.exists | default(false) }}"
-        __backup_file: "{{ fs__exec_copy_test.backup_file | default('') if item._meta.mod == 'copy' else fs__exec_template_test.backup_file | default('') }}"
+        __backup_file: "{{ fs__exec_deploy_test.backup_file | default('') }}"
         __delete_file: "{{ item.dest if not __file_existed else __backup_file }}"
       when: __delete_file is aybarsm.all.filled

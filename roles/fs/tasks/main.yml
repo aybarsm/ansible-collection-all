@@ -1,63 +1,82 @@
 ---
-- name: Find Files
-  ansible.builtin.find:
-    paths: "{{ find_paths }}"
-    recurse: true
-    file_type: any
-    hidden: true
-  vars:
-    find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('join', '/') | select('aybarsm.all.dir_exists') }}"
-  register: fs__found
-  tags: file, copy, template, cleanup
-  when: find_paths is aybarsm.all.filled
-  delegate_to: localhost
-  run_once: true
+- name: Debug1
+  ansible.builtin.debug:
+    msg: 'debug1'
+  register: fs__debug1
+  tags: always
 
-- name: Set Primary Filesystem Action Facts
-  ansible.builtin.set_fact:
-    __fs: "{{ lookup('template', fs__template_actions) }}"
-  tags: file, copy, template, cleanup
-  delegate_to: localhost
-  run_once: true
+- name: Debug2
+  ansible.builtin.debug:
+    msg: 'debug2'
+  register: fs__debug2
+  tags: always
 
-- name: Set Host Filesystem Action Facts
-  ansible.builtin.set_fact:
-    fs__file: "{{ __fs[__r_hns].fs__file | default([]) }}"
-    fs__copy: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__copy_test: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
-    fs__template: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__template_test: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
-  tags: file, copy, template, cleanup
-
-- name: Include File Tasks
+- name: Include Debug Tasks
   ansible.builtin.include_tasks:
-    file: file.yml
+    file: debug.yml
     apply:
       tags: always
-  tags: never, file, cleanup
+  tags: always
 
-- name: Include Basic Copy Tasks
-  ansible.builtin.include_tasks:
-    file: copy.yml
-    apply:
-      tags: always
-  tags: never, copy
+# - name: Find Files
+#   ansible.builtin.find:
+#     paths: "{{ find_paths }}"
+#     recurse: true
+#     file_type: any
+#     hidden: true
+#   vars:
+#     find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('join', '/') | select('aybarsm.all.dir_exists') }}"
+#   register: fs__found
+#   tags: file, copy, template, cleanup
+#   when: find_paths is aybarsm.all.filled
+#   delegate_to: localhost
+#   run_once: true
 
-- name: Include Basic Template Tasks
-  ansible.builtin.include_tasks:
-    file: template.yml
-    apply:
-      tags: always
-  tags: never, template
+# - name: Set Primary Filesystem Action Facts
+#   ansible.builtin.set_fact:
+#     __fs: "{{ lookup('template', fs__template_actions) }}"
+#   tags: file, copy, template, cleanup
+#   delegate_to: localhost
+#   run_once: true
 
-- name: Include Test Tasks
-  ansible.builtin.include_tasks:
-    file: copy_template_test.yml
-    apply:
-      tags: always
-  loop: "{{ fs__copy_test + fs__template_test }}"
-  when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
-  tags: copy, template
+# - name: Set Host Filesystem Action Facts
+#   ansible.builtin.set_fact:
+#     fs__file: "{{ __fs[__r_hns].fs__file | default([]) }}"
+#     fs__copy: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'undefined') }}"
+#     fs__copy_test: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
+#     fs__template: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
+#     fs__template_test: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
+#   tags: file, copy, template, cleanup
+
+# - name: Include File Tasks
+#   ansible.builtin.include_tasks:
+#     file: file.yml
+#     apply:
+#       tags: always
+#   tags: never, file, cleanup
+
+# - name: Include Basic Copy Tasks
+#   ansible.builtin.include_tasks:
+#     file: copy.yml
+#     apply:
+#       tags: always
+#   tags: never, copy
+
+# - name: Include Basic Template Tasks
+#   ansible.builtin.include_tasks:
+#     file: template.yml
+#     apply:
+#       tags: always
+#   tags: never, template
+
+# - name: Include Test Tasks
+#   ansible.builtin.include_tasks:
+#     file: copy_template_test.yml
+#     apply:
+#       tags: always
+#   loop: "{{ fs__copy_test + fs__template_test }}"
+#   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
+#   tags: copy, template
 
 # - name: Set Primary Filesystem Handler Facts
 #   ansible.builtin.set_fact:

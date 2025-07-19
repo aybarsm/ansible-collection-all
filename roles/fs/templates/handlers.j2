@@ -5,10 +5,8 @@
             'fs__exec_file': (hostvars[host].fs__exec_file | default({})),
             'fs__exec_copy': (hostvars[host].fs__exec_copy | default({})),
             'fs__exec_template': (hostvars[host].fs__exec_template | default({})),
-            'fs__exec_copy_test': (hostvars[host].fs__exec_copy_test | default({})),
-            'fs__exec_copy_test': (hostvars[host].fs__exec_copy_test | default({})),
-            'fs__exec_test_command': (hostvars[host].fs__exec_test_command | default({})),
-            'fs__exec_test_shell': (hostvars[host].fs__exec_test_shell | default({})),
+            'fs__exec_deploy_test': (hostvars[host].fs__exec_deploy_test | default({})),
+            'fs__exec_test': (hostvars[host].fs__exec_test | default({})),
         }
 }) %}
 {% endfor %}
