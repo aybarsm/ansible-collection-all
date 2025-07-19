@@ -62,9 +62,9 @@ class CallbackModule(CallbackBase):
         task = result._task
         task_name = task.get_name()
         task_role = helper.strBefore(task_name, ':').strip()
-        task_register = task.register
+        task_id = task.register
 
-        if not validate.strStartsWith(task_role, 'aybarsm.') or validate.blank(task_register):
+        if not validate.strStartsWith(task_role, 'aybarsm.') or validate.blank(task_id):
             return
         
         role_var_prefix = helper.strAfterLast(task_role, '.')
@@ -77,60 +77,21 @@ class CallbackModule(CallbackBase):
         )
 
         role_watch = helper.toIterable(vars.get(role_var_watch, []))
-        if task_register not in role_watch:
+
+        if validate.isIterableOfStrings(role_watch):
+            role_watch = [helper.str_start(entry, role_var_prefix + '__') for entry in role_watch]        
+
+        if task_id not in role_watch:
             return
-        # host_vars = self._tree_vm.get_vars(host=result._host)
-        # role_watch = host_vars.get(role_var_watch, [])
-        
-
-        # loader = DataLoader()
-        # inventory = InventoryManager(loader=loader, sources=self._inventory._sources)
-        # _vm = VariableManager(loader=loader, inventory=inventory)
-        # host_vars = _vm.get_vars(host=result._host)
-        # # host_vars = self._tree_vm.get_vars(host=result._host)
-        # role_watch = host_vars.get(role_var_watch, [])
-
-        # _vm = VariableManager(loader=self._tree_playbook.get_loader())
-        # variables=_vm.get_vars(
-        #     play=self._tree_playbook,
-        #     host=result._host,
-        #     task=task,
-        # )
-
-        # print(variables)
-
-        
-        
-        # _vm = VariableManager(loader=self._tree_playbook.get_loader())
-        # variables=_vm.get_vars(
-        #     play=self._tree_playbook,
-        #     host=self._diy_play,
-        #     task=task,
-        #     _hosts = [host]
-        #     result=result,
-        #     remove_attr_ref_loop=False
-        # )
-        # print(_vm)
-        # role_watch = []
-        # if self._vm:
-        #     host_vars = self._vm.get_vars(host=result._host, task=result._task)
-        #     role_watch = host_vars.get('role_var_watch', [])
-        
-        # print('Task Role: ' + task_role)
-        # print('Task Name: ' + task_name)
-        # print('Task Action: ' + task_name)
-        # if task.collection:
-        #     print('Task Collection: ' + task.collection)
-
-        # task = result._task
-        # task_name = task.get_name()
-        # if validate.blank(task_name):
-        #     task_name = '__UNKNOWN'
 
         if host not in self._tree_data:
-            self._tree_data[host] = []
+            self._tree_data[host] = {}
+        
+        if task_id not in self._tree_data[host]:
+            self._tree_data[host][task_id] = []
 
-        self._tree_data[host].append({'task_role': task_role, 'task_register': task_register, 'role_var_prefix': role_var_prefix, 'role_watch': role_watch})
+        self._tree_data[host][task_id].append(json.loads(json.dumps(result._result, cls=AnsibleJSONEncoder, indent=4)))
+        # self._tree_data[host].append({'task_role': task_role, 'task_id': task_id, 'role_var_prefix': role_var_prefix, 'role_watch': role_watch})
         # if task_name not in self._host_tree_data[host]:
         #     self._host_tree_data[host][task_name] = []
 
@@ -138,6 +99,7 @@ class CallbackModule(CallbackBase):
         # res['status'] = status
         # 01: self._host_tree_data[host].append(json.loads(json.dumps(result._result, cls=AnsibleJSONEncoder, indent=4)))
         # self._host_tree_data[host].append(json.loads(json.dumps(task.get_vars(), cls=AnsibleJSONEncoder, indent=4)))
+        # self._tree_data[host][task_register].append()
 
         self._save_to_file(host)
 
