@@ -1,2 +1,3 @@
 ---
 __r_hns: "{{ inventory_hostname }}"
+__r_p_tree: "{{ lookup('config', 'directory', on_missing='skip', plugin_name='aybarsm.all.tree', plugin_type='callback') }}"

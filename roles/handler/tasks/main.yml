@@ -1,1 +1,21 @@
 ---
+- name: Import Role Helper
+  ansible.builtin.import_role:
+    name: aybarsm.all.role_helper
+  tags: always
+
+- name: Set Host Handler Action Facts
+  aybarsm.all.set_facts_multiple:
+    facts: "{{ lookup('template', handler__template_actions) }}"
+  tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      handler__debug: "{{ handler__debug | default('na') }}"
+      handler__command: "{{ handler__command | default('na') }}"
+      handler__shell: "{{ handler__shell | default('na') }}"
+      handler__service: "{{ handler__service | default('na') }}"
+      handler__systemd_service: "{{ handler__systemd_service | default('na') }}"
+      handler__reboot: "{{ handler__reboot | default('na') }}"
+  tags: always

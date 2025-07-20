@@ -1,0 +1,14 @@
+{% set ret = {
+    'handler__debug': (handler__debug | default([])),
+    'handler__command': (handler__command | default([])),
+    'handler__shell': (handler__shell | default([])),
+    'handler__service': (handler__service | default([])),
+    'handler__systemd_service': (handler__systemd_service | default([])),
+    'handler__reboot': (handler__reboot | default(false)),
+} %}
+{% if handler__role | default([]) is aybarsm.helper.filled %}
+{%  for handler in handler__role if handler._module is defined and ret['handler__' + handler._module] is defined %}
+{%      set _ = ret['handler__' + handler._module].append(handler) %}
+{%  endfor %}
+{% endif %}
+{{ ret }}

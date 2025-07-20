@@ -5,5 +5,7 @@
     var: "{{ item.var | default(omit) }}"
     verbosity: "{{ item.verbosity | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__debug }}"
+  when: handler__debug | default([]) | length > 0
   register: handler__exec_debug
   tags: always

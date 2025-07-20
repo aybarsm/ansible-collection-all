@@ -1,0 +1,8 @@
+---
+handler__template_actions: templates/actions.j2
+# handler__debug: []
+# handler__command: []
+# handler__shell: []
+# handler__service: []
+# handler__systemd_service: []
+# handler__reboot: false

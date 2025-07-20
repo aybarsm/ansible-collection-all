@@ -245,6 +245,19 @@ def walk_combine(data, *args, **kwargs):
 
     return ret
 
+def unique(data):
+    if validate.isIterableOfDicts(data):
+        seen = set()
+        unique = []
+        for d in data:
+            h = helper.dict_hash(d)
+            if h not in seen:
+                seen.add(h)
+                unique.append(d)
+        return unique
+
+    return data
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -268,4 +281,5 @@ class FilterModule(object):
             'walk_combine': walk_combine,
             'wo_ansible': wo_ansible,
             'req_dirs': helper.required_dirs,
+            'unique': unique,
         }

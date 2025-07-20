@@ -11,5 +11,7 @@
     scope: "{{ item.scope | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__systemd_service }}"
+  when: handler__systemd_service | default([]) | length > 0
   register: handler__exec_systemd_service
   tags: always

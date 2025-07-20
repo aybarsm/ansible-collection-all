@@ -9,6 +9,7 @@
     sleep: "{{ item.sleep | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
     use: "{{ item.use | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__service }}"
+  when: handler__service | default([]) | length > 0
   register: handler__exec_service
   tags: always

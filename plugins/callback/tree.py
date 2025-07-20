@@ -7,9 +7,6 @@ from ansible_collections.aybarsm.helper.plugins.common import validate, helper
 from ansible.module_utils.common.text.converters import to_native
 from ansible.parsing.ajson import AnsibleJSONEncoder
 from ansible.plugins.callback import CallbackBase
-from ansible.vars.manager import VariableManager
-from ansible.parsing.dataloader import DataLoader
-from ansible.inventory.manager import InventoryManager
 
 DOCUMENTATION = '''
     name: tree
@@ -46,11 +43,6 @@ class CallbackModule(CallbackBase):
         self._tree_dir = os.getenv('AYBARSM_ALL_CALLBACK_TREE_DIR', '~/.ansible/aybarsm_all/callback_tree')
         self._tree_data = {}
         self._tree_play = None
-        # self._tree_inventory = None
-        # self._tree_vm = None
-        # self._tree_loader = None
-        # self._tree_spec = None
-        # self._tree_vm = None
     
     def set_options(self, task_keys=None, var_options=None, direct=None):
         super(CallbackModule, self).set_options(task_keys=task_keys, var_options=var_options, direct=direct)
@@ -58,23 +50,25 @@ class CallbackModule(CallbackBase):
         self._tree_dir = self.get_option('directory')
 
     def _process_result(self, result, status):
-        host = self.host_label(result)
-        task = result._task
-        task_name = task.get_name()
+        vars = self._tree_play.get_variable_manager().get_vars(
+            play=self._tree_play,
+            host=result._host,
+            task=result._task,
+        )
+
+        host = vars.get('inventory_hostname', '')
+        if validate.blank(host):
+            return
+        
+        task_name = result._task.get_name()
         task_role = helper.strBefore(task_name, ':').strip()
-        task_id = task.register
+        task_id = result._task.register
 
         if not validate.strStartsWith(task_role, 'aybarsm.') or validate.blank(task_id):
             return
         
         role_var_prefix = helper.strAfterLast(task_role, '.')
         role_var_watch = ''.join(['__', role_var_prefix, '__callback_tree_watch'])
-
-        vars = self._tree_play.get_variable_manager().get_vars(
-            play=self._tree_play,
-            host=result._host,
-            task=result._task,
-        )
 
         role_watch = helper.toIterable(vars.get(role_var_watch, []))
 
@@ -90,16 +84,10 @@ class CallbackModule(CallbackBase):
         if task_id not in self._tree_data[host]:
             self._tree_data[host][task_id] = []
 
-        self._tree_data[host][task_id].append(json.loads(json.dumps(result._result, cls=AnsibleJSONEncoder, indent=4)))
-        # self._tree_data[host].append({'task_role': task_role, 'task_id': task_id, 'role_var_prefix': role_var_prefix, 'role_watch': role_watch})
-        # if task_name not in self._host_tree_data[host]:
-        #     self._host_tree_data[host][task_name] = []
+        result_json = json.loads(json.dumps(result._result, cls=AnsibleJSONEncoder, indent=4))
+        result_json['_status'] = status
 
-        # res = result._result.copy()
-        # res['status'] = status
-        # 01: self._host_tree_data[host].append(json.loads(json.dumps(result._result, cls=AnsibleJSONEncoder, indent=4)))
-        # self._host_tree_data[host].append(json.loads(json.dumps(task.get_vars(), cls=AnsibleJSONEncoder, indent=4)))
-        # self._tree_data[host][task_register].append()
+        self._tree_data[host][task_id].append(result_json)
 
         self._save_to_file(host)
 
@@ -120,20 +108,6 @@ class CallbackModule(CallbackBase):
     
     def v2_playbook_on_play_start(self, play):
         self._tree_play = play
-        # self._tree_vm = play.get_variable_manager()
-        # self._tree_play = play
-        # if self._tree_inventory is None:
-        #     inventory_sources = play.get_variable_manager()._inventory._sources
-        #     self._tree_inventory = InventoryManager(loader=self.loader, sources=inventory_sources)
-        #     self._tree_vm = VariableManager(loader=self.loader, inventory=self._tree_inventory)
-        # if self._tree_inventory is None:
-        #     inventory_sources = play.get_variable_manager()._inventory._sources
-        #     self._tree_inventory = InventoryManager(loader=self.loader, sources=inventory_sources)
-        #     self.variable_manager = VariableManager(loader=self.loader, inventory=self.inventory)
-
-        # self._tree_inventory = InventoryManager(loader=self._loader, sources=self._tree_play.inventory)
-        # self._tree_vm = VariableManager(loader=self._loader, inventory=self._tree_inventory)
-        
 
     def v2_playbook_on_include(self, included_file):
         return
@@ -153,9 +127,9 @@ class CallbackModule(CallbackBase):
     def v2_playbook_on_stats(self, stats):
         for host in list(self._tree_data.keys()):
             file_path = os.path.join(os.path.expanduser(self._tree_dir), f"{host}.json")
-            # try:
-            #     if os.path.exists(file_path):
-            #         os.remove(file_path)
-            # except Exception as e:
-            #     self._display.warning(f"Could not delete {file_path}: {to_native(e)}")
+            try:
+                if os.path.exists(file_path):
+                    os.remove(file_path)
+            except Exception as e:
+                self._display.warning(f"Could not delete {file_path}: {to_native(e)}")
         self._tree_data.clear()

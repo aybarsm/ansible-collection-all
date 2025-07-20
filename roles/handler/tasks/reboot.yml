@@ -12,4 +12,5 @@
     test_command: "{{ item.test_command | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   register: handler__exec_reboot
+  when: handler__reboot | default(false) is truthy
   tags: always

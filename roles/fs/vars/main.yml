@@ -1,7 +1,10 @@
 ---
 __fs__callback_tree_watch:
-  - exec_file
-  - exec_copy
-  - exec_template
-  - exec_deploy_test
-  - exec_test
+  - fs__exec_file
+  - fs__exec_copy
+  - fs__exec_template
+  - fs__exec_test_stat
+  - fs__exec_test_copy
+  - fs__exec_test_template
+  - fs__exec_test_command
+  - fs__exec_test_shell

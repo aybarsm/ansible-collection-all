@@ -1,13 +1,34 @@
 {% set ret = {} %}
-{% for host in ansible_play_hosts %}
-{%  set _ = ret.update({
-        host: {
-            'fs__exec_file': (hostvars[host].fs__exec_file | default({})),
-            'fs__exec_copy': (hostvars[host].fs__exec_copy | default({})),
-            'fs__exec_template': (hostvars[host].fs__exec_template | default({})),
-            'fs__exec_deploy_test': (hostvars[host].fs__exec_deploy_test | default({})),
-            'fs__exec_test': (hostvars[host].fs__exec_test | default({})),
-        }
-}) %}
-{% endfor %}
+{% if __r_p_tree is aybarsm.all.filled and __r_p_tree is aybarsm.all.dir_exists %}
+{%  for host in ansible_play_hosts if ([__r_p_tree, (host + '.json')] | path_join) is aybarsm.helper.file_exists %}
+{%      set handlers = [] %}
+{%      set handlers_ct = (__fs[host].fs__copy + __fs[host].fs__template) | selectattr('_role.handler._module', 'defined') %}
+{%      set handlers_ct_dests = handlers_ct | map(attribute='dest') %}
+{%      set handlers_file = __fs[host].fs__file | selectattr('_role.handler._module', 'defined') %}
+{%      set handlers_file_paths = handlers_ct | map(attribute='path') %}
+{%      set results = lookup('file', ([__r_p_tree, (host + '.json')] | path_join)) | from_json %}
+{%      set changed_ct_dests = ((results.fs__exec_copy | default([])) + (results.fs__exec_template | default([]))) | flatten | map(attribute='results') | flatten | aybarsm.all.dq('changed is truthy') | selectattr('invocation.module_args.dest', 'in', handlers_ct_dests) | map(attribute='invocation.module_args.dest') if handlers_ct_dests is aybarsm.all.filled else [] %}
+{%      set changed_file_paths = results.fs__exec_file | default([]) | flatten | map(attribute='results') | flatten | aybarsm.all.dq('changed is truthy') | selectattr('invocation.module_args.path', 'in', handlers_file_paths) | map(attribute='invocation.module_args.path') if handlers_file_paths is aybarsm.all.filled else [] %}
+{%      set changed_ct = handlers_ct | selectattr('dest', 'in', changed_ct_dests) | map(attribute='_role.handler') if changed_ct_dests is aybarsm.helper.filled else [] %}
+{%      set changed_file = handlers_file | selectattr('path', 'in', changed_file_paths) | map(attribute='_role.handler') if changed_file_paths is aybarsm.helper.filled else [] %}
+{%      if (changed_ct + changed_file) is aybarsm.helper.filled %}
+{%          set _ = handlers.extend(changed_ct + changed_file) %}
+{%      endif %}
+{%      if results.fs__exec_test_stat | default([]) is aybarsm.all.filled %}
+{%          set test_items = [] %}
+{%          for idx in (range(0, ((results.fs__exec_test_stat | length) - 1)) | list) %}
+{%              set test_path = results.fs__exec_test_stat[idx].invocation.module_args.path %}
+{%              set test_item = (handlers_ct + handlers_file) | aybarsm.all.dq('dest eq ? or path eq ?', test_path, test_path, first=true, default={}) %}
+{%              if test_item is aybarsm.all.filled %}
+{%                  set test_deploy = 'fs__exec_test_' + test_item._meta.mod %}
+{%                  set test_test = 'fs__exec_test_' + test_item._role.test._module %}
+{%                  if (results[test_deploy][idx].changed | default(false)) and (results[test_test][idx].rc | default(1)) == 0 %}
+{%                      set _ = handlers.append(test_item._role.handler) %}
+{%                  endif %}
+{%              endif %}
+{%          endfor %}
+{%      endif %}
+{%      set _ = ret.update({host: (handlers | aybarsm.all.unique)}) %}
+{%  endfor %}
+{% endif %}
 {{ ret }}
