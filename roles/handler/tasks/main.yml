@@ -5,17 +5,96 @@
   tags: always
 
 - name: Set Host Handler Action Facts
-  aybarsm.all.set_facts_multiple:
-    facts: "{{ lookup('template', handler__template_actions) }}"
+  ansible.builtin.set_fact:
+    handler__debug: "{{ __handler__facts.handler__debug }}"
+    handler__command: "{{ __handler__facts.handler__command }}"
+    handler__shell: "{{ __handler__facts.handler__shell }}"
+    handler__service: "{{ __handler__facts.handler__service }}"
+    handler__systemd_service: "{{ __handler__facts.handler__systemd_service }}"
+    handler__reboot: "{{ __handler__facts.handler__reboot }}"
+    __handler__tags: "{{ __handler__facts.__handler__tags }}"
+  vars:
+    __handler__facts: "{{ lookup('template', handler__template_actions) }}"
   tags: always
 
-- name: Debug
+- name: Exec Handler - Debug
+  become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.debug:
-    msg:
-      handler__debug: "{{ handler__debug | default('na') }}"
-      handler__command: "{{ handler__command | default('na') }}"
-      handler__shell: "{{ handler__shell | default('na') }}"
-      handler__service: "{{ handler__service | default('na') }}"
-      handler__systemd_service: "{{ handler__systemd_service | default('na') }}"
-      handler__reboot: "{{ handler__reboot | default('na') }}"
+    msg: "{{ item.msg | default(omit) }}"
+    var: "{{ item.var | default(omit) }}"
+    verbosity: "{{ item.verbosity | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__debug }}"
+  when: handler__debug | default([]) | length > 0
+  register: handler__exec_debug
+  tags: always
+
+- name: Exec Handler - Command
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.command:
+    argv: "{{ item.argv | default(omit) }}"
+    chdir: "{{ item.chdir | default(omit) }}"
+    cmd: "{{ item.cmd | default(omit) }}"
+    creates: "{{ item.creates | default(omit) }}"
+    expand_argument_vars: "{{ item.expand_argument_vars | default(omit) }}"
+    free_form: "{{ item.free_form | default(omit) }}"
+    removes: "{{ item.removes | default(omit) }}"
+    stdin: "{{ item.stdin | default(omit) }}"
+    stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
+    strip_empty_ends: "{{ item.strip_empty_ends | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__command }}"
+  when: handler__command | default([]) | length > 0
+  register: handler__exec_command
+  tags: always
+
+- name: Exec Handler - Shell
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.shell:
+    chdir: "{{ item.chdir | default(omit) }}"
+    cmd: "{{ item.cmd | default(omit) }}"
+    creates: "{{ item.creates | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    free_form: "{{ item.free_form | default(omit) }}"
+    removes: "{{ item.removes | default(omit) }}"
+    stdin: "{{ item.stdin | default(omit) }}"
+    stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__shell }}"
+  when: handler__shell | default([]) | length > 0
+  register: handler__exec_shell
+  tags: always
+
+- name: Exec Handler - Service
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.service:
+    arguments: "{{ item.arguments | default(omit) }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    name: "{{ item.name }}"
+    pattern: "{{ item.pattern | default(omit) }}"
+    runlevel: "{{ item.runlevel | default(omit) }}"
+    sleep: "{{ item.sleep | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    use: "{{ item.use | default(omit) }}"
+  loop: "{{ handler__service }}"
+  when: handler__service | default([]) | length > 0
+  register: handler__exec_service
+  tags: always
+
+- name: Exec Handler - Systemd Service
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.systemd_service:
+    daemon_reexec: "{{ item.daemon_reexec | default(omit) }}"
+    daemon_reload: "{{ item.daemon_reload | default(omit) }}"
+    enabled: "{{ item.enabled | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    masked: "{{ item.masked | default(omit) }}"
+    name: "{{ item.name | default(omit) }}"
+    no_block: "{{ item.no_block | default(omit) }}"
+    scope: "{{ item.scope | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ handler__systemd_service }}"
+  when: handler__systemd_service | default([]) | length > 0
+  register: handler__exec_systemd_service
   tags: always
