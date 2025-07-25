@@ -9,7 +9,7 @@ class TestModule(object):
             'unsigned_int': validator.strIsUnsignedInt,
             'positive_int': validator.strIsUnsignedInt,
             'blank': validator.blank,
-            'filled': lambda data: not validator.blank(data),
+            'filled': validator.filled,
             'json': validator.strIsJson,
             'omitted': validator.isOmitted,
             'iterable': lambda data: validator.isIterable(data) or validator.isDict(data),
@@ -17,4 +17,7 @@ class TestModule(object):
             'file_exists': validator.file_exists,
             'dir_exists': validator.dir_exists,
             'dict': validator.isDict,
+            'type_of': validator.type_of,
+            'blank_type': lambda data, type: validator.blank(data) and validator.type_of(data, type),
+            'filled_type': lambda data, type: validator.filled(data) and validator.type_of(data, type),
         }

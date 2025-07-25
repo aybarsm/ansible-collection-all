@@ -1,0 +1,15 @@
+- name: Manage Powerdns Auth Tsigkey
+  become: "{{ item._module.become | default(omit, true) }}"
+  kpfleming.powerdns_auth.tsigkey:
+    algorithm: "{{ item.algorithm | default(omit) }}"
+    api_key: "{{ item.api_key | default(pdns__auth_api_key) | default(omit) }}"
+    api_spec_path: "{{ item.api_spec_path | default(pdns__auth_api_spec_path) | default(omit) }}"
+    api_url: "{{ item.api_url | default(pdns__auth_api_url) | default(omit) }}"
+    key: "{{ item.key | default(omit) }}"
+    name: "{{ item.name }}"
+    server_id: "{{ item.server_id | default(pdns__auth_server_id) | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ pdns__auth_tsigkey }}"
+  register: pdns__exec_auth_tsigkey
+  tags: always

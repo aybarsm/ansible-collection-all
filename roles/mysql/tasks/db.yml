@@ -1,0 +1,82 @@
+- name: Copy SQL Import
+  tags: always
+  block:
+    - name: Generate Temporary Dump Directory
+      ansible.builtin.tempfile:
+        state: directory
+      register: mysql__import_temp_dir
+    
+    - name: Copy Import Files to Temporary Directory
+      ansible.builtin.copy:
+        src: "{{ item.target }}"
+        dest: "{{ mysql__import_temp_dir.path }}/{{ lookup('community.general.random_string', special=false, length=8, min_lower=2, min_upper=2, min_numeric=2) }}_{{ item.target | basename }}"
+      loop: "{{ mysql__db | aybarsm.helper.dq('_module.import eq local', default=[]) }}"
+      register: mysql__import_copy_temp_dir
+
+    - name: Set Import File Facts
+      ansible.builtin.set_fact:
+        mysql__db: "{{ mysql__db_non_import + (mysql__db_import_original | aybarsm.helper.walk_combine(mysql__db_import)) }}"
+      vars:
+        mysql__db_non_import: "{{ mysql__db | aybarsm.helper.dq('_module.import ne local', default=[]) }}"
+        mysql__db_import: "{{ ({'target': mysql__import_copy_temp_dir.results | map(attribute='dest')} | aybarsm.helper.to_lofs()) }}"
+        mysql__db_import_original: "{{ (mysql__import_copy_temp_dir.results | map(attribute='item')) }}"
+      register: mysql__import_copy_set_fact
+      when: mysql__import_copy_temp_dir.results | default([]) | length > 0
+  
+  rescue:
+    - name: Delete Temporary Dump Directory
+      ansible.builtin.file:
+        path: "{{ mysql__import_temp_dir.path }}"
+        state: absent
+      when: mysql__import_temp_dir.path is defined
+
+  when: mysql__db | default([]) | aybarsm.helper.dq('_module.import eq local', default=[]) | length > 0
+
+- name: Copy SQL Import
+  tags: always
+  block:
+    - name: Run community.mysql.mysql_db Module
+      become: "{{ mysql__db_become if mysql__db_become | default('') is aybarsm.helper.filled else omit }}"
+      community.mysql.mysql_db:
+        ca_cert: "{{ item.ca_cert | default(omit) }}"
+        chdir: "{{ item.chdir | default(omit) }}"
+        check_hostname: "{{ item.check_hostname | default(mysql__check_hostname) | default(omit) }}"
+        check_implicit_admin: "{{ item.check_implicit_admin | default(omit) }}"
+        client_cert: "{{ item.client_cert | default(omit) }}"
+        client_key: "{{ item.client_key | default(omit) }}"
+        collation: "{{ item.collation | default(omit) }}"
+        config_file: "{{ item.config_file | default(omit) }}"
+        config_overrides_defaults: "{{ item.config_overrides_defaults | default(omit) }}"
+        connect_timeout: "{{ item.connect_timeout | default(omit) }}"
+        dump_extra_args: "{{ item.dump_extra_args | default(omit) }}"
+        encoding: "{{ item.encoding | default(omit) }}"
+        force: "{{ item.force | default(omit) }}"
+        hex_blob: "{{ item.hex_blob | default(omit) }}"
+        ignore_tables: "{{ item.ignore_tables | default(omit) }}"
+        login_host: "{{ mysql__login_host | default(item.login_host) | default(omit) }}"
+        login_password: "{{ mysql__login_password | default(item.login_password) | default(omit) }}"
+        login_port: "{{ mysql__login_port | default(item.login_port) | default(omit) }}"
+        login_unix_socket: "{{ mysql__login_unix_socket | default(item.login_unix_socket) | default(omit) }}"
+        login_user: "{{ mysql__login_user | default(item.login_user) | default(omit) }}"
+        master_data: "{{ item.master_data | default(omit) }}"
+        name: "{{ item.name }}"
+        pipefail: "{{ item.pipefail | default(omit) }}"
+        quick: "{{ item.quick | default(omit) }}"
+        restrict_config_file: "{{ item.restrict_config_file | default(omit) }}"
+        single_transaction: "{{ item.single_transaction | default(omit) }}"
+        skip_lock_tables: "{{ item.skip_lock_tables | default(omit) }}"
+        state: "{{ item.state | default(omit) }}"
+        target: "{{ item.target | default(omit) }}"
+        unsafe_login_password: "{{ item.unsafe_login_password | default(omit) }}"
+        use_shell: "{{ item.use_shell | default(omit) }}"
+      loop: "{{ mysql__db }}"
+      when: mysql__db | default([]) | length > 0
+      register: mysql__apply_db
+      delegate_to: "{{ item._module.delegate_to | default(mysql__delegate_to) | default(omit) }}"
+      no_log: "{{ mysql__no_log is defined and mysql__no_log is truthy }}"
+  always:
+    - name: Delete Temporary Dump Directory
+      ansible.builtin.file:
+        path: "{{ mysql__import_temp_dir.path }}"
+        state: absent
+      when: mysql__import_temp_dir.path is defined

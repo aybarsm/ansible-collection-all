@@ -1,0 +1,4 @@
+pdns__auth_zones: []
+pdns__data_path: ~
+pdns__template_auth_zones: templates/auth_zones.j2
+pdns__auth_zone_use_record_module: false

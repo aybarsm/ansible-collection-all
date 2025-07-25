@@ -24,15 +24,12 @@
 {{  {} | combine(*(__fn_ret + [{'_meta': {'mod': __mod}}]), recursive=true) }}
 {%- endmacro -%}
 {% set _meta = {} %}
-{% set ret = {} %}
+{% set _meta = {'key': ansible_play_hosts} | aybarsm.all.to_lofs({'value': {'dirs_expected': []}}) | items2dict %}
+{% set ret = {'key': ansible_play_hosts} | aybarsm.all.to_lofs({'value': {'fs__file': [], 'fs__copy': [], 'fs__template': []}}) | items2dict %}
 {% for __res in fs__found.files | default([]) if not __res.isdir and __fs_is_eligible(__res.path) and __fs_get_dest(__res.path) is aybarsm.all.filled and (__fs_get_dest(__res.path) | basename) not in ['.gitkeep', '.blrmignore'] %}
 {%  set mod = 'file' if __res.isdir else ('template' if __fs_is_template(__res.path) else 'copy') %}
 {%  set key =  'fs__' + mod %}
 {%  set host = __fs_get_host(__res.path) %}
-{%  if ret[host] is undefined %}
-{%      set _ = ret.update({host: {'fs__file': [], 'fs__copy': [], 'fs__template': []}}) %}
-{%      set _ = _meta.update({host: {'dirs_expected': []}}) %}
-{%  endif %}
 {%  set dest = __fs_get_dest(__res.path) %}
 {%  set _ = ret[host][key].append(__fs_get_defaults(dest, mod) | combine({'src': __res.path, 'dest': dest})) %}
 {%  set _ = _meta[host].dirs_expected.append(dest | dirname) %}

@@ -1,7 +1,7 @@
 ---
-- name: Import Role Helper
+- name: Import BLRM Role
   ansible.builtin.import_role:
-    name: aybarsm.all.role_helper
+    name: aybarsm.all.blrm
   tags: always
 
 - name: Set Host Handler Action Facts

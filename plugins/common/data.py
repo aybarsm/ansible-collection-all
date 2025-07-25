@@ -354,7 +354,7 @@ def query(data, query, *args, **kwargs):
                 bindIdx += 1
             elif segment.startswith(':') and segment in kwargsFn:
                 segments[idx] = kwargsFn[segment]
-        
+
         return segments
 
     def evaluate_condition(item, *argsCond):

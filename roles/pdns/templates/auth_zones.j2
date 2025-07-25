@@ -1,0 +1,69 @@
+{%- macro _is_zone_eligible(_pdns_zone) -%}
+{{ _pdns_zone is aybarsm.helper.str_regex(pdns__filter_zone | aybarsm.helper.str_cli(iterable=true)) if pdns__filter_zone is defined and (pdns__filter_zone | aybarsm.helper.str_cli(iterable=true)) | length > 0 else true }}
+{%- endmacro -%}
+{%- macro _pdns_get_file_content(__definitions, __default = {}) -%}
+{%      set __path = (pdns__data_path + '/' + __definitions._file) if pdns__data_path else none %}
+{%-     if not __path -%}
+{{ __default }}
+{%-     elif (__path + '.yml') is aybarsm.helper.file_exists -%}
+{{ lookup('file', (__path + '.yml')) | from_yaml }}
+{%-     elif (__path + '.yaml') is aybarsm.helper.file_exists -%}
+{{ lookup('file', (__path + '.yaml')) | from_yaml }}
+{%-     elif (__path + '.yml.j2') is aybarsm.helper.file_exists -%}
+{{ lookup('template', (__path + '.yml.j2'), template_vars=__definitions) | from_yaml }}
+{%-     elif (__path + '.yaml.j2') is aybarsm.helper.file_exists -%}
+{{ lookup('template', (__path + '.yaml.j2'), template_vars=__definitions) | from_yaml }}
+{%-     elif (__path + '.json') is aybarsm.helper.file_exists -%}
+{{ lookup('file', (__path + '.json')) | from_json }}
+{%-     elif (__path + '.json.j2') is aybarsm.helper.file_exists -%}
+{{ lookup('template', (__path + '.json.j2'), template_vars=__definitions) | from_json }}
+{%-     elif (__path + '.j2') is aybarsm.helper.file_exists -%}
+{{ lookup('template', (__path + '.j2'), template_vars=__definitions) }}
+{%-     else -%}
+{{ __default }}
+{%-     endif -%}
+{%- endmacro -%}
+{% set ret = [] %}
+{% for _pdns_zone in pdns__auth_zones | default([]) if _is_zone_eligible(_pdns_zone) %}
+{% set _pdns_zonec = _pdns_zone + '.' %}
+{% set _pdns_defs = {'__pdns__zone': _pdns_zone, '__pdns__zonec': _pdns_zonec} %}
+{% set _pdns_additionals = [] %}
+{% set _pdns_zone_base = _pdns_get_file_content(_pdns_defs | combine({'_file': 'zone'}), {}) %}
+{% set _pdns_zone_defaults = _pdns_get_file_content(_pdns_defs | combine({'_file': ('zones/' + _pdns_zone)}), {}) %}
+{% for _pdns_additional in [_pdns_zone_base, _pdns_zone_defaults] | aybarsm.helper.dq('_meta.add is defined') | map(attribute='_meta.add') | flatten | unique %}
+{%  set _ = _pdns_additionals.append(_pdns_get_file_content(_pdns_defs | combine({'_file': ('zone_add.' + _pdns_additional)}), {})) %}
+{% endfor %}
+{% set _pdns_zone_module = {
+    'name': _pdns_zonec,
+    'properties': {
+        'rrsets': [],
+        'soa': {
+            'serial': ('%Y%m%d' | strftime) + '01',
+        }
+    }
+} %}
+{% set _pdns_zone_cfg = _pdns_zone_module | combine(*([_pdns_zone_base] + _pdns_additionals + [_pdns_zone_defaults, {'_records': []}]), recursive=true, list_merge='prepend_rp') %}
+{% if pdns__filter_record is defined and (pdns__filter_record | aybarsm.helper.str_cli(iterable=true)) | length > 0 %}
+{%  set _ = _pdns_zone_cfg.properties.update({'rrsets': (_pdns_zone_cfg.properties.rrsets | selectattr('name', 'aybarsm.helper.str_regex', (pdns__filter_record | aybarsm.helper.str_cli(iterable=true))))}) %}
+{% endif %}
+{% if (_pdns_zone_cfg.state | default('present')) in ['present', 'exists', 'notify'] and pdns__auth_zone_use_record_module | default(false) %}
+{%  for _pdns_rrset in _pdns_zone_cfg.properties.rrsets | default([]) %}
+{%      for _pdns_record in _pdns_rrset.records %}
+{%          set _ = _pdns_zone_cfg._records.append({
+    'zone': _pdns_zonec,
+    'content': (_pdns_record.content | aybarsm.helper.str_wrap('"') if _pdns_rrset.type == 'TXT' else _pdns_record.content),
+    'exclusive': _pdns_record.exclusive | default(pdns__auth_record_default_exclusive) | default(omit),
+    'name': _pdns_rrset.name,
+    'server': _pdns_rrset.server | default(omit),
+    'ttl': _pdns_rrset.ttl | default(omit),
+    'type': _pdns_rrset.type,
+    'set_ptr': _pdns_record.set_ptr | default(omit),
+    'state': _pdns_record.state | default(('absent' if _pdns_record.disabled else 'present') if _pdns_record.disabled is defined else omit),
+}) %}
+{%      endfor %}
+{%  endfor %}
+{%  set _ = _pdns_zone_cfg.properties.update({'rrsets': []}) %}
+{% endif %}
+{% set _ = ret.append(_pdns_zone_cfg | aybarsm.helper.wo_omitted) %}
+{% endfor %}
+{{ ret }}

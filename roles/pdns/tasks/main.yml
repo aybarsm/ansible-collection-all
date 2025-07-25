@@ -1,0 +1,48 @@
+---
+- name: Import BLRM Role
+  ansible.builtin.import_role:
+    name: aybarsm.all.blrm
+  tags: always
+
+- name: Set Facts
+  ansible.builtin.set_fact:
+    pdns__auth_zone: "{{ __pdns__auth_zones | map('aybarsm.all.all_except', '_records') }}"
+    pdns__auth_record: "{{ __pdns__auth_zones | map(attribute='_records') | flatten }}"
+  vars:
+    __pdns__auth_zones: "{{ lookup('template', pdns__template_auth_zones) }}"
+  when: pdns__auth_zone is undefined or pdns__auth_record is undefined
+  tags: always
+  delegate_to: localhost
+  run_once: true
+
+- name: Include Powerdns Auth Zone Tasks
+  ansible.builtin.include_tasks:
+    file: auth_zone.yml
+    apply:
+      tags: always
+  when: pdns__auth_zone | default([]) | length > 0
+  tags: never, auth_zone
+
+- name: Include Powerdns Auth Tsigkey Tasks
+  ansible.builtin.include_tasks:
+    file: auth_tsigkey.yml
+    apply:
+      tags: always
+  when: pdns__auth_tsigkey | default([]) | length > 0
+  tags: never, auth_tsigkey
+
+- name: Include Powerdns Auth Zone2 Tasks
+  ansible.builtin.include_tasks:
+    file: auth_zone2.yml
+    apply:
+      tags: always
+  when: pdns__auth_zone | default([]) | length > 0
+  tags: never, auth_zone2
+
+- name: Include Powerdns Auth Record Tasks
+  ansible.builtin.include_tasks:
+    file: auth_record.yml
+    apply:
+      tags: always
+  when: pdns__auth_record | default([]) | length > 0
+  tags: never, auth_record

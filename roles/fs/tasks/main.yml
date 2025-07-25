@@ -1,7 +1,7 @@
 ---
-- name: Import Role Helper
+- name: Import BLRM Role
   ansible.builtin.import_role:
-    name: aybarsm.all.role_helper
+    name: aybarsm.all.blrm
   tags: always
 
 - name: Find Files
@@ -27,12 +27,15 @@
 
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
-    fs__file: "{{ __fs[__r_hns].fs__file | default([]) }}"
-    fs__copy: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__copy_test: "{{ __fs[__r_hns].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
-    fs__template: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__template_test: "{{ __fs[__r_hns].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
-  tags: never, file, copy, template, cleanup
+    fs__file: "{{ (fs__file | default([])) + (__fs[h_hn].fs__file | default([])) }}"
+    fs__copy: "{{ __fs[h_hn].fs__copy | default([]) | selectattr('_role.test._module', 'undefined') }}"
+    fs__copy_test: "{{ __fs[h_hn].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
+    fs__template: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
+    fs__template_test: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
+    fs__mount: "{{ fs__mount | default([]) | selectattr('mount', 'defined') | selectattr('mount', 'aybarsm.all.str_regex', __filter) if __filter else fs__mount | default([]) }}"
+  vars:
+    __filter: "{{ fs__filter | aybarsm.all.str_cli(iterable=true) if fs__filter is defined else none }}"
+  tags: never, file, copy, template, cleanup, mount
 
 - name: Include File Tasks
   ansible.builtin.include_tasks:
@@ -73,5 +76,12 @@
 
 - name: Set Host Filesystem Handler Facts
   ansible.builtin.set_fact:
-    handler__role: "{{ (handler__role | default([])) + (__fs__handlers[__r_hns] | default([])) }}"
+    handler__role: "{{ (handler__role | default([])) + (__fs__handlers[h_hn] | default([])) }}"
   tags: never, file, copy, template, cleanup
+
+- name: Include Mount Tasks
+  ansible.builtin.include_tasks:
+    file: mount.yml
+    apply:
+      tags: always
+  tags: never, mount

@@ -191,3 +191,53 @@ def to_list_dicts(data, defaults={}, *args, **kwargs):
         ret.append(new_item)
 
     return ret
+
+def to_json_safe(data):
+    """
+    Recursively convert Ansible variables (including HostVars and HostVarsVars) into JSON-serializable primitives.
+    """
+
+    def hostvars_to_dict(hostvars_obj):
+        result = {}
+        for host in hostvars_obj:
+            try:
+                raw_vars = hostvars_obj.raw_get(host)
+                result[host] = to_json_safe(raw_vars)
+            except Exception as e:
+                result[host] = f"<error extracting hostvars for {host}: {e}>"
+        return result
+
+    def hostvarsvars_to_dict(hvv_obj):
+        try:
+            return to_json_safe(hvv_obj._vars)
+        except Exception as e:
+            return f"<error extracting HostVarsVars: {e}>"
+
+    # Primitives and safe types
+    if isinstance(data, (str, int, float, bool)) or data is None:
+        return data
+
+    # HostVars must come before generic Mapping
+    elif data.__class__.__name__ == "HostVars":
+        return hostvars_to_dict(data)
+
+    elif data.__class__.__name__ == "HostVarsVars":
+        return hostvarsvars_to_dict(data)
+
+    # Mapping (strict dict only)
+    elif isinstance(data, dict):
+        return {str(k): to_json_safe(v) for k, v in data.items()}
+
+    # Sequence
+    elif isinstance(data, (list, tuple)):
+        return [to_json_safe(item) for item in data]
+
+    # Known weird Ansible types: fallback to str
+    elif hasattr(data, '__str__'):
+        try:
+            return str(data)
+        except Exception:
+            return "<unserializable object>"
+
+    # Fallback
+    return f"<unsupported type: {type(data)}>"

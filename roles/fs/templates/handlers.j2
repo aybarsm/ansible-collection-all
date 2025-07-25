@@ -1,12 +1,12 @@
 {% set ret = {} %}
-{% if __r_p_tree is aybarsm.all.filled and __r_p_tree is aybarsm.all.dir_exists %}
-{%  for host in ansible_play_hosts if ([__r_p_tree, (host + '.json')] | path_join) is aybarsm.helper.file_exists %}
+{% if b_p_tree is aybarsm.all.filled and b_p_tree is aybarsm.all.dir_exists %}
+{%  for host in ansible_play_hosts if ([b_p_tree, (host + '.json')] | path_join) is aybarsm.helper.file_exists %}
 {%      set handlers = [] %}
 {%      set handlers_ct = (__fs[host].fs__copy + __fs[host].fs__template) | selectattr('_role.handler._module', 'defined') %}
 {%      set handlers_ct_dests = handlers_ct | map(attribute='dest') %}
 {%      set handlers_file = __fs[host].fs__file | selectattr('_role.handler._module', 'defined') %}
 {%      set handlers_file_paths = handlers_ct | map(attribute='path') %}
-{%      set results = lookup('file', ([__r_p_tree, (host + '.json')] | path_join)) | from_json %}
+{%      set results = lookup('file', ([b_p_tree, (host + '.json')] | path_join)) | from_json %}
 {%      set changed_ct_dests = ((results.fs__exec_copy | default([])) + (results.fs__exec_template | default([]))) | flatten | map(attribute='results') | flatten | aybarsm.all.dq('changed is truthy') | selectattr('invocation.module_args.dest', 'in', handlers_ct_dests) | map(attribute='invocation.module_args.dest') if handlers_ct_dests is aybarsm.all.filled else [] %}
 {%      set changed_file_paths = results.fs__exec_file | default([]) | flatten | map(attribute='results') | flatten | aybarsm.all.dq('changed is truthy') | selectattr('invocation.module_args.path', 'in', handlers_file_paths) | map(attribute='invocation.module_args.path') if handlers_file_paths is aybarsm.all.filled else [] %}
 {%      set changed_ct = handlers_ct | selectattr('dest', 'in', changed_ct_dests) | map(attribute='_role.handler') if changed_ct_dests is aybarsm.helper.filled else [] %}

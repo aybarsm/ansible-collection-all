@@ -1,0 +1,11 @@
+{% set ret = {
+    'h_hn': inventory_hostname,
+    'h_hns': inventory_hostname_short,
+    'h_data': _data[inventory_hostname_short] | default({}),
+    'h_services': {'grouped': {}, 'listed': []},
+} %}
+{% for h_service in b_services.listed | default([]) | selectattr('host', 'eq', ret.h_hns) if ret.h_services.grouped[h_service.type] is undefined %}
+{%  set _ = ret.h_services.grouped.update({h_service.type: h_service}) %}
+{%  set _ = ret.h_services.listed.append(h_service) %}
+{% endfor %}
+{{ ret }}

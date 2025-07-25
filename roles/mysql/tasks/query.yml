@@ -1,0 +1,25 @@
+- name: Run community.mysql.mysql_query Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.mysql.mysql_query:
+    ca_cert: "{{ item.ca_cert | default(omit) }}"
+    check_hostname: "{{ item.check_hostname | default(mysql__check_hostname) | default(omit) }}"
+    client_cert: "{{ item.client_cert | default(omit) }}"
+    client_key: "{{ item.client_key | default(omit) }}"
+    config_file: "{{ item.config_file | default(omit) }}"
+    connect_timeout: "{{ item.connect_timeout | default(omit) }}"
+    login_db: "{{ item.login_db | default(mysql__login_db) | default(omit) }}"
+    login_host: "{{ item.login_host | default(mysql__login_host) | default(omit) }}"
+    login_password: "{{ item.login_password | default(mysql__login_password) | default(omit) }}"
+    login_port: "{{ item.login_port | default(mysql__login_port) | default(omit) }}"
+    login_unix_socket: "{{ item.login_unix_socket | default(mysql__login_unix_socket) | default(omit) }}"
+    login_user: "{{ item.login_user | default(mysql__login_user) | default(omit) }}"
+    named_args: "{{ item.named_args | default(omit) }}"
+    positional_args: "{{ item.positional_args | default(omit) }}"
+    query: "{{ item.query }}"
+    single_transaction: "{{ item.single_transaction | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(mysql__delegate_to) | default(omit) }}"
+  no_log: "{{ mysql__no_log is defined and mysql__no_log is truthy }}"
+  loop: "{{ mysql__query }}"
+  when: mysql__query | default([]) | length > 0
+  register: mysql__apply_query
+  tags: always

@@ -180,7 +180,7 @@ def dict2items(data):
     ret = []
 
     for dataKey, item in data.items():
-        ret.append({'key': dataKey, 'value': item})
+        ret.append({'key': dataKey, 'value': helper.to_json_safe(item)})
 
     return ret
 
@@ -282,4 +282,5 @@ class FilterModule(object):
             'wo_ansible': wo_ansible,
             'req_dirs': helper.required_dirs,
             'unique': unique,
+            'to_json_safe': helper.to_json_safe,
         }

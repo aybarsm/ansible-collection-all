@@ -1,0 +1,19 @@
+- name: Run ansible.posix.mount Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.posix.mount:
+    backup: "{{ item.backup | default(omit) }}"
+    boot: "{{ item.boot | default(omit) }}"
+    dump: "{{ item.dump | default(omit) }}"
+    fstab: "{{ item.fstab | default(omit) }}"
+    fstype: "{{ item.fstype | default(omit) }}"
+    opts: "{{ item.opts | default(omit) }}"
+    opts_no_log: "{{ item.opts_no_log | default(omit) }}"
+    passno: "{{ item.passno | default(omit) }}"
+    path: "{{ item.path }}"
+    src: "{{ item.src | default(omit) }}"
+    state: "{{ item.state }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ fs__mount }}"
+  when: fs__mount | default([]) | length > 0
+  register: fs__exec_mount
+  tags: always
