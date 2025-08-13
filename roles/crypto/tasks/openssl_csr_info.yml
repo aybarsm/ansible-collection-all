@@ -1,0 +1,15 @@
+- name: Run community.crypto.openssl_csr_info Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.crypto.openssl_csr_info:
+    content: "{{ item.content | default(omit) }}"
+    name_encoding: "{{ item.name_encoding | default(omit) }}"
+    path: "{{ item.path | default(omit) }}"
+    select_crypto_backend: "{{ item.select_crypto_backend | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(crypto__delegate_to) | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ crypto__openssl_csr_info }}"
+  when: crypto__openssl_csr_info | default([]) | length > 0
+  register: crypto__exec_openssl_csr_info
+  tags: always
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"

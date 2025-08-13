@@ -1,0 +1,16 @@
+- name: Run community.crypto.openssl_signature_info Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.crypto.openssl_signature_info:
+    certificate_content: "{{ item.certificate_content | default(omit) }}"
+    certificate_path: "{{ item.certificate_path | default(omit) }}"
+    path: "{{ item.path }}"
+    select_crypto_backend: "{{ item.select_crypto_backend | default(omit) }}"
+    signature: "{{ item.signature }}"
+  delegate_to: "{{ item._module.delegate_to | default(crypto__delegate_to) | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ crypto__openssl_signature_info }}"
+  when: crypto__openssl_signature_info | default([]) | length > 0
+  register: crypto__exec_openssl_signature_info
+  tags: always
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"

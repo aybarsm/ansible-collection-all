@@ -1,0 +1,21 @@
+{% set ret = [] %}
+{% for _result_main in _challenge_results | selectattr('challenge_data_dns', 'defined') | selectattr('challenge_data_dns', 'aybarsm.all.filled') %}
+{%  set _rec_base = {
+    'exclusive': false, 
+    'type': 'TXT', 
+    'ttl': 60, 
+    'state': 'present', 
+    '_meta': {
+        'csr': _result_main.invocation.module_args.csr,
+    }
+} %}
+{%  for _rec_name, _rec_content in _result_main.challenge_data_dns.items() %}
+{%      for _acme_zone in crypto__acme_zones %}
+{%          if _rec_base.zone is undefined and _rec_name is aybarsm.all.str_ends(_acme_zone) %}
+{%              set _ = _rec_base.update({'zone': _acme_zone + '.'}) %}
+{%          endif %}
+{%      endfor %}
+{%      set _ = ret.extend({'content': _rec_content} | aybarsm.all.to_lofs(_rec_base | combine({'name': _rec_name + '.'}))) %}
+{%  endfor %}
+{% endfor %}
+{{ ret }}

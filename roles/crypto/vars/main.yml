@@ -1,0 +1,2 @@
+---
+__crypto__paths_all: "{{ crypto__paths_private_key + crypto__paths_csr + crypto__paths_cert }}"

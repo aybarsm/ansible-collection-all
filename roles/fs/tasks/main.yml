@@ -33,15 +33,30 @@
 
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
-    fs__file: "{{ (fs__file | default([])) + (__fs[h_hn].fs__file | default([])) }}"
-    fs__copy: "{{ __fs[h_hn].fs__copy | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__copy_test: "{{ __fs[h_hn].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
-    fs__template: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
-    fs__template_test: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
+    fs__file: "{{ (fs__file | default([])) + fs__host_file }}"
+    fs__copy: "{{ fs__host_copy | selectattr('_role.test._module', 'undefined') }}"
+    fs__copy_test: "{{ fs__host_copy | selectattr('_role.test._module', 'defined') }}"
+    fs__template: "{{ fs__host_template | selectattr('_role.test._module', 'undefined') }}"
+    fs__template_test: "{{ fs__host_template | selectattr('_role.test._module', 'defined') }}"
     fs__mount: "{{ fs__mount | default([]) | selectattr('path', 'defined') | selectattr('path', 'aybarsm.all.str_regex', __filter) if __filter else fs__mount | default([]) }}"
   vars:
     __filter: "{{ fs__filter if fs__filter is aybarsm.all.filled else none }}"
+    fs__host_all: "{{ __fs | selectattr('_meta.host', 'eq', h_hn) }}"
+    fs__host_file: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'file') }}"
+    fs__host_copy: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'copy') }}"
+    fs__host_template: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'template') }}"
   tags: never, file, copy, template, cleanup, mount
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       fs__file: "{{ fs__file }}"
+#       fs__copy: "{{ fs__copy }}"
+#       fs__copy_test: "{{ fs__copy_test }}"
+#       fs__template: "{{ fs__template }}"
+#       fs__template_test: "{{ fs__template_test }}"
+#       fs__mount: "{{ fs__mount }}"
+#   tags: never, file, copy, template, cleanup
 
 - name: Include File Tasks
   ansible.builtin.include_tasks:
@@ -73,25 +88,23 @@
   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
   tags: never, copy, template
 
-- name: Set Primary Filesystem Handler Facts
-  ansible.builtin.set_fact:
-    __fs__handlers: "{{ lookup('template', fs__template_handlers) }}"
-  tags: never, file, copy, template, cleanup
-  delegate_to: localhost
-  run_once: true
+# - name: Set Primary Filesystem Handler Facts
+#   ansible.builtin.set_fact:
+#     __fs__handlers: "{{ lookup('template', fs__template_handlers) }}"
+#   tags: never, file, copy, template, cleanup
+#   delegate_to: localhost
+#   run_once: true
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      __fs__handlers: "{{ __fs__handlers }}"
+      handler__role: "{{ handler__role | default('na') }}"
   tags: never, file, copy, template, cleanup
-  delegate_to: localhost
-  run_once: true
 
-- name: Set Host Filesystem Handler Facts
-  ansible.builtin.set_fact:
-    handler__role: "{{ (handler__role | default([])) + (__fs__handlers[h_hn] | default([])) }}"
-  tags: never, file, copy, template, cleanup
+# - name: Set Host Filesystem Handler Facts
+#   ansible.builtin.set_fact:
+#     handler__role: "{{ (handler__role | default([])) + (__fs__handlers[h_hn] | default([])) }}"
+#   tags: never, file, copy, template, cleanup
 
 - name: Include Mount Tasks
   ansible.builtin.include_tasks:

@@ -1,0 +1,28 @@
+- name: Run community.crypto.x509_certificate_convert Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.crypto.x509_certificate_convert:
+    attributes: "{{ item.attributes | default(omit) }}"
+    backup: "{{ item.backup | default(omit) }}"
+    dest_path: "{{ item.dest_path }}"
+    format: "{{ item.format }}"
+    group: "{{ item.group | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    owner: "{{ item.owner | default(omit) }}"
+    selevel: "{{ item.selevel | default(omit) }}"
+    serole: "{{ item.serole | default(omit) }}"
+    setype: "{{ item.setype | default(omit) }}"
+    seuser: "{{ item.seuser | default(omit) }}"
+    src_content: "{{ item.src_content | default(omit) }}"
+    src_content_base64: "{{ item.src_content_base64 | default(omit) }}"
+    src_path: "{{ item.src_path | default(omit) }}"
+    strict: "{{ item.strict | default(omit) }}"
+    unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
+    verify_cert_parsable: "{{ item.verify_cert_parsable | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(crypto__delegate_to) | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ crypto__x509_certificate_convert }}"
+  when: crypto__x509_certificate_convert | default([]) | length > 0
+  register: crypto__exec_x509_certificate_convert
+  tags: always
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"

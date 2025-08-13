@@ -1,0 +1,34 @@
+- name: Run community.crypto.openssl_privatekey Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.crypto.openssl_privatekey:
+    attributes: "{{ item.attributes | default(omit) }}"
+    backup: "{{ item.backup | default(omit) }}"
+    cipher: "{{ item.cipher | default(omit) }}"
+    curve: "{{ item.curve | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    format: "{{ item.format | default(omit) }}"
+    format_mismatch: "{{ item.format_mismatch | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    owner: "{{ item.owner | default(omit) }}"
+    passphrase: "{{ item.passphrase | default(omit) }}"
+    path: "{{ item.path }}"
+    regenerate: "{{ item.regenerate | default(omit) }}"
+    return_content: "{{ item.return_content | default(omit) }}"
+    select_crypto_backend: "{{ item.select_crypto_backend | default(omit) }}"
+    selevel: "{{ item.selevel | default(omit) }}"
+    serole: "{{ item.serole | default(omit) }}"
+    setype: "{{ item.setype | default(omit) }}"
+    seuser: "{{ item.seuser | default(omit) }}"
+    size: "{{ item.size | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    type: "{{ item.type | default(omit) }}"
+    unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(crypto__delegate_to) | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ crypto__openssl_privatekey }}"
+  when: crypto__openssl_privatekey | default([]) | length > 0
+  register: crypto__exec_openssl_privatekey
+  tags: always
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"

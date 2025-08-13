@@ -106,6 +106,14 @@
       register: fs__exec_test_shell
       when: item._role.test._module == 'shell'
       failed_when: fs__exec_test_shell.rc | default(1) != 0
+    
+    - name: Set Filesystem Handler Facts
+      ansible.builtin.set_fact:
+        handler__role: "{{ (handler__role | default([])) + [item._role.handler] }}"
+      when:
+        - item._role.handler._module is defined
+        - (item._meta.mod == 'copy' and fs__exec_test_copy is changed) or (item._meta.mod == 'template' and fs__exec_test_template is changed)
+        - (item._role.test._module == 'command' and fs__exec_test_command is success) or (item._role.test._module == 'shell' and fs__exec_test_shell is success)
 
   rescue:
     - name: Restore Backup File on Test Failure

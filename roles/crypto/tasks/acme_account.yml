@@ -1,0 +1,28 @@
+- name: Run community.crypto.acme_account Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.crypto.acme_account:
+    account_key_content: "{{ item.account_key_content | default(crypto__account_key_content) | default(omit) }}"
+    account_key_passphrase: "{{ item.account_key_passphrase | default(crypto__account_key_passphrase) | default(omit) }}"
+    account_key_src: "{{ item.account_key_src | default(crypto__account_key_src) | default(omit) }}"
+    account_uri: "{{ item.account_uri | default(crypto__account_uri) | default(omit) }}"
+    acme_directory: "{{ item.acme_directory | default(crypto__acme_directory) }}"
+    acme_version: "{{ item.acme_version | default(crypto__acme_version) }}"
+    allow_creation: "{{ item.allow_creation | default(omit) }}"
+    contact: "{{ item.contact | default(omit) }}"
+    external_account_binding: "{{ item.external_account_binding | default(omit) }}"
+    new_account_key_content: "{{ item.new_account_key_content | default(omit) }}"
+    new_account_key_passphrase: "{{ item.new_account_key_passphrase | default(omit) }}"
+    new_account_key_src: "{{ item.new_account_key_src | default(omit) }}"
+    request_timeout: "{{ item.request_timeout | default(omit) }}"
+    select_crypto_backend: "{{ item.select_crypto_backend | default(omit) }}"
+    state: "{{ item.state }}"
+    terms_agreed: "{{ item.terms_agreed | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+  # delegate_to: "{{ item._module.delegate_to | default(crypto__delegate_to) | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ crypto__acme_account }}"
+  when: crypto__acme_account | default([]) | length > 0
+  register: crypto__exec_acme_account
+  tags: always
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"

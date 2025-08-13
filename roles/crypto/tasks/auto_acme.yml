@@ -1,0 +1,130 @@
+---
+- name: Manage ACME Certs
+  tags: always
+  block:
+    - name: Assert Crypto Delegate Set and In Play
+      ansible.builtin.assert:
+        that:
+          - crypto__delegate_to is aybarsm.all.filled
+          - crypto__delegate_to in ansible_play_hosts
+      fail_msg: 'Invalid crypto__delegate_to value'
+      success_msg: 'crypto__delegate_to value is valid'
+
+    - name: Check ACME Account
+      ansible.builtin.include_tasks:
+        file: acme_account.yml
+        apply:
+          tags: always
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Check Private Keys, CSRs and Certificates Exist
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ __crypto__paths_all }}"
+      register: crypto__files_stat
+      when: inventory_hostname == crypto__delegate_to
+
+    - name: Set Missing Files Facts
+      ansible.builtin.set_fact:
+        crypto__openssl_privatekey: "{{ {'path': missing} | aybarsm.all.to_lofs(crypto__openssl_privatekey_defaults | default({})) if __exec_pkeys else [] }}"
+        crypto__openssl_csr: "{{ {'path': missing_csrs, 'privatekey_path': pkeys, 'common_name': common_names, 'subject_alt_name': sanames} | aybarsm.all.to_lofs(crypto__openssl_csr_defaults | default({})) if __exec_csrs else [] }}"
+        crypto__acme_certificate_renewal_info: "{{ {'certificate_path': exist_certs} | aybarsm.all.to_lofs(crypto__acme_certificate_renewal_info_defaults | default({})) if __exec_certs_exist else [] }}"
+        crypto__acme_certificate_order_create: "{{ {'csr': (missing_certs | map('regex_replace', '^(.*)\\.pem$', '\\1.csr'))} | aybarsm.all.to_lofs(crypto__acme_certificate_order_create_defaults | default({})) if __exec else [] }}"
+      vars:
+        missing_pkeys: "{{ crypto__files_stat.results | default([]) | selectattr('stat.exists', 'falsy') | selectattr('invocation.module_args.path', 'match', '^.*\\.key$') | map(attribute='invocation.module_args.path') }}"
+        __exec_pkeys: "{{ missing_pkeys is aybarsm.all.filled }}"
+        missing_csrs: "{{ crypto__files_stat.results | default([]) | selectattr('stat.exists', 'falsy') | selectattr('invocation.module_args.path', 'match', '^.*\\.csr$') | map(attribute='invocation.module_args.path') }}"
+        __exec_csrs: "{{ missing_csrs is aybarsm.all.filled }}"
+        base_names: "{{ missing | map('regex_replace', '^' + ((crypto__acme_output_path + '/') | regex_escape) + '(.+)\\.csr$', '\\1') | list if __exec_csrs else none }}"
+        common_names: "{{ ['*.'] | product(base_names) | map('join', '') if __exec_csrs else none }}"
+        pkeys: "{{ [crypto__acme_output_path] | product(base_names) | map('path_join') | product(['.key']) | map('join', '') if __exec_csrs else none }}"
+        sanames: "{{ (['DNS:'] | product(base_names) | map('join')) | zip((['DNS:'] | product(common_names) | map('join'))) if __exec_csrs else none }}"
+        exist_certs: "{{ crypto__files_stat.results | default([]) | selectattr('stat.exists', 'truthy') | selectattr('invocation.module_args.path', 'match', '^.*\\.pem$') | map(attribute='invocation.module_args.path') }}"
+        __exec_certs_exist: "{{ exist_certs is aybarsm.all.filled }}"
+        missing_certs: "{{ crypto__files_stat.results | default([]) | selectattr('stat.exists', 'falsy') | selectattr('invocation.module_args.path', 'match', '^.*\\.pem$') | map(attribute='invocation.module_args.path') }}"
+        __exec_certs_missing: "{{ missing_certs is aybarsm.all.filled }}"
+      when: inventory_hostname == crypto__delegate_to and __crypto__paths_all is aybarsm.all.filled
+    
+    - name: Generate Missing Private Keys
+      ansible.builtin.include_tasks:
+        file: openssl_privatekey.yml
+        apply:
+          tags: always
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Generate Missing CSRs
+      ansible.builtin.include_tasks:
+        file: openssl_csr.yml
+        apply:
+          tags: always
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Identify Certificates that Require Renewal
+      ansible.builtin.include_tasks:
+          file: acme_certificate_renewal_info.yml
+          apply:
+            tags: always
+      when: inventory_hostname == crypto__delegate_to
+      
+    - name: Order ACME Certificates
+      ansible.builtin.include_tasks:
+          file: acme_certificate_order_create.yml
+          apply:
+            tags: always
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Set Challenge Record Facts
+      ansible.builtin.set_fact:
+        pdns__auth_record: "{{ lookup('template', crypto__template_acme_challange_records, template_vars={'_challenge_results': (crypto__exec_acme_certificate_order_create.results | default([]))}) }}"
+      when: inventory_hostname == crypto__delegate_to
+
+    - name: Include Powerdns Auth Record Tasks
+      ansible.builtin.include_role:
+        name: aybarsm.all.pdns
+        tasks_from: auth_record.yml
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Wait for DNS propagation
+      ansible.builtin.pause:
+        seconds: 90
+        prompt: Waiting for DNS propagation to complete before validating challenge. Press Enter to continue.
+      when: inventory_hostname == crypto__delegate_to and pdns__exec_auth_record is changed
+    
+    - name: Set ACME Order Validation Facts
+      ansible.builtin.set_fact:
+        crypto__acme_certificate_order_validate: "{{ dns_validations if __exec else none }}"
+      
+      when: inventory_hostname == crypto__delegate_to
+    
+    - name: Validate ACME Certificate Orders
+      ansible.builtin.include_role:
+        name: aybarsm.all.crypto
+        tasks_from: acme_certificate_order_validate.yml
+      vars:
+        dns_csrs: "{{ pdns__exec_auth_record.results | default([]) | map(attribute='item._meta.csr') | unique }}"
+        __exec_dns: "{{ dns_csrs | length > 0 }}"
+        dns_order_uris: "{{ crypto__exec_acme_certificate_order_create.results | selectattr('invocation.module_args.csr', 'in', dns_csrs) | map(attribute='order_uri') | unique if __exec_dns else none }}"
+        dns_validations: "{{ {'order_uri': dns_order_uris} | aybarsm.all.to_lofs({'challenge': 'dns-01'}) if __exec_dns else none }}"
+        __exec: "{{ __exec_dns }}"
+        crypto__acme_certificate_order_validate: "{{ dns_validations if __exec else none }}"
+      when: 
+        - _vt.hns == crypto__delegate_to
+        - __exec
+    
+    - name: Finalize ACME Certificate Orders
+      ansible.builtin.include_role:
+        name: aybarsm.all.crypto
+        tasks_from: acme_certificate_order_finalize.yml
+      vars:
+        orders: "{{ crypto__exec_acme_certificate_order_create.results | default([]) }}"
+        __exec: "{{ orders | length > 0 }}"
+        order_uris: "{{ orders | map(attribute='order_uri') | unique if __exec else none }}"
+        order_csrs: "{{ orders | map(attribute='invocation.module_args.csr') if __exec else none }}"
+        order_cert_dests: "{{ order_csrs | map('regex_replace', '^(.*)\\.csr$', '\\1.pem') if __exec else none }}"
+        order_chain_dests: "{{ order_csrs | map('regex_replace', '^(.*)\\.csr$', '\\1.intermediate.pem') if __exec else none }}"
+        order_fullchain_dests: "{{ order_csrs | map('regex_replace', '^(.*)\\.csr$', '\\1.chain.pem') if __exec else none }}"
+        order_finalize: "{{ {'order_uri': order_uris, 'csr': order_csrs, 'cert_dest': order_cert_dests, 'chain_dest': order_chain_dests, 'fullchain_dest': order_fullchain_dests} | aybarsm.all.to_lofs if __exec else none }}"
+        crypto__acme_certificate_order_finalize: "{{ order_finalize if __exec else none }}"
+      when:
+        - _vt.hns == crypto__delegate_to
+        - __exec
