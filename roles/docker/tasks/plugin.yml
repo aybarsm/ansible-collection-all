@@ -1,0 +1,25 @@
+- name: Run community.docker.docker_plugin Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.docker.docker_plugin:
+    alias: "{{ item.alias | default(omit) }}"
+    api_version: "{{ item.api_version | default(omit) }}"
+    ca_path: "{{ item.ca_path | default(omit) }}"
+    client_cert: "{{ item.client_cert | default(omit) }}"
+    client_key: "{{ item.client_key | default(omit) }}"
+    debug: "{{ item.debug | default(omit) }}"
+    docker_host: "{{ item.docker_host | default(docker__docker_host) | default(omit) }}"
+    enable_timeout: "{{ item.enable_timeout | default(omit) }}"
+    force_remove: "{{ item.force_remove | default(omit) }}"
+    plugin_name: "{{ item.plugin_name }}"
+    plugin_options: "{{ item.plugin_options | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    timeout: "{{ item.timeout | default(omit) }}"
+    tls: "{{ item.tls | default(omit) }}"
+    tls_hostname: "{{ item.tls_hostname | default(omit) }}"
+    use_ssh_client: "{{ item.use_ssh_client | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ docker__plugin }}"
+  when: docker__plugin | default([]) | length > 0
+  register: docker__exec_plugin
+  tags: always

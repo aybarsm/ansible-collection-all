@@ -1,0 +1,21 @@
+---
+- name: Include Postgres Db Tasks
+  ansible.builtin.include_tasks:
+    file: db.yml
+    apply:
+      tags: always
+  tags: never, db
+
+- name: Include Postgres User Tasks
+  ansible.builtin.include_tasks:
+    file: user.yml
+    apply:
+      tags: always
+  tags: never, user
+
+- name: Include Mysql Privs tasks
+  ansible.builtin.include_tasks:
+    file: privs.yml
+    apply:
+      tags: always
+  tags: never, privs

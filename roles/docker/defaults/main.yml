@@ -1,0 +1,14 @@
+---
+docker__backup_image: ~
+docker__backup_path: ~
+docker__backup: []
+docker__container_exec: []
+docker__container: []
+docker__image: []
+docker__network: []
+docker__plugin: []
+docker__swarm_info: []
+docker__swarm_service_info: []
+docker__swarm_service: []
+docker__swarm: []
+docker__volume: []

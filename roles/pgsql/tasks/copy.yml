@@ -1,0 +1,30 @@
+- name: Run community.postgresql.postgresql_copy Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.postgresql.postgresql_copy:
+    ca_cert: "{{ item.ca_cert | default(omit) }}"
+    columns: "{{ item.columns | default(omit) }}"
+    connect_params: "{{ item.connect_params | default(omit) }}"
+    copy_from: "{{ item.copy_from | default(omit) }}"
+    copy_to: "{{ item.copy_to | default(omit) }}"
+    dst: "{{ item.dst | default(omit) }}"
+    login_db: "{{ item.login_db | default(pgsql__login_db) | default(omit) }}"
+    login_host: "{{ item.login_host | default(pgsql__login_host) | default(omit) }}"
+    login_password: "{{ item.login_password | default(pgsql__login_password) | default(omit) }}"
+    login_unix_socket: "{{ item.login_unix_socket | default(pgsql__login_unix_socket) | default(omit) }}"
+    login_user: "{{ item.login_user | default(pgsql__login_user) | default(omit) }}"
+    options: "{{ item.options | default(omit) }}"
+    port: "{{ item.port | default(pgsql__port) | default(omit) }}"
+    program: "{{ item.program | default(omit) }}"
+    session_role: "{{ item.session_role | default(omit) }}"
+    src: "{{ item.src | default(omit) }}"
+    ssl_cert: "{{ item.ssl_cert | default(omit) }}"
+    ssl_key: "{{ item.ssl_key | default(omit) }}"
+    ssl_mode: "{{ item.ssl_mode | default(omit) }}"
+    trust_input: "{{ item.trust_input | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(pgsql__delegate_to) | default(omit, true) }}"
+  no_log: "{{ pgsql__no_log is defined and pgsql__no_log is truthy }}"
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ pgsql__copy }}"
+  when: pgsql__copy | default([]) | length > 0
+  register: pgsql__exec_copy
+  tags: always

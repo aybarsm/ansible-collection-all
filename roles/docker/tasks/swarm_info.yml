@@ -1,0 +1,29 @@
+- name: Run community.docker.docker_swarm_info Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.docker.docker_swarm_info:
+    api_version: "{{ item.api_version | default(omit) }}"
+    ca_path: "{{ item.ca_path | default(omit) }}"
+    client_cert: "{{ item.client_cert | default(omit) }}"
+    client_key: "{{ item.client_key | default(omit) }}"
+    debug: "{{ item.debug | default(omit) }}"
+    docker_host: "{{ item.docker_host | default(docker__docker_host) | default(omit) }}"
+    nodes: "{{ item.nodes | default(omit) }}"
+    nodes_filters: "{{ item.nodes_filters | default(omit) }}"
+    services: "{{ item.services | default(omit) }}"
+    services_filters: "{{ item.services_filters | default(omit) }}"
+    tasks: "{{ item.tasks | default(omit) }}"
+    tasks_filters: "{{ item.tasks_filters | default(omit) }}"
+    timeout: "{{ item.timeout | default(omit) }}"
+    tls: "{{ item.tls | default(omit) }}"
+    tls_hostname: "{{ item.tls_hostname | default(omit) }}"
+    unlock_key: "{{ item.unlock_key | default(omit) }}"
+    use_ssh_client: "{{ item.use_ssh_client | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+    verbose_output: "{{ item.verbose_output | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ docker__swarm_info }}"
+  when: docker__swarm_info | default([]) | length > 0
+  register: docker__exec_swarm_info
+  tags: always

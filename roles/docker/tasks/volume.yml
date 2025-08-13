@@ -1,0 +1,26 @@
+---
+- name: Manage Docker Volume
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.docker.docker_volume:
+    api_version: "{{ item.api_version | default(omit) }}"
+    ca_path: "{{ item.ca_path | default(omit) }}"
+    client_cert: "{{ item.client_cert | default(omit) }}"
+    client_key: "{{ item.client_key | default(omit) }}"
+    debug: "{{ item.debug | default(omit) }}"
+    docker_host: "{{ item.docker_host | default(docker__docker_host) | default(omit) }}"
+    driver: "{{ item.driver | default(omit) }}"
+    driver_options: "{{ item.driver_options | default(omit) }}"
+    labels: "{{ item.labels | default(omit) }}"
+    recreate: "{{ item.recreate | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    timeout: "{{ item.timeout | default(omit) }}"
+    tls: "{{ item.tls | default(omit) }}"
+    tls_hostname: "{{ item.tls_hostname | default(omit) }}"
+    use_ssh_client: "{{ item.use_ssh_client | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+    volume_name: "{{ item.volume_name }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ docker__volume }}"
+  when: docker__volume | default([]) | length > 0
+  register: docker__exec_volume
+  tags: always

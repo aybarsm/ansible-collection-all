@@ -1,0 +1,16 @@
+- name: Exec Shell Commands
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.shell:
+    chdir: "{{ item.chdir | default(omit) }}"
+    cmd: "{{ item.cmd | default(omit) }}"
+    creates: "{{ item.creates | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    free_form: "{{ item.free_form | default(omit) }}"
+    removes: "{{ item.removes | default(omit) }}"
+    stdin: "{{ item.stdin | default(omit) }}"
+    stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ pkg_mgr__shell }}"
+  when: pkg_mgr__shell | length > 0
+  register: pkg_mgr__exec_shell
+  tags: always

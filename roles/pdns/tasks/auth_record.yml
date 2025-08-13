@@ -1,3 +1,4 @@
+---
 - name: Manage Powerdns Auth Record
   aybarsm.helper.powerdns_record:
     content: "{{ item.content }}"
@@ -19,3 +20,4 @@
   loop: "{{ pdns__auth_record }}"
   register: pdns__exec_auth_record
   tags: always
+  when: pdns__auth_record is aybarsm.all.filled

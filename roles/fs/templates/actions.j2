@@ -14,7 +14,7 @@
 {{ __path is aybarsm.all.str_ends('.j2') }}
 {%- endmacro -%}
 {%- macro __fs_is_eligible(__path) -%}
-{{ __fs_get_dest(__path) is aybarsm.all.str_regex(fs__filter | aybarsm.all.str_cli(iterable=true)) if (fs__filter | aybarsm.all.str_cli(iterable=true)) | length > 0 else true }}
+{{ __fs_get_dest(__path) is aybarsm.all.str_regex(fs__filter) if fs__filter is aybarsm.all.filled else true }}
 {%- endmacro -%}
 {%- macro __fs_get_defaults(__dest, __mod) -%}
 {%-     set __fn_ret = [{}] -%}

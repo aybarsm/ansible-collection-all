@@ -4,6 +4,12 @@
     name: aybarsm.all.blrm
   tags: always
 
+- name: Set Base Facts
+  ansible.builtin.set_fact:
+    fs__filter: "{{ fs__default_filter + (fs__filter | default('') | aybarsm.all.str_cli(iterable=true)) }}"
+    fs__defaults: "{{ fs__defaults_host + fs__defaults_group + fs__defaults }}"
+  tags: always
+
 - name: Find Files
   ansible.builtin.find:
     paths: "{{ find_paths }}"
@@ -32,9 +38,9 @@
     fs__copy_test: "{{ __fs[h_hn].fs__copy | default([]) | selectattr('_role.test._module', 'defined') }}"
     fs__template: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'undefined') }}"
     fs__template_test: "{{ __fs[h_hn].fs__template | default([]) | selectattr('_role.test._module', 'defined') }}"
-    fs__mount: "{{ fs__mount | default([]) | selectattr('mount', 'defined') | selectattr('mount', 'aybarsm.all.str_regex', __filter) if __filter else fs__mount | default([]) }}"
+    fs__mount: "{{ fs__mount | default([]) | selectattr('path', 'defined') | selectattr('path', 'aybarsm.all.str_regex', __filter) if __filter else fs__mount | default([]) }}"
   vars:
-    __filter: "{{ fs__filter | aybarsm.all.str_cli(iterable=true) if fs__filter is defined else none }}"
+    __filter: "{{ fs__filter if fs__filter is aybarsm.all.filled else none }}"
   tags: never, file, copy, template, cleanup, mount
 
 - name: Include File Tasks
@@ -70,6 +76,14 @@
 - name: Set Primary Filesystem Handler Facts
   ansible.builtin.set_fact:
     __fs__handlers: "{{ lookup('template', fs__template_handlers) }}"
+  tags: never, file, copy, template, cleanup
+  delegate_to: localhost
+  run_once: true
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      __fs__handlers: "{{ __fs__handlers }}"
   tags: never, file, copy, template, cleanup
   delegate_to: localhost
   run_once: true

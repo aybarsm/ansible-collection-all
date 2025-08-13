@@ -2,4 +2,5 @@ mysql__remote: false
 mysql__init_query: ~
 mysql__root_password: ~
 mysql__ic: ~
-mysql__apt_config: https://repo.mysql.com//mysql-apt-config_0.8.34-1_all.deb
+mysql__apt_config: https://repo.mysql.com/mysql-apt-config_0.8.34-1_all.deb
+mysql__template_my_cnf: templates/my.cnf.j2

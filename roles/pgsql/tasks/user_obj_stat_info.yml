@@ -1,0 +1,25 @@
+- name: Run community.postgresql.postgresql_user_obj_stat_info Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.postgresql.postgresql_user_obj_stat_info:
+    ca_cert: "{{ item.ca_cert | default(omit) }}"
+    connect_params: "{{ item.connect_params | default(omit) }}"
+    filter: "{{ item.filter | default(omit) }}"
+    login_db: "{{ item.login_db | default(pgsql__login_db) | default(omit) }}"
+    login_host: "{{ item.login_host | default(pgsql__login_host) | default(omit) }}"
+    login_password: "{{ item.login_password | default(pgsql__login_password) | default(omit) }}"
+    login_unix_socket: "{{ item.login_unix_socket | default(pgsql__login_unix_socket) | default(omit) }}"
+    login_user: "{{ item.login_user | default(pgsql__login_user) | default(omit) }}"
+    port: "{{ item.port | default(pgsql__port) | default(omit) }}"
+    schema: "{{ item.schema | default(omit) }}"
+    session_role: "{{ item.session_role | default(omit) }}"
+    ssl_cert: "{{ item.ssl_cert | default(omit) }}"
+    ssl_key: "{{ item.ssl_key | default(omit) }}"
+    ssl_mode: "{{ item.ssl_mode | default(omit) }}"
+    trust_input: "{{ item.trust_input | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(pgsql__delegate_to) | default(omit, true) }}"
+  no_log: "{{ pgsql__no_log is defined and pgsql__no_log is truthy }}"
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
+  loop: "{{ pgsql__user_obj_stat_info }}"
+  when: pgsql__user_obj_stat_info | default([]) | length > 0
+  register: pgsql__exec_user_obj_stat_info
+  tags: always

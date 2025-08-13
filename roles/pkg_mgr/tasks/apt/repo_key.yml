@@ -1,0 +1,17 @@
+---
+- name: Manage APT Repository Keys
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.apt_key:
+    data: "{{ item.data | default(omit) }}"
+    file: "{{ item.file | default(omit) }}"
+    id: "{{ item.id | default(omit) }}"
+    keyring: "{{ item.keyring | default(omit) }}"
+    keyserver: "{{ item.keyserver | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    url: "{{ item.url | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ pkg_mgr__repo_key }}"
+  when: pkg_mgr__repo_key | length > 0
+  register: pkg_mgr__exec_repo_key
+  tags: always

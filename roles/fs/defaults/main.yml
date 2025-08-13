@@ -1,6 +1,9 @@
 fs__path_root: "{{ ansible_config_file | dirname }}/files"
 fs__template_actions: templates/actions.j2
 fs__template_handlers: templates/handlers.j2
+fs__default_filter: []
 fs__filter: []
+fs__defaults_host: []
+fs__defaults_group: []
 fs__defaults: []
 fs__cleanup: []
