@@ -15,6 +15,12 @@
   delegate_to: localhost
   run_once: true
 
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       pdns__auth_record: "{{ pdns__auth_record }}"
+#   tags: always
+
 - name: Include Powerdns Auth Zone Tasks
   ansible.builtin.include_tasks:
     file: auth_zone.yml

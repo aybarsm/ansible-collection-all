@@ -88,6 +88,14 @@
   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
   tags: never, copy, template
 
+- name: Set Filesystem Handler Facts
+  ansible.builtin.set_fact:
+    handler__role: "{{ (handler__role | default([])) + __handlers_all }}"
+  vars:
+    __handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
+  when: __handlers_all is aybarsm.all.filled
+  tags: always
+
 # - name: Set Primary Filesystem Handler Facts
 #   ansible.builtin.set_fact:
 #     __fs__handlers: "{{ lookup('template', fs__template_handlers) }}"
@@ -95,11 +103,22 @@
 #   delegate_to: localhost
 #   run_once: true
 
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      handler__role: "{{ handler__role | default('na') }}"
-  tags: never, file, copy, template, cleanup
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       handler__role: "{{ handler__role | default([]) }}"
+#       __handlers_all: "{{ __handlers_all }}"
+#       # fs__exec_file: "{{ fs__exec_file | default('na') }}"
+#       # fs__exec_copy: "{{ fs__exec_copy | default('na') }}"
+#       # fs__exec_template: "{{ fs__exec_template | default('na') }}"
+#       # handler__role: "{{ handler__role | default('na') }}"
+#       # handlers_all: "{{ handlers_all }}"
+#   vars:
+#     __handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
+#   # vars:
+#     # handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
+#     # changed_files: "{{ fs__exec_file.results | default([]) | aybarsm.all.dq('changed is truthy and item.role.handler is defined') }}"
+#   tags: always
 
 # - name: Set Host Filesystem Handler Facts
 #   ansible.builtin.set_fact:

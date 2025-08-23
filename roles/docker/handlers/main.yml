@@ -1,1 +1,32 @@
 ---
+- name: Effect systemd service for docker changes
+  ansible.builtin.systemd_service:
+    daemon_reexec: "{{ docker__service.daemon_reexec | default(omit) }}"
+    daemon_reload: "{{ docker__service.daemon_reload | default(omit) }}"
+    enabled: "{{ docker__service.enabled | default(omit) }}"
+    force: "{{ docker__service.force | default(omit) }}"
+    masked: "{{ docker__service.masked | default(omit) }}"
+    name: "{{ docker__service.name }}"
+    no_block : "{{ docker__service.no_block | default(omit) }}"
+    scope: "{{ docker__service.scope | default(omit) }}"
+    state: "{{ docker__service.state | default(omit) }}"
+  register: docker__handler_systemd_service
+  listen: "docker__handler_service"
+  when: docker__service_manager == 'systemd_service'
+
+- name: Effect service for docker changes
+  become: true
+  ansible.builtin.service:
+    arguments: "{{ service.arguments | default(omit) }}"
+    enabled: "{{ service.enabled | default(omit) }}"
+    name: "{{ service.name | default('ssh.service') }}"
+    pattern: "{{ service.pattern | default(omit) }}"
+    runlevel: "{{ service.runlevel | default(omit) }}"
+    sleep: "{{ service.sleep | default(omit) }}"
+    state: "{{ service.state | default(omit) }}"
+    use: "{{ service.use | default(omit) }}"
+  vars:
+    service: "{{ auth__ssh_changes_strategy | aybarsm.helper.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
+  register: docker__handler_system_service
+  listen: "docker__handler_service"
+  when: docker__service_manager == 'service'

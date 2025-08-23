@@ -38,7 +38,7 @@
 {%      for _pdns_record in _pdns_rrset.records %}
 {%          set _ = _pdns_zone_cfg._records.append({
     'zone': _pdns_zonec,
-    'content': (_pdns_record.content | aybarsm.helper.str_wrap('"') if _pdns_rrset.type == 'TXT' else _pdns_record.content),
+    'content': _pdns_record.content | trim,
     'exclusive': _pdns_record.exclusive | default(pdns__auth_record_default_exclusive) | default(omit),
     'name': _pdns_rrset.name,
     'server': _pdns_rrset.server | default(omit),

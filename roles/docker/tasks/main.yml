@@ -1,4 +1,31 @@
 ---
+- name: Import BLRM Role
+  ansible.builtin.import_role:
+    name: aybarsm.all.blrm
+  tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       docker__container: "{{ docker__container }}"
+#   tags: always
+#   delegate_to: localhost
+
+- name: Include Debian Based Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy_debian.yml
+    apply:
+      tags: always
+  when: ansible_os_family | lower == 'debian'
+  tags: never, deploy
+
+- name: Include Daemon Config Tasks
+  ansible.builtin.include_tasks:
+    file: daemon_config.yml
+    apply:
+      tags: always
+  tags: never, daemon_config
+
 - name: Include Docker Plugin Tasks
   ansible.builtin.include_tasks:
     file: plugin.yml

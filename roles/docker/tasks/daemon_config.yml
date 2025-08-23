@@ -1,0 +1,25 @@
+---
+- name: Configure Docker Users
+  ansible.builtin.user:
+    append: true
+    groups: [docker]
+    name: "{{ item }}"
+  loop: "{{ docker__users }}"
+  when: docker__users is aybarsm.all.filled
+  tags: always
+
+- name: Ensure /etc/docker/ directory exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: 0755
+  when: docker__daemon_config is aybarsm.all.filled
+  tags: always
+
+- name: Deploy Docker Daemon Config File
+  ansible.builtin.template:
+    src: "{{ docker__template_daemon }}"
+    dest: /etc/docker/daemon.json
+  notify: docker__handler_service
+  when: docker__daemon_config is aybarsm.all.filled
+  tags: always

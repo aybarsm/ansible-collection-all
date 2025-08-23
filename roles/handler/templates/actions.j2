@@ -1,3 +1,4 @@
+{% set done = [] %}
 {% set tags = [] %}
 {% set ret = {
     'handler__debug': [],
@@ -9,7 +10,19 @@
 } %}
 {% if handler__role | default([]) is aybarsm.helper.filled %}
 {%  for handler in handler__role if handler._module is defined and ret['handler__' + handler._module] is defined %}
-{%      set _ = ret['handler__' + handler._module].append(handler) %}
+{%      if handler._module in ['service', 'systemd_service'] %}
+{%          set handler_id = (handler._module + '|' + handler.name) %}
+{%      elif handler._module in ['command', 'shell'] %}
+{%          set handler_id = (handler._module + '|' + handler.cmd) %}
+{%      else %}
+{%          set handler_id = none %}
+{%      endif %}
+{%      if not handler_id or handler_id not in done %}
+{%          set _ = ret['handler__' + handler._module].append(handler) %}
+{%          if handler_id %}
+{%              set _ = done.append(handler_id) %}
+{%          endif %}
+{%      endif %}
 {%  endfor %}
 {% endif %}
 {% for h_key, h_item in ret.items() if (h_key != 'handler__reboot' and h_item is aybarsm.all.filled) or (h_key == 'handler__reboot' and h_item is truthy) %}

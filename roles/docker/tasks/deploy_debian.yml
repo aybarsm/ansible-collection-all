@@ -1,0 +1,41 @@
+---
+- name: Remove Docker Absolete Packages
+  ansible.builtin.apt:
+    name: "{{ docker__apt_obsolete_packages }}"
+    state: absent
+  tags: always
+
+- name: Download Docker GPG Key
+  ansible.builtin.get_url:
+    url: "{{ docker__apt_gpg_url }}"
+    dest: "{{ docker__apt_gpg_path }}"
+  tags: always
+
+- name: Deploy Docker APT Preferences File
+  ansible.builtin.template:
+    src: "{{ docker__template_apt_preferences }}"
+    dest: "{{ docker__apt_preferences_path }}"
+  when: docker__template_apt_preferences
+  tags: always
+
+- name: Deploy Docker APT Repo
+  ansible.builtin.apt_repository:
+    repo: "{{ docker__apt_repo }}"
+    state: present
+    filename: docker
+    update_cache: true
+  tags: always
+
+- name: Install Docker Packages
+  ansible.builtin.apt:
+    name: "{{ docker__packages }}"
+    state: present
+  tags: always
+
+- name: Install Docker Compose Plugin Package
+  ansible.builtin.apt:
+    name: docker-compose-plugin
+    state: present
+    allow_downgrade: true
+  when: docker__install_compose_plugin
+  tags: always
