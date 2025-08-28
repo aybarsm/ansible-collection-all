@@ -31,6 +31,7 @@ docker__apt_release_channel: stable
 docker__apt_ansible_distribution: "{{ 'ubuntu' if ansible_distribution in ['Pop!_OS', 'Linux Mint'] else ansible_distribution }}"
 docker__apt_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'armhf' if ansible_architecture == 'armv7l' else 'amd64' }}"
 docker__apt_repo: "deb [arch={{ docker__apt_arch }} signed-by={{ docker__apt_gpg_path }}] {{ docker__repo_url }}/{{ docker__apt_ansible_distribution | lower }} {{ ansible_distribution_release }} {{ docker__apt_release_channel }}"
+docker__apt_repo_file: docker
 docker__template_apt_preferences: templates/apt_preferences.j2
 docker__apt_preferences_path: /etc/apt/preferences.d/docker
 docker__apt_obsolete_packages:

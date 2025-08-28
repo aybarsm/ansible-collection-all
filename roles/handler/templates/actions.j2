@@ -8,17 +8,18 @@
     'handler__systemd_service': [],
     'handler__reboot': false,
 } %}
-{% if handler__role | default([]) is aybarsm.helper.filled %}
-{%  for handler in handler__role if handler._module is defined and ret['handler__' + handler._module] is defined %}
-{%      if handler._module in ['service', 'systemd_service'] %}
-{%          set handler_id = (handler._module + '|' + handler.name) %}
-{%      elif handler._module in ['command', 'shell'] %}
-{%          set handler_id = (handler._module + '|' + handler.cmd) %}
+{% if handler__role | default([]) is aybarsm.all.filled %}
+{%  for handler in handler__role if handler._module.name is defined and ret['handler__' + handler._module.name] is defined %}
+{%      set handler_module = handler._module.name %}
+{%      if handler_module in ['service', 'systemd_service'] %}
+{%          set handler_id = (handler_module + '|' + handler.name) %}
+{%      elif handler_module in ['command', 'shell'] %}
+{%          set handler_id = (handler_module + '|' + handler.cmd) %}
 {%      else %}
 {%          set handler_id = none %}
 {%      endif %}
 {%      if not handler_id or handler_id not in done %}
-{%          set _ = ret['handler__' + handler._module].append(handler) %}
+{%          set _ = ret['handler__' + handler_module].append(handler) %}
 {%          if handler_id %}
 {%              set _ = done.append(handler_id) %}
 {%          endif %}

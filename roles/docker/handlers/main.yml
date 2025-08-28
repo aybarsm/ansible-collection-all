@@ -26,7 +26,7 @@
     state: "{{ service.state | default(omit) }}"
     use: "{{ service.use | default(omit) }}"
   vars:
-    service: "{{ auth__ssh_changes_strategy | aybarsm.helper.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
+    service: "{{ auth__ssh_changes_strategy | aybarsm.all.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
   register: docker__handler_system_service
   listen: "docker__handler_service"
   when: docker__service_manager == 'service'

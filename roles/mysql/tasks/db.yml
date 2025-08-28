@@ -10,15 +10,15 @@
       ansible.builtin.copy:
         src: "{{ item.target }}"
         dest: "{{ mysql__import_temp_dir.path }}/{{ lookup('community.general.random_string', special=false, length=8, min_lower=2, min_upper=2, min_numeric=2) }}_{{ item.target | basename }}"
-      loop: "{{ mysql__db | aybarsm.helper.dq('_module.import eq local', default=[]) }}"
+      loop: "{{ mysql__db | aybarsm.all.dq('_module.import eq local', default=[]) }}"
       register: mysql__import_copy_temp_dir
 
     - name: Set Import File Facts
       ansible.builtin.set_fact:
-        mysql__db: "{{ mysql__db_non_import + (mysql__db_import_original | aybarsm.helper.walk_combine(mysql__db_import)) }}"
+        mysql__db: "{{ mysql__db_non_import + (mysql__db_import_original | aybarsm.all.walk_combine(mysql__db_import)) }}"
       vars:
-        mysql__db_non_import: "{{ mysql__db | aybarsm.helper.dq('_module.import ne local', default=[]) }}"
-        mysql__db_import: "{{ ({'target': mysql__import_copy_temp_dir.results | map(attribute='dest')} | aybarsm.helper.to_lofs()) }}"
+        mysql__db_non_import: "{{ mysql__db | aybarsm.all.dq('_module.import ne local', default=[]) }}"
+        mysql__db_import: "{{ ({'target': mysql__import_copy_temp_dir.results | map(attribute='dest')} | aybarsm.all.to_lofs()) }}"
         mysql__db_import_original: "{{ (mysql__import_copy_temp_dir.results | map(attribute='item')) }}"
       register: mysql__import_copy_set_fact
       when: mysql__import_copy_temp_dir.results | default([]) | length > 0
@@ -30,17 +30,17 @@
         state: absent
       when: mysql__import_temp_dir.path is defined
 
-  when: mysql__db | default([]) | aybarsm.helper.dq('_module.import eq local', default=[]) | length > 0
+  when: mysql__db | default([]) | aybarsm.all.dq('_module.import eq local', default=[]) | length > 0
 
 - name: Copy SQL Import
   tags: always
   block:
     - name: Run community.mysql.mysql_db Module
-      become: "{{ mysql__db_become if mysql__db_become | default('') is aybarsm.helper.filled else omit }}"
+      become: "{{ item._module.become | default((mysql__become | default(omit, true)), true) }}"
       community.mysql.mysql_db:
         ca_cert: "{{ item.ca_cert | default(omit) }}"
         chdir: "{{ item.chdir | default(omit) }}"
-        check_hostname: "{{ item.check_hostname | default(mysql__check_hostname) | default(omit) }}"
+        check_hostname: "{{ item.check_hostname | default((mysql__check_hostname | default(omit, true)), true) }}"
         check_implicit_admin: "{{ item.check_implicit_admin | default(omit) }}"
         client_cert: "{{ item.client_cert | default(omit) }}"
         client_key: "{{ item.client_key | default(omit) }}"
@@ -72,7 +72,7 @@
       loop: "{{ mysql__db }}"
       when: mysql__db | default([]) | length > 0
       register: mysql__apply_db
-      delegate_to: "{{ item._module.delegate_to | default(mysql__delegate_to) | default(omit) }}"
+      delegate_to: "{{ item._module.delegate_to | default((mysql__delegate_to | default(omit, true)), true) }}"
       no_log: "{{ mysql__no_log is defined and mysql__no_log is truthy }}"
   always:
     - name: Delete Temporary Dump Directory

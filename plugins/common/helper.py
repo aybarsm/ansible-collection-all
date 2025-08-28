@@ -2,7 +2,7 @@ from __future__ import annotations
 from ansible.errors import AnsiblePluginError, AnsibleFilterError
 import hashlib, base64, json, string, random, math, re, inspect
 from datetime import datetime, timezone
-from ansible_collections.aybarsm.helper.plugins.common import validate
+from ansible_collections.aybarsm.all.plugins.common import validate
 import copy as copyBase
 
 def copyDeep(item):
@@ -17,11 +17,11 @@ def resolvePath(*args):
     return '/' + '/'.join(ret)
 
 def collect(data):
-    from ansible_collections.aybarsm.helper.plugins.common import collection
+    from ansible_collections.aybarsm.all.plugins.common import collection
     return collection.Collection(data)
 
 def fluent(data):
-    from ansible_collections.aybarsm.helper.plugins.common import fluent
+    from ansible_collections.aybarsm.all.plugins.common import fluent
     return fluent.Fluent(data)
 
 def toString(data, trim=False):
@@ -81,7 +81,7 @@ def tsRand(randLen = 16):
 
 def toComparableStr(data):
     if validate.isDict(data):
-        from ansible_collections.aybarsm.helper.plugins.common import data as dot
+        from ansible_collections.aybarsm.all.plugins.common import data as dot
         return toJson(dot.order(data))
     elif validate.isList(data):
         return toJson(data)
@@ -174,7 +174,7 @@ def fnReqPosArgCount(fn):
     )
 
 def to_list_dicts(data, defaults={}, *args, **kwargs):
-    from ansible_collections.aybarsm.helper.plugins.common import data as dot
+    from ansible_collections.aybarsm.all.plugins.common import data as dot
 
     no_dot = kwargs.get('no_dot', False)
     ret = []

@@ -4,6 +4,7 @@
     name: "{{ docker__apt_obsolete_packages }}"
     state: absent
   tags: always
+  when: docker__apt_obsolete_packages is aybarsm.all.filled
 
 - name: Download Docker GPG Key
   ansible.builtin.get_url:
@@ -22,7 +23,7 @@
   ansible.builtin.apt_repository:
     repo: "{{ docker__apt_repo }}"
     state: present
-    filename: docker
+    filename: "{{ docker__apt_repo_file }}"
     update_cache: true
   tags: always
 
@@ -30,12 +31,15 @@
   ansible.builtin.apt:
     name: "{{ docker__packages }}"
     state: present
+    update_cache: true
   tags: always
+  when: docker__packages is aybarsm.all.filled
 
 - name: Install Docker Compose Plugin Package
   ansible.builtin.apt:
     name: docker-compose-plugin
     state: present
     allow_downgrade: true
-  when: docker__install_compose_plugin
+    update_cache: true
   tags: always
+  when: docker__install_compose_plugin

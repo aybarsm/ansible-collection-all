@@ -1,7 +1,7 @@
 from __future__ import annotations
 import re, copy
 from ansible.errors import AnsiblePluginError
-from ansible_collections.aybarsm.helper.plugins.common import validate, data, helper
+from ansible_collections.aybarsm.all.plugins.common import validate, data, helper
 
 class Collection:
     def __init__(self, items = []):

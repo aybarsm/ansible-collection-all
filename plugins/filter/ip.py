@@ -1,5 +1,5 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.helper.plugins.common import helper, validate, jinja, data as dot
+from ansible_collections.aybarsm.all.plugins.common import helper, validate, jinja, data as dot
 
 def subnets_collapse(data, *args, **kwargs):
     ret = []

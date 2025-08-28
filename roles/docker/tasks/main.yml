@@ -4,13 +4,6 @@
     name: aybarsm.all.blrm
   tags: always
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       docker__container: "{{ docker__container }}"
-#   tags: always
-#   delegate_to: localhost
-
 - name: Include Debian Based Deploy Tasks
   ansible.builtin.include_tasks:
     file: deploy_debian.yml

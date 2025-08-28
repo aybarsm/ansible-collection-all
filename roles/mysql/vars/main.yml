@@ -1,0 +1,9 @@
+---
+__mysql__deploy_task_defaults:
+  # login_host: localhost
+  # login_user: root
+  # login_unix_socket: /var/run/mysqld/mysqld.sock
+  _module:
+    become: true
+
+__mysql__is_ic: "{{ mysql__ic | default('', true) is aybarsm.all.filled and mysql__ic_ips | default([], true) is aybarsm.all.filled }}"

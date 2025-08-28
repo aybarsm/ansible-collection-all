@@ -23,9 +23,9 @@
     msg: "{{ item.msg | default(omit) }}"
     var: "{{ item.var | default(omit) }}"
     verbosity: "{{ item.verbosity | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ handler__debug }}"
   when: handler__debug | default([]) | length > 0
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   register: handler__exec_debug
   tags: always
 
@@ -42,9 +42,10 @@
     stdin: "{{ item.stdin | default(omit) }}"
     stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
     strip_empty_ends: "{{ item.strip_empty_ends | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ handler__command }}"
   when: handler__command | default([]) | length > 0
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  ignore_errors: "{{ item._module.ignore_errors | default(omit, true) }}"
   register: handler__exec_command
   tags: always
 
@@ -59,9 +60,10 @@
     removes: "{{ item.removes | default(omit) }}"
     stdin: "{{ item.stdin | default(omit) }}"
     stdin_add_newline: "{{ item.stdin_add_newline | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ handler__shell }}"
   when: handler__shell | default([]) | length > 0
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  ignore_errors: "{{ item._module.ignore_errors | default(omit, true) }}"
   register: handler__exec_shell
   tags: always
 
@@ -78,6 +80,8 @@
     use: "{{ item.use | default(omit) }}"
   loop: "{{ handler__service }}"
   when: handler__service | default([]) | length > 0
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  ignore_errors: "{{ item._module.ignore_errors | default(omit, true) }}"
   register: handler__exec_service
   tags: always
 
@@ -93,8 +97,9 @@
     no_block: "{{ item.no_block | default(omit) }}"
     scope: "{{ item.scope | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ handler__systemd_service }}"
   when: handler__systemd_service | default([]) | length > 0
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  ignore_errors: "{{ item._module.ignore_errors | default(omit, true) }}"
   register: handler__exec_systemd_service
   tags: always

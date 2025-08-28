@@ -1,5 +1,5 @@
 from __future__ import annotations
-import ansible_collections.aybarsm.helper.plugins.common.data as dot
+import ansible_collections.aybarsm.all.plugins.common.data as dot
 
 def data_set(data, *args):    
     return dot.manipulate(data, lambda item, idx: dot.set_ret(item, *args))

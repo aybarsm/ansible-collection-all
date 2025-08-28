@@ -1,5 +1,5 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.helper.plugins.common import validate as validator
+from ansible_collections.aybarsm.all.plugins.common import validate as validator
 
 class TestModule(object):
     def tests(self):

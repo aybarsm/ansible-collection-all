@@ -1,0 +1,8 @@
+---
+- name: Set Filesystem Handler Facts
+  ansible.builtin.set_fact:
+    handler__role: "{{ (handler__role | default([])) + __handlers_all }}"
+  vars:
+    __handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
+  when: __handlers_all is aybarsm.all.filled
+  tags: always

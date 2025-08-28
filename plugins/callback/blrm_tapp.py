@@ -66,7 +66,7 @@ import os, json, uuid
 from ansible import context
 from ansible.module_utils.urls import open_url
 from ansible.plugins.callback import CallbackBase
-from ansible_collections.aybarsm.helper.plugins.module_utils import Tapp
+from ansible_collections.aybarsm.all.plugins.module_utils import Tapp
 
 class CallbackModule(CallbackBase):
     """This is an ansible callback plugin that sends status updates 
@@ -74,7 +74,7 @@ class CallbackModule(CallbackBase):
     """
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = 'notification'
-    CALLBACK_NAME = 'aybarsm.helper.blrm_tapp'
+    CALLBACK_NAME = 'aybarsm.all.blrm_tapp'
     CALLBACK_NEEDS_ENABLED = True
 
     def __init__(self, display=None):

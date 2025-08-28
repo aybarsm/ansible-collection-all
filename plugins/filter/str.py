@@ -1,6 +1,6 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.helper.plugins.common import helper, validate, jinja, data as dot
-
+from ansible_collections.aybarsm.all.plugins.common import helper, validate, jinja, data as dot
+import re
 def str_parse(data):
     ret = {}
 
@@ -24,31 +24,19 @@ def str_parse(data):
     
     return ret
 
-def str_wrap(data, char):
-    if not validate.strStartsWith(data, char):
-        data = char + data
-    
-    if not validate.strEndsWith(data, char):
-        data = data + char
-    
-    return data
+def to_lua(data):
+    if validate.isIterable(data):
+        jinja_object = jinja.Jinja()
+        ret = jinja_object.filter('to_json', data, separators=[", ","="])
+        ret = '{' + ret[1:-1] + '}'
+    elif validate.isDict(data):
+        ret = []
+        for key, value in data.items():
+            ret.append(key + '=' + (helper.str_wrap(value, "'") if validate.isString(value) else str(value)))
+        
+        ret = '{' + ', '.join(ret) + '}'
 
-def str_cli(data, *args, **kwargs):
-    if not validate.isString(data):
-        return data
-    
-    stripped = data.strip().strip('\'"')
-    if (validate.strStartsWith(stripped, '[') and validate.strEndsWith(stripped, ']')) or (validate.strStartsWith(stripped, '{') and validate.strEndsWith(stripped, '}')):
-        jinjaObj = jinja.Jinja()
-        if validate.strIsJson(stripped):
-            return jinjaObj.filter('from_json', stripped)
-        else:
-            return jinjaObj.filter('from_yaml', stripped)
-    
-    if kwargs.get('iterable', False):
-        return helper.toIterable(stripped)
-
-    return data
+    return ret
 
 class FilterModule(object):
     def filters(self):
@@ -61,9 +49,10 @@ class FilterModule(object):
             'str_count': helper.strCount,
             'str_replace': helper.strReplace,
             'str_parse': str_parse,
-            'str_wrap': str_wrap,
-            'str_cli': str_cli,
+            'str_wrap': helper.str_wrap,
+            'str_cli': helper.str_cli,
             'str_start': helper.str_start,
             'str_finish': helper.str_finish,
             'str_wrap': helper.str_wrap,
+            'to_lua': to_lua,
         }

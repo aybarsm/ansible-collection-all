@@ -2,7 +2,7 @@ from __future__ import (absolute_import, division, print_function)
 __metaclass__ = type
 
 import os, json
-from ansible_collections.aybarsm.helper.plugins.common import validate, helper
+from ansible_collections.aybarsm.all.plugins.common import validate, helper
 
 from ansible.module_utils.common.text.converters import to_native
 from ansible.parsing.ajson import AnsibleJSONEncoder

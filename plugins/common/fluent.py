@@ -1,5 +1,5 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.helper.plugins.common import validate, data, helper
+from ansible_collections.aybarsm.all.plugins.common import validate, data, helper
 
 class Fluent:
     def __init__(self, attributes = None):

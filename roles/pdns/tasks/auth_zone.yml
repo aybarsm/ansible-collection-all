@@ -7,7 +7,7 @@
     name: "{{ item.name }}"
     state: exists
   when: pdns__auth_zone_auto_serial | default(false)
-  loop: "{{ pdns__auth_zone | aybarsm.helper.wo_meta }}"
+  loop: "{{ pdns__auth_zone | aybarsm.all.wo_meta }}"
   register: pdns__check_auth_zone
   tags: always
 
@@ -17,11 +17,11 @@
   vars: 
     __pdns__auth_zone: >-
       {%- set ret = [] -%}
-      {%- for __check_result in pdns__check_auth_zone.results | aybarsm.helper.dq('zone.exists is truthy') -%}
-      {%-   set _ = ret.append(pdns__auth_zone | aybarsm.helper.dq('name eq ?', __check_result.zone.name, first=true) | combine({'properties': {'soa': {'serial': __check_result.zone.serial}}}, recursive=true)) -%}
+      {%- for __check_result in pdns__check_auth_zone.results | aybarsm.all.dq('zone.exists is truthy') -%}
+      {%-   set _ = ret.append(pdns__auth_zone | aybarsm.all.dq('name eq ?', __check_result.zone.name, first=true) | combine({'properties': {'soa': {'serial': __check_result.zone.serial}}}, recursive=true)) -%}
       {%- endfor -%}
       {{ ret + (pdns__auth_zone | rejectattr('name', 'in', (ret | map(attribute='name')))) }}
-  when: pdns__check_auth_zone.results | default([]) | aybarsm.helper.dq('zone.exists is truthy') | length > 0
+  when: pdns__check_auth_zone.results | default([]) | aybarsm.all.dq('zone.exists is truthy') | length > 0
 
 - name: Manage Powerdns Auth Zone
   kpfleming.powerdns_auth.zone:
@@ -34,6 +34,6 @@
     server_id: "{{ item.server_id | default(pdns__auth_server_id) | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ pdns__auth_zone | aybarsm.helper.wo_meta }}"
+  loop: "{{ pdns__auth_zone | aybarsm.all.wo_meta }}"
   register: pdns__exec_auth_zone
   tags: always

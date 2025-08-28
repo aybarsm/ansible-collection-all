@@ -10,3 +10,13 @@
   aybarsm.all.set_facts_multiple:
     facts: "{{ lookup('template', blrm__template_facts_host) }}"
   tags: always
+
+# - name: Set Host BLRM Init Facts
+#   ansible.builtin.set_fact: "{{ lookup('template', blrm__template_facts_host) }}"
+#   tags: always
+
+# - name: Debug Host BLRM Init Facts
+#   ansible.builtin.debug:
+#     msg:
+#       host_facts: "{{ lookup('template', blrm__template_facts_host) }}"
+#   tags: always

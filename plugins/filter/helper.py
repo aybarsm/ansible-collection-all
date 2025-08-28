@@ -1,6 +1,6 @@
 from __future__ import annotations
 from itertools import product
-from ansible_collections.aybarsm.helper.plugins.common import validate, helper, jinja, data as dot
+from ansible_collections.aybarsm.all.plugins.common import validate, helper, jinja, data as dot
 import os, re, datetime
 
 def to_nv(data, *args):
@@ -115,6 +115,9 @@ def subtract_time(dt, **kwargs):
 
 def wo_meta(data, *args):
     return dot.manipulate(data, lambda item, idx: dot.all_except(item, lambda attr: validate.strStartsWith(attr, '_') or attr in args))
+
+def only_meta(data, *args):
+    return dot.manipulate(data, lambda item, idx: dot.only_with(item, lambda attr: validate.strStartsWith(attr, '_') or attr in args))
 
 def wo_ansible(data, *args):
     return dot.manipulate(data, lambda item, idx: dot.all_except(item, lambda attr: validate.strStartsWith(attr, 'ansible_') or attr in args))
@@ -258,6 +261,19 @@ def unique(data):
 
     return data
 
+def to_module(data):
+    if validate.isIterableOfDicts(data):
+        seen = set()
+        unique = []
+        for d in data:
+            h = helper.dict_hash(d)
+            if h not in seen:
+                seen.add(h)
+                unique.append(d)
+        return unique
+
+    return data
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -283,4 +299,6 @@ class FilterModule(object):
             'req_dirs': helper.required_dirs,
             'unique': unique,
             'to_json_safe': helper.to_json_safe,
+            'only_meta': only_meta,
+            'to_module': to_module,
         }

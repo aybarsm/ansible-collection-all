@@ -8,7 +8,7 @@ class CallbackModule(CallbackModule):
 
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = 'stdout'
-    CALLBACK_NAME = 'aybarsm.helper.diy'
+    CALLBACK_NAME = 'aybarsm.all.diy'
     CALLBACK_NEEDS_ENABLED = False
 
     # def v2_runner_on_failed(self, result, ignore_errors=False):

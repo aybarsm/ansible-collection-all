@@ -1,5 +1,5 @@
 {{ ansible_managed | comment }}
 
 {% for rule in network__udev_rules_all %}
-{{ rule.entries | aybarsm.helper.to_querystring('name', 'value', '=="', '", ') }}"
+{{ rule.entries | aybarsm.all.to_querystring('name', 'value', '=="', '", ') }}"
 {% endfor %}

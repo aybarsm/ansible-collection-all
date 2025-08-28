@@ -1,6 +1,6 @@
 ---
 - name: Manage Powerdns Auth Record
-  aybarsm.helper.powerdns_record:
+  aybarsm.all.powerdns_record:
     content: "{{ item.content }}"
     exclusive: "{{ item.exclusive | default(omit) }}"
     name: "{{ item.name }}"
@@ -9,9 +9,9 @@
     type: "{{ item.type }}"
     set_ptr: "{{ item.set_ptr | default(omit) }}"
     zone: "{{ item.zone }}"
-    pdns_host: "{{ item.pdns_host | default(pdns__auth_api_url | aybarsm.helper.str_after('://') | aybarsm.helper.str_before(':')) | default(omit) }}"
-    pdns_port: "{{ item.pdns_port | default(pdns__auth_api_url | aybarsm.helper.str_after_last(':')) | default(omit) }}"
-    pdns_prot: "{{ item.pdns_prot | default(pdns__auth_api_url | aybarsm.helper.str_before('://')) | default(omit) }}"
+    pdns_host: "{{ item.pdns_host | default(pdns__auth_api_url | aybarsm.all.str_after('://') | aybarsm.all.str_before(':')) | default(omit) }}"
+    pdns_port: "{{ item.pdns_port | default(pdns__auth_api_url | aybarsm.all.str_after_last(':')) | default(omit) }}"
+    pdns_prot: "{{ item.pdns_prot | default(pdns__auth_api_url | aybarsm.all.str_before('://')) | default(omit) }}"
     pdns_api_key: "{{ item.pdns_api_key | default(pdns__auth_api_key) | default(omit) }}"
     pdns_api_username: "{{ item.pdns_api_username | default(pdns__auth_api_username) | default(omit) }}"
     pdns_api_password: "{{ item.pdns_api_password | default(pdns__auth_api_password) | default(omit) }}"

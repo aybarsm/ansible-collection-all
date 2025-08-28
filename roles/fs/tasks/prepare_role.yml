@@ -1,0 +1,52 @@
+---
+- name: Import BLRM Role
+  ansible.builtin.import_role:
+    name: aybarsm.all.blrm
+  tags: always
+
+- name: Find Files
+  ansible.builtin.find:
+    paths: "{{ find_paths }}"
+    recurse: true
+    file_type: any
+    hidden: true
+  vars:
+    find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('path_join') | select('aybarsm.all.dir_exists') }}"
+  tags: always
+  register: fs__found
+  when: find_paths is aybarsm.all.filled
+  delegate_to: localhost
+  run_once: true
+
+# - name: Set Primary Filesystem Action Facts
+#   ansible.builtin.set_fact:
+#     __fs: "{{ lookup('template', fs__template_actions) }}"
+#   tags: always
+#   delegate_to: localhost
+#   run_once: true
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      __fs: "{{ lookup('template', fs__template_actions) }}"
+  tags: always
+
+# - name: Set Host Filesystem Action Facts
+#   ansible.builtin.set_fact:
+#     fs__file: "{{ ((__fs__file | default([])) + fs__host_file) | aybarsm.all.dq('_skip not truthy or _keep not falsy') | unique(attribute='path') }}"
+#     fs__copy: "{{ fs__host_copy | aybarsm.all.dq('_role.test._module is undefined and (_skip not truthy or _keep not falsy)') | unique(attribute='dest') }}"
+#     fs__copy_test: "{{ fs__host_copy | aybarsm.all.dq('_role.test._module is defined and (_skip not truthy or _keep not falsy)') | unique(attribute='dest') }}"
+#     fs__template: "{{ fs__host_template | aybarsm.all.dq('_role.test._module is undefined and (_skip not truthy or _keep not falsy)') | unique(attribute='dest') }}"
+#     fs__template_test: "{{ fs__host_template | aybarsm.all.dq('_role.test._module is defined and (_skip not truthy or _keep not falsy)') | unique(attribute='dest') }}"
+#     fs__mount: "{{ __fs__mount | aybarsm.all.dq('_skip not truthy or _keep not falsy') | unique(attribute='path') }}"
+#   vars:
+#     fs__file_manual: "{{ (fs__file | default([]) | selectattr('path', 'defined') | selectattr('path', 'aybarsm.all.str_regex', fs__filter, cli=true, prepare=true) if fs__filter is aybarsm.all.filled else fs__file | default([])) | unique(attribute='path') }}"
+#     fs__copy_manual: "{{ (fs__copy | default([]) | selectattr('dest', 'defined') | selectattr('dest', 'aybarsm.all.str_regex', fs__filter, cli=true, prepare=true) if fs__filter is aybarsm.all.filled else fs__copy | default([])) | unique(attribute='dest') }}"
+#     fs__template_manual: "{{ (fs__template | default([]) | selectattr('dest', 'defined') | selectattr('dest', 'aybarsm.all.str_regex', fs__filter, cli=true, prepare=true) if fs__filter is aybarsm.all.filled else fs__template | default([])) | unique(attribute='dest') }}"
+#     fs__mount_manual: "{{ (fs__mount | default([]) | selectattr('path', 'defined') | selectattr('path', 'aybarsm.all.str_regex', fs__filter, cli=true, prepare=true) if fs__filter is aybarsm.all.filled else fs__mount | default([])) | unique(attribute='path') }}"
+#     fs__host_all: "{{ __fs | selectattr('_meta.host', 'eq', h_hn) }}"
+#     fs__file_dynamic: "{{ __fs | selectattr('_meta.host', 'eq', h_hn) }}"
+#     fs__host_file: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'file') }}"
+#     fs__host_copy: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'copy') }}"
+#     fs__host_template: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'template') }}"
+#   tags: always

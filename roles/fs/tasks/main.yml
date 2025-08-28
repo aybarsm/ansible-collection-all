@@ -1,62 +1,23 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
+- name: Include Role Prepare Tasks
+  ansible.builtin.include_tasks:
+    file: prepare_role.yml
+    apply:
+      tags: always
   tags: always
-
-- name: Set Base Facts
-  ansible.builtin.set_fact:
-    fs__filter: "{{ fs__default_filter + (fs__filter | default('') | aybarsm.all.str_cli(iterable=true)) }}"
-    fs__defaults: "{{ fs__defaults_host + fs__defaults_group + fs__defaults }}"
-  tags: always
-
-- name: Find Files
-  ansible.builtin.find:
-    paths: "{{ find_paths }}"
-    recurse: true
-    file_type: any
-    hidden: true
-  vars:
-    find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('join', '/') | select('aybarsm.all.dir_exists') }}"
-  register: fs__found
-  tags: never, file, copy, template, cleanup
-  when: find_paths is aybarsm.all.filled
-  delegate_to: localhost
-  run_once: true
-
-- name: Set Primary Filesystem Action Facts
-  ansible.builtin.set_fact:
-    __fs: "{{ lookup('template', fs__template_actions) }}"
-  tags: never, file, copy, template, cleanup
-  delegate_to: localhost
-  run_once: true
-
-- name: Set Host Filesystem Action Facts
-  ansible.builtin.set_fact:
-    fs__file: "{{ (fs__file | default([])) + fs__host_file }}"
-    fs__copy: "{{ fs__host_copy | selectattr('_role.test._module', 'undefined') }}"
-    fs__copy_test: "{{ fs__host_copy | selectattr('_role.test._module', 'defined') }}"
-    fs__template: "{{ fs__host_template | selectattr('_role.test._module', 'undefined') }}"
-    fs__template_test: "{{ fs__host_template | selectattr('_role.test._module', 'defined') }}"
-    fs__mount: "{{ fs__mount | default([]) | selectattr('path', 'defined') | selectattr('path', 'aybarsm.all.str_regex', __filter) if __filter else fs__mount | default([]) }}"
-  vars:
-    __filter: "{{ fs__filter if fs__filter is aybarsm.all.filled else none }}"
-    fs__host_all: "{{ __fs | selectattr('_meta.host', 'eq', h_hn) }}"
-    fs__host_file: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'file') }}"
-    fs__host_copy: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'copy') }}"
-    fs__host_template: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'template') }}"
-  tags: never, file, copy, template, cleanup, mount
 
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       fs__file: "{{ fs__file }}"
-#       fs__copy: "{{ fs__copy }}"
-#       fs__copy_test: "{{ fs__copy_test }}"
-#       fs__template: "{{ fs__template }}"
-#       fs__template_test: "{{ fs__template_test }}"
-#       fs__mount: "{{ fs__mount }}"
-#   tags: never, file, copy, template, cleanup
+#       fs__found: "{{ fs__found }}"
+#       # fs__file: "{{ fs__file }}"
+#       # fs__copy: "{{ fs__copy }}"
+#       # fs__copy_test: "{{ fs__copy_test }}"
+#       # fs__template: "{{ fs__template }}"
+#       # fs__template_test: "{{ fs__template_test }}"
+#       # fs__mount: "{{ fs__mount }}"
+#       # ansible_run_tags: "{{ ansible_run_tags | default('na') }}"
+#   tags: always
 
 - name: Include File Tasks
   ansible.builtin.include_tasks:
@@ -87,14 +48,6 @@
   loop: "{{ fs__copy_test + fs__template_test }}"
   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
   tags: never, copy, template
-
-- name: Set Filesystem Handler Facts
-  ansible.builtin.set_fact:
-    handler__role: "{{ (handler__role | default([])) + __handlers_all }}"
-  vars:
-    __handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
-  when: __handlers_all is aybarsm.all.filled
-  tags: always
 
 # - name: Set Primary Filesystem Handler Facts
 #   ansible.builtin.set_fact:
@@ -131,3 +84,10 @@
     apply:
       tags: always
   tags: never, mount
+
+- name: Include Handler Fact Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts_handlers.yml
+    apply:
+      tags: always
+  tags: always

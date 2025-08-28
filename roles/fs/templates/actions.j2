@@ -14,16 +14,25 @@
 {{ __path is aybarsm.all.str_ends('.j2') }}
 {%- endmacro -%}
 {%- macro __fs_is_eligible(__path) -%}
-{{ __fs_get_dest(__path) is aybarsm.all.str_regex(fs__filter) if fs__filter is aybarsm.all.filled else true }}
+{{ __fs_get_dest(__path) is aybarsm.all.str_regex(__meta.fs_filter, cli=true, prepare=true) }}
 {%- endmacro -%}
 {%- macro __fs_get_defaults(__dest, __mod, __host) -%}
 {%-     set __fn_ret = [{}] -%}
-{%-     for __def in (fs__defaults | default([])) if __def._p | default('') is aybarsm.all.filled and __dest is match(__def._p | aybarsm.all.str_wrap('^', '$')) -%}
+{%-     for __def in (__meta.fs_defaults | default([])) if __def._p | default('') is aybarsm.all.filled and __dest is match(__def._p | aybarsm.all.str_wrap('^', '$')) -%}
 {%-         set _ = __fn_ret.append(__def) -%}
 {%-     endfor -%}
 {{ {} | combine(*(__fn_ret + [{'_meta': {'mod': __mod, 'host': __host}}]), recursive=true) }}
 {%- endmacro -%}
-{% set __meta = {'req_dirs': []} %}
+{% set fs_filter = h_vars.fs__filter | default((fs__filter | default([]))) %}
+{% set fs_defaults = h_vars.fs__defaults | default((fs__defaults | default([]))) %}
+{% set fs__file_manual = h_vars.fs__file | default((fs__file | default([]))) %}
+{% set fs__copy_manual = h_vars.fs__copy | default((fs__copy | default([]))) %}
+{% set fs__template_manual = h_vars.fs__template | default((fs__template | default([]))) %}
+{% set fs__found_file_host = fs__found.files | default([]) | selectattr('path', 'match', (['^', fs__path_root, '/', _hns, '/.*$'] | join(''))) %}
+{% set fs__file_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is truthy', pluck='path') %}
+{% set fs__copy_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is falsy and path not match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) %}
+{% set fs__tempate_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is falsy and path is match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) %}
+{% set fs__mount = h_vars.fs__mount | default((fs__mount | default([]))) | map('combine', {'_meta': {'mod': 'mount'}}, recursive=true) %}
 {% set ret = [] %}
 {% for __res in fs__found.files | default([]) if not __res.isdir and __fs_is_eligible(__res.path) and __fs_get_dest(__res.path) is aybarsm.all.filled and (__fs_get_dest(__res.path) | basename) not in ['.gitkeep', '.blrmignore'] %}
 {%  set ret_mod = 'file' if __res.isdir else ('template' if __fs_is_template(__res.path) else 'copy') %}
@@ -35,7 +44,7 @@
 {% for play_host in ansible_play_hosts %}
 {%  set req_dirs = __meta.req_dirs | aybarsm.all.dq('_meta.host eq ?', play_host) | map(attribute='path') | unique | aybarsm.all.req_dirs %}
 {%  if req_dirs is aybarsm.all.filled %}
-{%      set _ = ret.extend(__meta.req_dirs | aybarsm.all.dq('_meta.host eq ? and path in ?', play_host, req_dirs)) %}
+{%      set _ = ret.extend(__meta.req_dirs | aybarsm.all.dq('_meta.host eq ? and path in ?', play_host, req_dirs) | unique(attribute='path')) %}
 {%  endif %}
 {% endfor %}
-{{ ret }}
+{{ __meta }}

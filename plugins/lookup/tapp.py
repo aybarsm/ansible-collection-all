@@ -2,8 +2,8 @@ from __future__ import annotations
 import os
 from ansible.errors import AnsibleError
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.helper.plugins.common import validate, jinja, data as dot
-from ansible_collections.aybarsm.helper.plugins.module_utils.tapp import Tapp
+from ansible_collections.aybarsm.all.plugins.common import validate, jinja, data as dot
+from ansible_collections.aybarsm.all.plugins.module_utils.tapp import Tapp
 
 DOCUMENTATION = """
     name: tapp
@@ -39,9 +39,9 @@ DOCUMENTATION = """
 
 EXAMPLES = """
     - name: TAPP ansible ask
-    ansible.builtin.debug: msg="{{ lookup('aybarsm.helper.tapp', action='ask' segment='inventory') }}"
+    ansible.builtin.debug: msg="{{ lookup('aybarsm.all.tapp', action='ask' segment='inventory') }}"
     - name: TAPP ansible report
-    ansible.builtin.debug: msg="{{ lookup('aybarsm.helper.tapp', action='report' segment='init') }}"
+    ansible.builtin.debug: msg="{{ lookup('aybarsm.all.tapp', action='report' segment='init') }}"
 """
 
 RETURN = """

@@ -1,5 +1,5 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.helper.plugins.common import jinja
+from ansible_collections.aybarsm.all.plugins.common import jinja
 
 def _get_local_ipv4_subnets():
     return ['127.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '172.16.0.0/12', '192.168.0.0/16']
