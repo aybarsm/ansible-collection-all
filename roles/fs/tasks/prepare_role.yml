@@ -22,13 +22,18 @@
 #   ansible.builtin.set_fact:
 #     __fs: "{{ lookup('template', fs__template_actions) }}"
 #   tags: always
-#   delegate_to: localhost
-#   run_once: true
 
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      __fs: "{{ lookup('template', fs__template_actions) }}"
+- name: Set Host Filesystem Action Facts
+  ansible.builtin.set_fact:
+    fs__file: "{{ __fs | selectattr('_meta.mod', 'eq', 'file') }}"
+    fs__copy: "{{ __fs | selectattr('_meta.mod', 'eq', 'copy') | selectattr('_meta.test', 'falsy') }}"
+    fs__copy_test: "{{ __fs | selectattr('_meta.mod', 'eq', 'copy') | selectattr('_meta.test', 'truthy') }}"
+    fs__template: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'falsy') }}"
+    fs__template_test: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'truthy') }}"
+    fs__mount: "{{ __fs | selectattr('_meta.mod', 'eq', 'mount') }}"
+    __fs: "{{ __fs }}"
+  vars:
+    __fs: "{{ lookup('template', fs__template_actions) }}"
   tags: always
 
 # - name: Set Host Filesystem Action Facts

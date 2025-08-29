@@ -286,8 +286,7 @@ def reverse(data):
     return {k: data[k] for k in sorted(data, key=lambda x: list(data.keys()).index(x), reverse=True)}
 
 def combine(*terms, **kwargs):
-    jinjaObj = jinja.Jinja()
-    return jinjaObj.filter('combine', *terms, **kwargs)
+    return jinja.Jinja().filter('combine', *terms, **kwargs)
     
 def combineReverse(*terms, **kwargs):
     terms_reversed = reversed(terms)
@@ -446,6 +445,9 @@ def query(data, query, *args, **kwargs):
     first = kwargsFn.get('first', False) == True
     pluck = kwargsFn.get('pluck', [])
     key = kwargsFn.get('key', False) == True
+
+    if validate.isFilled(pluck):
+        pluck = helper.toIterable(pluck)
 
     ret = []
 

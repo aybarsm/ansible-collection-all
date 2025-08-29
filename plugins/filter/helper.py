@@ -274,6 +274,24 @@ def to_module(data):
 
     return data
 
+def combine_match(data, items, attribute, *args, **kwargs):
+    is_prepare = kwargs.get('prepare', False)
+    kwargs_filter = dot.all_except(kwargs, 'prepare')
+
+    ret = {}
+    for item in items:
+        pattern = item.get(attribute)
+        if not pattern:
+            continue
+            
+        if is_prepare:
+            pattern = helper.str_wrap(pattern, '^', '$')
+            
+        if re.match(rf"{pattern}", data):
+            ret = dot.combine(ret, item, **kwargs_filter)
+        
+    return ret
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -301,4 +319,5 @@ class FilterModule(object):
             'to_json_safe': helper.to_json_safe,
             'only_meta': only_meta,
             'to_module': to_module,
+            'combine_match': combine_match,
         }

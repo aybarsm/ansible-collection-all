@@ -291,17 +291,33 @@ def strStartsWith(haystack, needle):
 def strEndsWith(haystack, needle):
     return haystack.endswith(needle)
 
-def strIsRegex(haystack, patterns, *args, **kwargs):
-    jinjaObj = jinja.Jinja()
+def str_is_regex(haystack, patterns, *args, **kwargs):
+    is_cli = kwargs.get('cli', False)
+    is_all = kwargs.get('all', False)
+    is_escape = kwargs.get('escape', False)
+    is_prepare = kwargs.get('prepare', False)
+
+    if is_cli and isString(patterns):
+        patterns = helper.str_cli(patterns)
+    
+    if isBlank(patterns):
+        return True
 
     for pattern in helper.toIterable(patterns):
-        argsFn = list(args)
-        argsFn.insert(0, pattern)
-        argsFn.insert(0, haystack)
-        if jinjaObj.test('regex', *argsFn, **kwargs):
+        if is_escape:
+            pattern = re.escape(pattern)
+        
+        if is_prepare:
+            pattern = helper.str_wrap(pattern, '^', '$')
+        
+        res = re.match(rf"{pattern}", haystack)
+
+        if not is_all and res:
             return True
+        elif is_all and not res:
+            return False
     
-    return False
+    return is_all
 
 def path_exists(path):
     return os.path.exists(path)
@@ -311,3 +327,71 @@ def file_exists(path):
 
 def dir_exists(path):
     return path_exists(path) and os.path.isdir(path)
+
+def isAnyIterable(data):
+    return isList(data) or isTuple(data) or isDict(data)
+
+def type_of(data, check):
+    req = check.lower().replace('_', '').replace('-', '')
+
+    match req:
+        case 'list':
+            return isList(data)
+        case 'tuple':
+            return isTuple(data)
+        case 'dict':
+            return isDict(data)
+        case 'string':
+            return isString(data)
+        case 'int' | 'integer':
+            return isInt(data)
+        case 'float':
+            return isFloat(data)
+        case 'bool' | 'boolean':
+            return isBool(data)
+        case 'none':
+            return isNone(data)
+        case 'listoflists' | 'listoflist':
+            return isListofLists(data)
+        case 'listofdicts' | 'listofdict':
+            return isListOfDicts(data)
+        case 'listofstrings' | 'listofstring':
+            return isListOfStrings(data)
+        case 'iterable':
+            return isIterable(data)
+        case 'anyiterable':
+            return isAnyIterable(data)
+        case 'iterableofstrings':
+            return isIterableOfStrings(data)
+        case 'listoftuples' | 'listoftuple':
+            return isLisOfTuples(data)
+        case 'listofbooleans' | 'listofboolean' | 'listofbools' | 'listofbool':
+            return all(isBool(item) for item in data)
+        case 'tupleofstrings' | 'tupleofstring':
+            return isTupleOfStrings(data)
+        case 'dictoflists' | 'dictoflist':
+            return isDictOfLists(data)
+        case 'dictofdicts' | 'dictofdict':
+            return isDictOfDicts(data)
+        case 'iterableofdicts':
+            return isIterableOfDicts(data)
+        case 'hostvars':
+            return isHostVars(data)
+        case 'hostvarsvars':
+            return isHostVarsVars(data)
+        case _:
+            raise AnsibleFilterError(f"require, {req} is not a valid type to check.")
+        
+def strIsYaml(data, type='any'):
+    if not isString(data):
+        return False
+
+    try:
+        parsedData = yaml.load(data)
+        if type == 'object':
+            return isDict(parsedData)
+        elif type == 'array':
+            return isList(parsedData)
+        return True
+    except (BaseException):
+        return False

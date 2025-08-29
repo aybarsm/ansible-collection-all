@@ -1,9 +1,9 @@
 from __future__ import annotations
 from ansible.errors import AnsiblePluginError, AnsibleFilterError
-import hashlib, base64, json, string, random, math, re, inspect
+import hashlib, base64, json, string, random, math, re, inspect, os, copy as copyBase
 from datetime import datetime, timezone
-from ansible_collections.aybarsm.all.plugins.common import validate
-import copy as copyBase
+from ansible_collections.aybarsm.all.plugins.common import validate, jinja, data as dot
+
 
 def copyDeep(item):
     return copyBase.deepcopy(item)
@@ -241,3 +241,57 @@ def to_json_safe(data):
 
     # Fallback
     return f"<unsupported type: {type(data)}>"
+
+def required_dirs(paths):
+    if validate.blank(paths):
+        return []
+
+    norm_paths = sorted(set(os.path.normpath(p) for p in paths), key=lambda p: p.count(os.sep), reverse=True)
+
+    ret = []
+    for path in norm_paths:
+        if not any(os.path.commonpath([path, existing]) == path for existing in ret):
+            ret.append(path)
+    
+    return ret
+
+def str_start(haystack, needle):
+    if validate.isString(needle) and validate.filled(needle) and not validate.strStartsWith(haystack, needle):
+        return needle + haystack
+    
+    return haystack
+
+def str_finish(haystack, needle):
+    if validate.isString(needle) and validate.filled(needle) and not validate.strEndsWith(haystack, needle):
+        return haystack + needle
+    
+    return haystack
+
+def str_wrap(data, start, finish = None):
+    finish = finish if validate.isString(finish) else start
+    
+    return str_finish(str_start(data, start), finish)
+
+def str_cli(data, *args, **kwargs):
+    if not validate.isString(data):
+        return data
+
+    as_iterable = kwargs.get('iterable', False)
+    as_stripped = kwargs.get('stripped', False)
+    filter_args = dot.all_except(kwargs, 'iterable', 'stripped')
+    
+    jinja_object = jinja.Jinja()
+    ret = data.strip().strip('\'"')
+
+    use_filter = 'from_json' if validate.strIsJson(ret) else ('from_yaml' if validate.strIsYaml(ret) else None)
+    if use_filter:
+        return jinja_object.filter(use_filter, ret, *args, **filter_args)
+    elif as_iterable and validate.strContains(ret, ','):
+        return [x for x in re.split(r',', (ret if as_stripped else data)) if x]
+    else:
+        return toIterable(ret if as_stripped else data) if as_iterable else (ret if as_stripped else data)
+
+def str_wrap(data, start, finish = None):
+    finish = finish if validate.isString(finish) else start
+    
+    return str_finish(str_start(data, start), finish)

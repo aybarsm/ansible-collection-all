@@ -1,5 +1,5 @@
 from __future__ import annotations
-from jinja2 import jinja2
+import jinja2
 from ansible.errors import AnsiblePluginError
 from ansible_collections.ansible.builtin.plugins.filter.core import FilterModule as AnsibleFilterCore
 from ansible_collections.ansible.builtin.plugins.filter.encryption import FilterModule as AnsibleFilterEncryption
@@ -69,6 +69,8 @@ from ansible_collections.ansible.utils.plugins.filter.usable_range import Filter
 from ansible_collections.ansible.utils.plugins.filter.validate import FilterModule as AnsibleUtilsFilterValidate
 # from ansible_collections.aybarsm.all.plugins.test.data import TestModule as AybarsmTestData
 # from ansible_collections.aybarsm.all.plugins.test.validate import TestModule as AybarsmTestValidate
+# from ansible_collections.aybarsm.all.plugins.test.ip import TestModule as AybarsmTestIp
+# from ansible_collections.aybarsm.all.plugins.test.str import TestModule as AybarsmTestStr
 
 class Jinja:
     _instance = None
@@ -153,6 +155,8 @@ class Jinja:
         self.e.filters.update(AnsibleUtilsFilterValidate().filters())
         # self.e.tests.update(AybarsmTestData().tests())
         # self.e.tests.update(AybarsmTestValidate().tests())
+        # self.e.tests.update(AybarsmTestIp().tests())
+        # self.e.tests.update(AybarsmTestStr().tests())
 
     def validateTest(self, test):
         if not self.testExists(test):
