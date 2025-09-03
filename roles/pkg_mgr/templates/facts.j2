@@ -1,0 +1,7 @@
+{% set ret = {'filters': {}} %}
+{% for filter_var in ['repo', 'repo_key', 'package', 'shell', 'repo_preferences'] %}
+{%  set filter_name = 'pkg_mgr__filter_' + filter_var %}
+{%  set filter_value = lookup('ansible.builtin.vars', filter_name, default=[]) | aybarsm.all.str_cli(stripped=true, iterable=true) %}
+{%  set _ = ret.filters.update({filter_var: filter_value}) %}
+{% endfor %}
+{{ ret }}

@@ -1,0 +1,35 @@
+---
+- name: Import BLRM Role
+  ansible.builtin.import_role:
+    name: aybarsm.all.blrm
+  tags: always
+
+# - name: Set Role Facts
+#   ansible.builtin.set_fact:
+#     pkg_mgr__filter_repo: "{{ __facts.filters.repo }}"
+#     pkg_mgr__filter_repo_key: "{{ __facts.filters.repo_key }}"
+#     pkg_mgr__filter_package: "{{ __facts.filters.package }}"
+#     pkg_mgr__filter_shell: "{{ __facts.filters.shell }}"
+#     pkg_mgr__filter_repo_preferences: "{{ __facts.filters.repo_preferences }}"
+#   vars:
+#     __facts: "{{ lookup('template', pkg_mgr__template_facts) }}"
+#   tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       pkg_mgr__stages: "{{ pkg_mgr__stages }}"
+#   tags: always
+
+# - name: Set Host Package Manager Action Facts
+#   ansible.builtin.set_fact:
+#     pkg_mgr__repo: "{{ __fs | selectattr('_meta.mod', 'eq', 'file') }}"
+#     fs__copy: "{{ __fs | selectattr('_meta.mod', 'eq', 'copy') | selectattr('_meta.test', 'falsy') }}"
+#     fs__copy_test: "{{ __fs | selectattr('_meta.mod', 'eq', 'copy') | selectattr('_meta.test', 'truthy') }}"
+#     fs__template: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'falsy') }}"
+#     fs__template_test: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'truthy') }}"
+#     fs__mount: "{{ __fs | selectattr('_meta.mod', 'eq', 'mount') }}"
+#     __fs: "{{ __fs }}"
+#   vars:
+#     __packages: "{{ pkg_mgr__package +  }}"
+#   tags: always

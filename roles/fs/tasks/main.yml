@@ -6,19 +6,6 @@
       tags: always
   tags: always
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       fs__found: "{{ fs__found }}"
-#       # fs__file: "{{ fs__file }}"
-#       # fs__copy: "{{ fs__copy }}"
-#       # fs__copy_test: "{{ fs__copy_test }}"
-#       # fs__template: "{{ fs__template }}"
-#       # fs__template_test: "{{ fs__template_test }}"
-#       # fs__mount: "{{ fs__mount }}"
-#       # ansible_run_tags: "{{ ansible_run_tags | default('na') }}"
-#   tags: always
-
 - name: Include File Tasks
   ansible.builtin.include_tasks:
     file: file.yml
@@ -48,35 +35,6 @@
   loop: "{{ fs__copy_test + fs__template_test }}"
   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
   tags: never, copy, template
-
-# - name: Set Primary Filesystem Handler Facts
-#   ansible.builtin.set_fact:
-#     __fs__handlers: "{{ lookup('template', fs__template_handlers) }}"
-#   tags: never, file, copy, template, cleanup
-#   delegate_to: localhost
-#   run_once: true
-
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       handler__role: "{{ handler__role | default([]) }}"
-#       __handlers_all: "{{ __handlers_all }}"
-#       # fs__exec_file: "{{ fs__exec_file | default('na') }}"
-#       # fs__exec_copy: "{{ fs__exec_copy | default('na') }}"
-#       # fs__exec_template: "{{ fs__exec_template | default('na') }}"
-#       # handler__role: "{{ handler__role | default('na') }}"
-#       # handlers_all: "{{ handlers_all }}"
-#   vars:
-#     __handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
-#   # vars:
-#     # handlers_all: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([]))) | aybarsm.all.dq('changed is truthy and item._role.handler is defined') | map(attribute='item._role.handler') }}"
-#     # changed_files: "{{ fs__exec_file.results | default([]) | aybarsm.all.dq('changed is truthy and item.role.handler is defined') }}"
-#   tags: always
-
-# - name: Set Host Filesystem Handler Facts
-#   ansible.builtin.set_fact:
-#     handler__role: "{{ (handler__role | default([])) + (__fs__handlers[h_hn] | default([])) }}"
-#   tags: never, file, copy, template, cleanup
 
 - name: Include Mount Tasks
   ansible.builtin.include_tasks:

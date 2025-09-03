@@ -18,7 +18,6 @@ class ActionModule(ActionBase):
 
         facts = {}
         set_facts = self._task.args.get('facts', [])
-        print(set_facts.get('fs__filter', 'NA'))
         cacheable = boolean(self._task.args.pop('cacheable', False))
 
         if self._task.args:

@@ -1,5 +1,7 @@
 ---
+pkg_mgr__use_stages: false
 pkg_mgr__repo: []
 pkg_mgr__repo_key: []
 pkg_mgr__package: []
 pkg_mgr__shell: []
+pkg_mgr__template_facts: templates/facts.j2

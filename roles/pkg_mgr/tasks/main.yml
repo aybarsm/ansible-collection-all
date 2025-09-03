@@ -1,8 +1,15 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
+- name: Include Role Prepare Tasks
+  ansible.builtin.include_tasks:
+    file: prepare_role.yml
+    apply:
+      tags: always
   tags: always
+
+- name: Include Shell Tasks
+  ansible.builtin.include_tasks:
+    file: shell.yml
+  tags: never, shell
 
 - name: Include Shell Tasks
   ansible.builtin.include_tasks:

@@ -242,17 +242,19 @@ def to_json_safe(data):
     # Fallback
     return f"<unsupported type: {type(data)}>"
 
-def required_dirs(paths):
+def required_dirs(paths, *args, **kwargs):
     if validate.blank(paths):
         return []
 
-    norm_paths = sorted(set(os.path.normpath(p) for p in paths), key=lambda p: p.count(os.sep), reverse=True)
-
     ret = []
+
+    is_unique = kwargs.get('unique', False)
+
+    norm_paths = sorted(set(os.path.normpath(p) for p in paths), key=lambda p: p.count(os.sep), reverse=True)
     for path in norm_paths:
         if not any(os.path.commonpath([path, existing]) == path for existing in ret):
             ret.append(path)
-    
+
     return ret
 
 def str_start(haystack, needle):
