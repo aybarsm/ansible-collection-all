@@ -1,6 +1,6 @@
 namespace: aybarsm
 name: all
-version: main
+version: 1.0.0
 readme: README.md
 authors:
   - Murat Aybars <murat.aybars@blrm.co>
