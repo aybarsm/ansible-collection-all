@@ -110,6 +110,16 @@ def strAfter(haystack, needle):
 def strReplace(search, replace, haystack):
     return haystack.replace(search, replace)
 
+def placeholder(randLen = 32):
+    now = datetime.now(timezone.utc)
+    ts = now.strftime("%Y-%m-%dT%H:%M:%S") + f".{now.microsecond * 1000:09d}Z"
+
+    return '|'.join([
+        ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(math.ceil(randLen/2))),
+        now.strftime("%Y-%m-%dT%H:%M:%S") + f".{now.microsecond * 1000:09d}Z",
+        ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(math.floor(randLen/2)))
+    ])
+
 def strAfterLast(haystack, needle):
     return _strFind(haystack, needle, reverse = True, before = False)
 

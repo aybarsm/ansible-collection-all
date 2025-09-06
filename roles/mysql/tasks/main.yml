@@ -1,59 +1,54 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
-
 - name: Include Mysql Deploy Tasks
   ansible.builtin.include_tasks:
     file: "deploy-{{ ansible_os_family | lower }}.yml"
-  tags: never, deploy
+  tags: deploy
 
 - name: Include Mysql Info Tasks
   ansible.builtin.include_tasks:
     file: info.yml
     apply:
       tags: always
-  tags: never, info
+  tags: info
 
 - name: Include Mysql Query Tasks
   ansible.builtin.include_tasks:
     file: query.yml
     apply:
       tags: always
-  tags: never, query
+  tags: query
 
 - name: Include Mysql Variable tasks
   ansible.builtin.include_tasks:
     file: variables.yml
     apply:
       tags: always
-  tags: never, variables
+  tags: variables
 
 - name: Include Mysql Replication tasks
   ansible.builtin.include_tasks:
     file: replication.yml
     apply:
       tags: always
-  tags: never, replication
+  tags: replication
 
 - name: Include Mysql Db Tasks
   ansible.builtin.include_tasks:
     file: db.yml
     apply:
       tags: always
-  tags: never, db
+  tags: db
 
 - name: Include Mysql Role tasks
   ansible.builtin.include_tasks:
     file: role.yml
     apply:
       tags: always
-  tags: never, role
+  tags: role
 
 - name: Include Mysql User tasks
   ansible.builtin.include_tasks:
     file: user.yml
     apply:
       tags: always
-  tags: never, user
+  tags: user

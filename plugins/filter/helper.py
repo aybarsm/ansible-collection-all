@@ -292,6 +292,22 @@ def combine_match(data, items, attribute, *args, **kwargs):
         
     return ret
 
+def switch_query(data, query, *args, **kwargs):
+    results = kwargs.get('results', [])
+    default = kwargs.get('default', None)
+    placeholder = helper.placeholder()
+
+    fnKwargs = dot.all_except(kwargs, ['results'])
+    fnKwargs['first'] = True
+    fnKwargs['default'] = placeholder
+
+    ret = default
+    for idx, bindings in enumerate(helper.toIterable(args)):
+        if dot.query(data, query, *bindings, **fnKwargs) != placeholder:
+            return results[idx]
+
+    return ret
+
 class FilterModule(object):
     def filters(self):
         return {
@@ -320,4 +336,5 @@ class FilterModule(object):
             'only_meta': only_meta,
             'to_module': to_module,
             'combine_match': combine_match,
+            'switch_query': switch_query,
         }

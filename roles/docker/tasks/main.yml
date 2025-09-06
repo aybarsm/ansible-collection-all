@@ -1,90 +1,85 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
-
 - name: Include Debian Based Deploy Tasks
   ansible.builtin.include_tasks:
     file: deploy_debian.yml
     apply:
       tags: always
   when: ansible_os_family | lower == 'debian'
-  tags: never, deploy
+  tags: deploy
 
 - name: Include Daemon Config Tasks
   ansible.builtin.include_tasks:
     file: daemon_config.yml
     apply:
       tags: always
-  tags: never, daemon_config
+  tags: daemon_config
 
 - name: Include Docker Plugin Tasks
   ansible.builtin.include_tasks:
     file: plugin.yml
     apply:
       tags: always
-  tags: never, plugin
+  tags: plugin
 
 - name: Include Docker Network tasks
   ansible.builtin.include_tasks:
     file: network.yml
     apply:
       tags: always
-  tags: never, network
+  tags: network
 
 - name: Include Docker Volume Tasks
   ansible.builtin.include_tasks:
     file: volume.yml
     apply:
       tags: always
-  tags: never, volume
+  tags: volume
 
 - name: Include Docker Image Tasks
   ansible.builtin.include_tasks:
     file: volume.yml
     apply:
       tags: always
-  tags: never, image
+  tags: image
 
 - name: Include Docker Container Tasks
   ansible.builtin.include_tasks:
     file: container.yml
     apply:
       tags: always
-  tags: never, container
+  tags: container
 
 - name: Include Docker Container Exec Tasks
   ansible.builtin.include_tasks:
     file: container_exec.yml
     apply:
       tags: always
-  tags: never, container_exec
+  tags: container_exec
 
 - name: Include Docker Swarm Info Tasks
   ansible.builtin.include_tasks:
     file: swarm_info.yml
     apply:
       tags: always
-  tags: never, swarm_info
+  tags: swarm_info
 
 - name: Include Docker Swarm Tasks
   ansible.builtin.include_tasks:
     file: swarm.yml
     apply:
       tags: always
-  tags: never, swarm
+  tags: swarm
 
 - name: Include Docker Swarm Service Tasks
   ansible.builtin.include_tasks:
     file: swarm_info.yml
     apply:
       tags: always
-  tags: never, swarm_service
+  tags: swarm_service
 
 - name: Include Docker Swarm Service Info Tasks
   ansible.builtin.include_tasks:
     file: swarm_service_info.yml
     apply:
       tags: always
-  tags: never, swarm_service_info
+  tags: swarm_service_info

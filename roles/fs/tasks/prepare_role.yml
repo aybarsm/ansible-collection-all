@@ -1,9 +1,4 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
-
 - name: Find Files
   ansible.builtin.find:
     paths: "{{ find_paths }}"
@@ -26,6 +21,7 @@
     fs__template: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'falsy') }}"
     fs__template_test: "{{ __fs | selectattr('_meta.mod', 'eq', 'template') | selectattr('_meta.test', 'truthy') }}"
     fs__mount: "{{ __fs | selectattr('_meta.mod', 'eq', 'mount') }}"
+    fs__capabilities: "{{ __fs | selectattr('_meta.mod', 'eq', 'capabilities') }}"
     __fs: "{{ __fs }}"
   vars:
     __fs: "{{ lookup('template', fs__template_actions) }}"

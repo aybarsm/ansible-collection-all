@@ -1,14 +1,16 @@
-{%- macro __fs_is_eligible(__dest) -%}
-{{ __dest is aybarsm.all.str_regex(fs_filter, prepare=true) and not __dest is aybarsm.all.str_regex(fs_exempt, prepare=true) }}
-{%- endmacro -%}
 {%- macro __fs_get_base(__path) -%}
 {{ __path | regex_replace('^' + ([(fs__path_root | regex_escape), (inventory_hostname | regex_escape)] | path_join), '') }}
 {%- endmacro -%}
 {%- macro __fs_get_dest(__item) -%}
-{{ __fs_get_base(__item.path if __item._meta.mod in ['file', 'mount'] else (__item.dest | default(__item.src | regex_replace('\\.j2$', '')))) }}
+{{ __fs_get_base(__item.path if __item._meta.mod in ['file', 'mount', 'capabilities'] else (__item.dest | default(__item.src | regex_replace('\\.j2$', '')))) }}
 {%- endmacro -%}
-{%- macro __fs_resolve_item(__dest, __item) -%}
-{%-     set item_defaults = __dest | aybarsm.all.combine_match(fs_defaults, '_p', recursive=true) -%}
+{%- macro __fs_is_eligible(__item) -%}
+{%-     set __dest = __fs_get_dest(__item) -%}
+{{ __dest is aybarsm.all.str_regex(fs__filter, prepare=true) and not __dest is aybarsm.all.str_regex(fs__exempt, prepare=true) and __item._skip | default(false) is not truthy }}
+{%- endmacro -%}
+{%- macro __fs_resolve_item(__item) -%}
+{%-     set __dest = __fs_get_dest(__item) -%}
+{%-     set item_defaults = __dest | aybarsm.all.combine_match(fs__defaults, '_p', recursive=true) -%}
 {%-     set item_base = item_defaults | combine(__item) -%}
 {%-     set item_final = {
     'path': (__dest if item_base._meta.mod == 'file' and item_base._meta.type == 'dynamic' else omit),
@@ -21,7 +23,8 @@
 } -%}
 {{ item_base | combine((item_final | aybarsm.all.wo_omitted), recursive=true) }}
 {%- endmacro -%}
-{%- macro __fs_resolve_req_dir(__dest, __item) -%}
+{%- macro __fs_resolve_req_dir(__item) -%}
+{%-     set __dest = __fs_get_dest(__item) -%}
 {%-     set item_req_dir = {
     'path': (__dest if __item._meta.mod == 'mount' else (__dest | dirname)), 
     'state': 'directory',
@@ -31,29 +34,30 @@
         'type': 'auto',
     }
 } -%}
-{{ __fs_resolve_item(item_req_dir.path, item_req_dir) }}
+{{ __fs_resolve_item(item_req_dir) }}
 {%- endmacro -%}
 {% set ret = [] %}
 {% set __meta = {'req_dirs': []} %}
-{% set fs_filter = h_vars.fs__filter %}
-{% set fs_exempt = h_vars.fs__exempt %}
-{% set fs_defaults = h_vars.fs__defaults %}
-{% set fs__file_manual = h_vars.fs__file | map('combine', {'_meta': {'mod': 'file', 'type': 'manual'}}, recursive=true) %}
-{% set fs__copy_manual = h_vars.fs__copy | map('combine', {'_meta': {'mod': 'copy', 'type': 'manual'}}, recursive=true) %}
-{% set fs__template_manual = h_vars.fs__template | map('combine', {'_meta': {'mod': 'template', 'type': 'manual'}}, recursive=true) %}
-{% set fs__found_file_host = fs__found.files | default([]) | selectattr('path', 'match', (['^', fs__path_root, '/', inventory_hostname, '/.*$'] | join(''))) %}
-{% set fs__file_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is truthy', pluck='path') | map('combine', {'state': 'directory', '_meta': {'mod': 'file', 'type': 'dynamic'}}, recursive=true) %}
-{% set fs__copy_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is falsy and path not match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) | map('combine', {'_meta': {'mod': 'copy', 'type': 'dynamic'}}, recursive=true) %}
-{% set fs__tempate_dynamic = fs__found_file_host | aybarsm.all.dq('isdir is falsy and path is match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) | map('combine', {'_meta': {'mod': 'template', 'type': 'dynamic'}}, recursive=true) %}
-{% set fs__mount = h_vars.fs__mount | default((fs__mount | default([]))) | map('combine', {'_meta': {'mod': 'mount'}}, recursive=true) %}
-{% for fs_item in (fs__file_manual + fs__file_dynamic + fs__copy_manual + fs__copy_dynamic + fs__template_manual + fs__tempate_dynamic + fs__mount) if __fs_is_eligible(__fs_get_dest(fs_item)) %}
-{%  set fs_item_is_file_dir = fs_item._meta.mod == 'file' and fs_item.state | default('') == 'directory' %}
-{%  set fs_item_is_req_dir = fs_item._meta.mod in ['copy', 'template', 'mount'] %}
-{%  if not fs_item_is_file_dir %}
-{%      set _ = ret.append(__fs_resolve_item(__fs_get_dest(fs_item), fs_item)) %}
-{%  endif %}
-{%  if fs_item_is_file_dir or fs_item_is_req_dir %}
-{%      set _ = __meta.req_dirs.append(__fs_resolve_item(__fs_get_dest(fs_item), fs_item) if fs_item_is_file_dir else __fs_resolve_req_dir(__fs_get_dest(fs_item), fs_item)) %}
+{% set fs_file_manual = fs__file | map('combine', {'_meta': {'mod': 'file', 'type': 'manual'}}, recursive=true) %}
+{% set fs_copy_manual = fs__copy | map('combine', {'_meta': {'mod': 'copy', 'type': 'manual'}}, recursive=true) %}
+{% set fs_template_manual = fs__template | map('combine', {'_meta': {'mod': 'template', 'type': 'manual'}}, recursive=true) %}
+{% set fs_found_file_host = fs__found.files | default([]) | selectattr('path', 'match', (['^', fs__path_root, '/', inventory_hostname, '/.*$'] | join(''))) %}
+{% set fs_file_dynamic = fs_found_file_host | aybarsm.all.dq('isdir is truthy', pluck='path') | map('combine', {'state': 'directory', '_meta': {'mod': 'file', 'type': 'dynamic'}}, recursive=true) %}
+{% set fs_copy_dynamic = fs_found_file_host | aybarsm.all.dq('isdir is falsy and path not match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) | map('combine', {'_meta': {'mod': 'copy', 'type': 'dynamic'}}, recursive=true) %}
+{% set fs_tempate_dynamic = fs_found_file_host | aybarsm.all.dq('isdir is falsy and path is match ?', '.*\.j2$', pluck='path') | ansible.utils.replace_keys(target=[{'before':'path','after':'src'}]) | map('combine', {'_meta': {'mod': 'template', 'type': 'dynamic'}}, recursive=true) %}
+{% set fs_mount = fs__mount | map('combine', {'_meta': {'mod': 'mount', 'type': 'manual'}}, recursive=true) %}
+{% set fs_capabilities = fs__capabilities | map('combine', {'_meta': {'mod': 'capabilities', 'type': 'manual'}}, recursive=true) %}
+{% for fs_item in (fs_file_manual + fs_file_dynamic + fs_copy_manual + fs_copy_dynamic + fs_template_manual + fs_tempate_dynamic + fs_mount + fs_capabilities) %}
+{%  set fs_item_resolved = __fs_resolve_item(fs_item) %}
+{%  if __fs_is_eligible(fs_item_resolved) %}
+{%      set fs_item_is_file_dir = fs_item._meta.mod == 'file' and fs_item.state | default('') == 'directory' %}
+{%      set fs_item_is_req_dir = fs_item._meta.mod in ['copy', 'template', 'mount'] %}
+{%      if not fs_item_is_file_dir %}
+{%          set _ = ret.append(fs_item_resolved) %}
+{%      endif %}
+{%      if fs_item_is_file_dir or fs_item_is_req_dir %}
+{%          set _ = __meta.req_dirs.append(fs_item_resolved if fs_item_is_file_dir else __fs_resolve_req_dir(fs_item)) %}
+{%      endif %}
 {%  endif %}
 {% endfor %}
 {% set fs_req_dirs_top = __meta.req_dirs | map(attribute='path') | aybarsm.all.req_dirs | unique %}

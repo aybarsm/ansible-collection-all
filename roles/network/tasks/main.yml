@@ -2,7 +2,7 @@
 - name: Include Wireguard Tasks
   ansible.builtin.include_tasks:
     file: wireguard.yml
-  tags: never, wireguard
+  tags: wireguard
 
 # - name: Include systemd network tasks
 #   ansible.builtin.include_tasks:

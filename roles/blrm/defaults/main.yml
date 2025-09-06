@@ -1,3 +1,4 @@
 ---
 blrm__template_facts_common: templates/facts_common.j2
 blrm__template_facts_host: templates/facts_host.j2
+blrm__template_facts_host_dependent: templates/facts_host_dependent.j2

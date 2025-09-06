@@ -86,7 +86,7 @@
       register: fs__exec_test_command
       vars:
         __test_item: "{{ item._role.test }}"
-      when: item._role.test._module == 'command'
+      when: item._role.test._module.name == 'command'
       failed_when: fs__exec_test_command.rc | default(1) != 0
     
     - name: Run ansible.builtin.shell Module For Test
@@ -104,41 +104,43 @@
       vars:
         __test_item: "{{ item._role.test }}"
       register: fs__exec_test_shell
-      when: item._role.test._module == 'shell'
+      when: item._role.test._module.name == 'shell'
       failed_when: fs__exec_test_shell.rc | default(1) != 0
-    
-    - name: Set Filesystem Handler Facts
+  
+  always:
+    - name: Set Filesystem Post-Test Facts
       ansible.builtin.set_fact:
-        handler__role: "{{ (handler__role | default([])) + [item._role.handler] }}"
-      when:
-        - item._meta.handler is truthy
-        - (item._meta.mod == 'copy' and fs__exec_test_copy is changed) or (item._meta.mod == 'template' and fs__exec_test_template is changed)
-        - (item._role.test._module.name == 'command' and fs__exec_test_command is success) or (item._role.test._module.name == 'shell' and fs__exec_test_shell is success)
+        __fs__test_item_restore: "{{ item_restore }}"
+        __fs__test_item_delete_artifect: "{{ item_delete_artifect }}"
+        __fs__handlers_test: "{{ ((__fs__handlers_test | default([])) + [item._role.handler]) if is_exec_handler else __fs__handlers_test | default([]) }}"
+      vars:
+        backup_file: "{{ fs__exec_deploy_test.backup_file | default('') }}"
+        has_backup: "{{ backup_file is aybarsm.all.filled }}"
+        has_existed: "{{ fs__exec_stat_test.stat.exists | default(false) }}"
+        is_changed: "{{ (item._meta.mod == 'copy' and fs__exec_test_copy is changed) or (item._meta.mod == 'template' and fs__exec_test_template is changed) }}"
+        is_test_successful: "{{ (item._role.test._module.name == 'command' and fs__exec_test_command is success) or (item._role.test._module.name == 'shell' and fs__exec_test_shell is success) }}"
+        is_exec_restore: "{{ has_backup and has_existed and is_changed and not is_test_successful }}"
+        item_restore: "{{ backup_file if is_exec_restore else '' }}"
+        is_exec_delete_nonbackup: "{{ has_backup and is_changed and is_test_successful and not item.backup | default(false) }}"
+        is_exec_delete_unsuccessful: "{{ is_changed and not is_test_successful }}"
+        item_delete_artifect: "{{ backup_file if is_exec_delete_nonbackup else (item.dest if is_exec_delete_unsuccessful else '') }}"
+        has_handler: "{{ item._role.handler.module.name | default('') is aybarsm.all.filled }}"
+        is_exec_handler: "{{ is_changed and is_test_successful and has_handler }}"
 
-  rescue:
     - name: Restore Backup File on Test Failure
       become: "{{ item._module.become | default(omit, true) }}"
       ansible.builtin.copy:
-        src: "{{ __backup_file }}"
+        src: "{{ __fs__test_item_restore }}"
         dest: "{{ item.dest }}"
         remote_src: true
         backup: false
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      vars:
-        __file_existed: "{{ fs__exec_stat_test.stat.exists | default(false) }}"
-        __backup_file: "{{ fs__exec_deploy_test.backup_file | default('') }}"
-      when:
-        - __file_existed
-        - __backup_file is aybarsm.all.filled
+      when: __fs__test_item_restore is aybarsm.all.filled
 
-    - name: Delete Artifect Files on Test Failure
+    - name: Delete Artifect
       become: "{{ item._module.become | default(omit, true) }}"
       ansible.builtin.file:
-        path: "{{ __delete_file }}"
+        path: "{{ __fs__test_item_delete_artifect }}"
         state: absent
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      vars:
-        __file_existed: "{{ fs__exec_stat_test.stat.exists | default(false) }}"
-        __backup_file: "{{ fs__exec_deploy_test.backup_file | default('') }}"
-        __delete_file: "{{ item.dest if not __file_existed else __backup_file }}"
-      when: __delete_file is aybarsm.all.filled
+      when: __fs__test_item_delete_artifect is aybarsm.all.filled

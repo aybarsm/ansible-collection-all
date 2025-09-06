@@ -1,8 +1,8 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
+# - name: Import BLRM Role
+#   ansible.builtin.import_role:
+#     name: aybarsm.all.blrm
+#   tags: always
 
 # - name: Set Role Facts
 #   ansible.builtin.set_fact:

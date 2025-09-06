@@ -1,0 +1,61 @@
+---
+- name: Filesystem Test Copy-Shell
+  tags: always
+  ignore_errors: true
+  block:
+    # - name: Run ansible.builtin.stat Module
+    #   become: "{{ item._module.become | default(omit, true) }}"
+    #   ansible.builtin.stat:
+    #     path: "{{ item.dest }}"
+    #   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+    #   register: fs__exec_test_stat
+
+    - name: Run ansible.builtin.copy Module
+      become: "{{ item._module.become | default(omit, true) }}"
+      ansible.builtin.copy:
+        attributes: "{{ item.attributes | default(omit) }}"
+        backup: true
+        checksum: "{{ item.checksum | default(omit) }}"
+        content: "{{ item.content | default(omit) }}"
+        decrypt: "{{ item.decrypt | default(omit) }}"
+        dest: "{{ item.dest }}"
+        directory_mode: "{{ item.directory_mode | default(omit) }}"
+        follow: "{{ item.follow | default(omit) }}"
+        force: "{{ item.force | default(omit) }}"
+        group: "{{ item.group | default(omit) }}"
+        local_follow: "{{ item.local_follow | default(omit) }}"
+        mode: "{{ item.mode | default(omit) }}"
+        owner: "{{ item.owner | default(omit) }}"
+        remote_src: "{{ item.remote_src | default(omit) }}"
+        selevel: "{{ item.selevel | default(omit) }}"
+        serole: "{{ item.serole | default(omit) }}"
+        setype: "{{ item.setype | default(omit) }}"
+        seuser: "{{ item.seuser | default(omit) }}"
+        src: "{{ item.src | default(omit) }}"
+        unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
+        validate: "{{ item.validate | default(omit) }}"
+      delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+      register: fs__exec_test_deploy
+
+    - name: Run ansible.builtin.shell Module For Test
+      become: "{{ item._role.test._module.become | default(omit, true) }}"
+      ansible.builtin.shell:
+        chdir: "{{ item._role.test.chdir | default(omit) }}"
+        cmd: "{{ item._role.test.cmd | default(omit) }}"
+        creates: "{{ item._role.test.creates | default(omit) }}"
+        executable: "{{ item._role.test.executable | default(omit) }}"
+        free_form: "{{ item._role.test.free_form | default(omit) }}"
+        removes: "{{ item._role.test.removes | default(omit) }}"
+        stdin: "{{ item._role.test.stdin | default(omit) }}"
+        stdin_add_newline: "{{ item._role.test.stdin_add_newline | default(omit) }}"
+      delegate_to: "{{ item._role.test._module.delegate_to | default(omit, true) }}"
+      register: fs__exec_test_test  
+      failed_when: fs__exec_test_test.rc | default(1) != 0
+  
+  always:
+    - name: Include Test Results Tasks
+      ansible.builtin.include_tasks:
+        file: _results.yml
+        apply:
+          tags: always
+  

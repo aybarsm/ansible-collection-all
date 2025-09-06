@@ -9,7 +9,7 @@
   loop: "{{ handler__debug }}"
   when: handler__debug | default([]) | length > 0
   register: handler__exec_debug
-  tags: never, handler::debug
+  tags: handler::debug
 
 - name: Exec Handler - Command
   become: "{{ item._module.become | default(omit, true) }}"
@@ -28,7 +28,7 @@
   loop: "{{ handler__command }}"
   when: handler__command | default([]) | length > 0
   register: handler__exec_command
-  tags: never, handler::command
+  tags: handler::command
 
 - name: Exec Handler - Shell
   become: "{{ item._module.become | default(omit, true) }}"
@@ -45,7 +45,7 @@
   loop: "{{ handler__shell }}"
   when: handler__shell | default([]) | length > 0
   register: handler__exec_shell
-  tags: never, handler::shell
+  tags: handler::shell
 
 - name: Exec Handler - Service
   become: "{{ item._module.become | default(omit, true) }}"
@@ -61,7 +61,7 @@
   loop: "{{ handler__service }}"
   when: handler__service | default([]) | length > 0
   register: handler__exec_service
-  tags: never, handler::service
+  tags: handler::service
 
 - name: Exec Handler - Systemd Service
   become: "{{ item._module.become | default(omit, true) }}"
@@ -79,4 +79,4 @@
   loop: "{{ handler__systemd_service }}"
   when: handler__systemd_service | default([]) | length > 0
   register: handler__exec_systemd_service
-  tags: never, handler::systemd_service
+  tags: handler::systemd_service

@@ -1,14 +1,19 @@
 ---
-- name: Set Primary BLRM Init Facts
+- name: Set Facts - Primary
   aybarsm.all.set_facts_multiple:
     facts: "{{ lookup('template', blrm__template_facts_common) }}"
   delegate_to: localhost
   run_once: true
   tags: always
 
-- name: Set Host BLRM Init Facts
+- name: Set Facts - Host (Base)
   aybarsm.all.set_facts_multiple:
     facts: "{{ lookup('template', blrm__template_facts_host) }}"
+  tags: always
+
+- name: Set Facts - Host (Dependent)
+  aybarsm.all.set_facts_multiple:
+    facts: "{{ lookup('template', blrm__template_facts_host_dependent) }}"
   tags: always
 
 # - name: Set Host BLRM Init Facts

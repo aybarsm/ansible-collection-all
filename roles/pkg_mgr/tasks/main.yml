@@ -1,41 +1,29 @@
 ---
-- name: Include Role Prepare Tasks
-  ansible.builtin.include_tasks:
-    file: prepare_role.yml
-    apply:
-      tags: always
-  tags: always
-
 - name: Include Shell Tasks
   ansible.builtin.include_tasks:
     file: shell.yml
-  tags: never, shell
-
-- name: Include Shell Tasks
-  ansible.builtin.include_tasks:
-    file: shell.yml
-  tags: never, shell
+  tags: shell
 
 - name: Include APT Pref Tasks
   ansible.builtin.include_tasks:
     file: apt/pref.yml
-  tags: never, repo
+  tags: repo
   when: ansible_os_family | lower == 'debian'
 
 - name: Include APT Repo Key Tasks
   ansible.builtin.include_tasks:
     file: apt/repo_key.yml
-  tags: never, repo_key
+  tags: repo_key
   when: ansible_os_family | lower == 'debian'
 
 - name: Include APT Repo Tasks
   ansible.builtin.include_tasks:
     file: apt/repo.yml
-  tags: never, repo
+  tags: repo
   when: ansible_os_family | lower == 'debian'
 
 - name: Include APT Package Tasks
   ansible.builtin.include_tasks:
     file: apt/package.yml
-  tags: never, package
+  tags: package
   when: ansible_os_family | lower == 'debian'

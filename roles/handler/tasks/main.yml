@@ -1,20 +1,15 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
-
 - name: Set Host Handler Action Facts
   ansible.builtin.set_fact:
-    handler__debug: "{{ __handler__facts.handler__debug }}"
-    handler__command: "{{ __handler__facts.handler__command }}"
-    handler__shell: "{{ __handler__facts.handler__shell }}"
-    handler__service: "{{ __handler__facts.handler__service }}"
-    handler__systemd_service: "{{ __handler__facts.handler__systemd_service }}"
-    handler__reboot: "{{ __handler__facts.handler__reboot }}"
-    __handler__tags: "{{ __handler__facts.__handler__tags }}"
+    handler__debug: "{{ __handler.handler__debug }}"
+    handler__command: "{{ __handler.handler__command }}"
+    handler__shell: "{{ __handler.handler__shell }}"
+    handler__service: "{{ __handler.handler__service }}"
+    handler__systemd_service: "{{ __handler.handler__systemd_service }}"
+    handler__reboot: "{{ __handler.handler__reboot }}"
+    __handler__tags: "{{ __handler.__handler__tags }}"
   vars:
-    __handler__facts: "{{ lookup('template', handler__template_actions) }}"
+    __handler: "{{ lookup('template', handler__template_actions) }}"
   tags: always
 
 - name: Exec Handler - Debug

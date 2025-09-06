@@ -1,9 +1,4 @@
 ---
-- name: Import BLRM Role
-  ansible.builtin.import_role:
-    name: aybarsm.all.blrm
-  tags: always
-
 - name: Set Facts
   ansible.builtin.set_fact:
     pdns__auth_zone: "{{ __pdns__auth_zones | map('aybarsm.all.all_except', '_records') }}"
@@ -27,7 +22,7 @@
     apply:
       tags: always
   when: pdns__auth_zone | default([]) | length > 0
-  tags: never, auth_zone
+  tags: auth_zone
 
 - name: Include Powerdns Auth Tsigkey Tasks
   ansible.builtin.include_tasks:
@@ -35,7 +30,7 @@
     apply:
       tags: always
   when: pdns__auth_tsigkey | default([]) | length > 0
-  tags: never, auth_tsigkey
+  tags: auth_tsigkey
 
 - name: Include Powerdns Auth Zone2 Tasks
   ansible.builtin.include_tasks:
@@ -43,7 +38,7 @@
     apply:
       tags: always
   when: pdns__auth_zone | default([]) | length > 0
-  tags: never, auth_zone2
+  tags: auth_zone2
 
 - name: Include Powerdns Auth Record Tasks
   ansible.builtin.include_tasks:
@@ -51,4 +46,4 @@
     apply:
       tags: always
   when: pdns__auth_record | default([]) | length > 0
-  tags: never, auth_record
+  tags: auth_record
