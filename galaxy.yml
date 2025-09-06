@@ -1,0 +1,10 @@
+namespace: aybarsm
+name: all
+version: 1.0.0
+readme: README.md
+authors:
+  - Murat Aybars <murat.aybars@blrm.co>
+description: BLRM specific all-in-one collection
+tags: [tools, infrastructure]
+dependencies: {}
+repository: https://git.blrm.net/aybarsm/ansible-collection-all

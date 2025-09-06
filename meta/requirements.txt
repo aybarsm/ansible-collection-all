@@ -1,0 +1,6 @@
+jmespath
+pydantic
+cryptography
+docker
+PyMySQL
+netaddr
