@@ -1,10 +1,32 @@
 namespace: aybarsm
 name: all
-version: 1.0.0
+version: main
 readme: README.md
 authors:
   - Murat Aybars <murat.aybars@blrm.co>
 description: BLRM specific all-in-one collection
 tags: [tools, infrastructure]
-dependencies: {}
 repository: https://git.blrm.net/aybarsm/ansible-collection-all
+dependencies:
+  ansible.posix: "*"
+  ansible.utils: "*"
+  ansible.netcommon: "*"
+  community.general: "*"
+  community.crypto: "*"
+  community.docker: "*"
+  community.proxysql: "*"
+  community.mysql: "*"
+  community.postgresql: "*"
+  community.dns: "*"
+  community.grafana: "*"
+  community.network: "*"
+  community.mongodb: "*"
+  community.libvirt: "*"
+  containers.podman: "*"
+  dellemc.openmanage: "*"
+  inspur.sm: "*"
+  kpfleming.powerdns_auth: "*"
+  grafana.grafana: "*"
+  hetzner.hcloud: "*"
+  google.cloud: "*"
+  openstack.cloud: "*"
