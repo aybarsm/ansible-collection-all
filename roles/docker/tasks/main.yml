@@ -1,4 +1,9 @@
 ---
+- name: Set Host Docker Facts
+  ansible.builtin.set_fact:
+    __docker: "{{ lookup('template', docker__template_facts) }}"
+  tags: always
+
 - name: Include Debian Based Deploy Tasks
   ansible.builtin.include_tasks:
     file: deploy_debian.yml
@@ -13,6 +18,29 @@
     apply:
       tags: always
   tags: daemon_config
+
+- name: Include Daemon Config Tasks
+  ansible.builtin.include_tasks:
+    file: daemon_config.yml
+    apply:
+      tags: always
+  tags: daemon_config
+
+- name: Include aybars.all.fs Role
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    apply:
+      tags:
+        - container
+        - file
+        - copy
+        - template
+  vars:
+    fs__run_handlers: "{{ 'no_fs_handlers' not in ansible_run_tags | default([]) }}"
+    fs__defaults: "{{ __docker.fs.defaults.initial + __docker.fs.defaults.base }}"
+    fs__filter: "{{ __docker.fs.filter }}"
+  when: __docker.exec.fs
+  tags: always
 
 - name: Include Docker Plugin Tasks
   ansible.builtin.include_tasks:

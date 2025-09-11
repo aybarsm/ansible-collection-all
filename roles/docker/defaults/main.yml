@@ -1,4 +1,5 @@
 ---
+docker__template_facts: templates/facts.j2
 docker__backup_image: ~
 docker__backup_path: ~
 docker__backup: []
@@ -12,6 +13,14 @@ docker__swarm_service_info: []
 docker__swarm_service: []
 docker__swarm: []
 docker__volume: []
+docker__fs_discard: []
+docker__fs_defaults_base:
+  _role:
+    handler:
+      _module:
+        name: shell
+        ignore_errors: true
+        become: true
 
 docker__users: []
 docker__edition: ce
@@ -54,3 +63,4 @@ docker__service:
   name: docker.service
   state: restarted
   enabled: true
+

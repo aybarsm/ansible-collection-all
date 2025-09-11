@@ -6,7 +6,8 @@
 {%- endmacro -%}
 {%- macro __fs_is_eligible(__item) -%}
 {%-     set __dest = __fs_get_dest(__item) -%}
-{{ __dest is aybarsm.all.str_regex(fs__filter, prepare=true) and not __dest is aybarsm.all.str_regex(fs__exempt, prepare=true) and __item._skip | default(false) is not truthy }}
+{%-     set __is_ineligible_dir = __item._meta.mod in ['copy', 'template'] and __item.src is aybarsm.all.dir_exists(realpath=true) -%}
+{{ __dest is aybarsm.all.str_regex(fs__filter, prepare=true) and not __dest is aybarsm.all.str_regex(fs__exempt, prepare=true) and __item._skip | default(false) is not truthy and not __is_ineligible_dir }}
 {%- endmacro -%}
 {%- macro __fs_resolve_item(__item) -%}
 {%-     set __dest = __fs_get_dest(__item) -%}

@@ -322,10 +322,16 @@ def str_is_regex(haystack, patterns, *args, **kwargs):
 def path_exists(path):
     return os.path.exists(path)
 
-def file_exists(path):
+def file_exists(path, **kwargs):
+    if kwargs.get('realpath', False):
+        path = os.path.realpath(path)
+
     return path_exists(path) and os.path.isfile(path)
 
-def dir_exists(path):
+def dir_exists(path, **kwargs):
+    if kwargs.get('realpath', False):
+        path = os.path.realpath(path)
+
     return path_exists(path) and os.path.isdir(path)
 
 def isAnyIterable(data):

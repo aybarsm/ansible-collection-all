@@ -5,6 +5,7 @@
     recurse: true
     file_type: any
     hidden: true
+    follow: true
   vars:
     find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('path_join') | select('aybarsm.all.dir_exists') }}"
   tags: always
@@ -27,6 +28,16 @@
   vars:
     __fs: "{{ lookup('template', fs__template_actions) }}"
   tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:  
+#       # fs__file: "{{ fs__file }}"
+#       fs__copy: "{{ fs__copy }}"
+#       fs__copy_test: "{{ fs__copy_test }}"
+#       fs__template: "{{ fs__template }}"
+#       fs__template_test: "{{ fs__template_test }}"
+#   tags: always
 
 - name: Include File Tasks
   ansible.builtin.include_tasks:

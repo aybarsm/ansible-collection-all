@@ -1,0 +1,18 @@
+{% set ret = {
+    'exec': {
+        'fs': (docker__container | length > 0 and 'container' in ansible_run_tags | default([]) and 'no_fs' not in ansible_run_tags | default([]) ),
+    },
+    'fs': {
+        'filter': [],
+        'defaults': {
+            'initial': [],
+            'base': (fs__defaults | default([])),
+        },
+    }
+} %}
+{% for container in docker__container %}
+{%  set cont_fs_filters = container.volumes | default([]) | map('aybarsm.all.str_before', ':') | unique | select('match', '^/.*$') | reject('aybarsm.all.str_regex', docker__fs_discard, prepare=true) | map('regex_escape') | map('aybarsm.all.str_finish', '.*') %}
+{%  set _ = ret.fs.filter.extend(cont_fs_filters) %}
+{%  set _ = ret.fs.defaults.initial.extend({'_p': cont_fs_filters} | aybarsm.all.to_lofs(docker__fs_defaults_base | combine({'_role': {'handler': {'cmd': (['docker stop', 'docker rm'] | product([container.name]) | map('join', ' ') | join('; '))}}}, recursive=true))) %}
+{% endfor %}
+{{ ret }}
