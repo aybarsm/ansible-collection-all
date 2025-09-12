@@ -19,12 +19,12 @@ def main():
     )
 
     module = AnsibleModule(**swagger.get_initial_module_arguments())
-    # module = AnsibleModule(**swagger.get_final_module_arguments(module))
+    module = AnsibleModule(**swagger.get_final_module_arguments(module))
 
-    # module.exit_json(**swagger.resolver.make_result(module))
+    module.exit_json(**swagger.resolver.make_result(module))
 
-    resp = swagger.get_final_module_arguments(module)
-    module.exit_json(**{'changed': False, 'response': resp})
+    # resp = swagger.get_final_module_arguments(module)
+    # module.exit_json(**{'changed': False, 'response': resp})
     # module.exit_json(**{'changed': False, 'response': resp['argument_spec']['zone_struct']})
 
 if __name__ == '__main__':

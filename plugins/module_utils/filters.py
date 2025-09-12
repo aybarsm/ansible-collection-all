@@ -1,6 +1,9 @@
-import re
+import hashlib, base64, json, string, random, math, re, inspect, os, copy as copyBase
 
-def merge_dicts(d1, d2, recursive=False, list_merge="replace"):
+def merge_dicts(d1, d2, **kwargs):
+    recursive = kwargs.get('recursive', False)
+    list_merge = kwargs.get('list_merge', 'replace')
+
     result = dict(d1)
     for k, v in d2.items():
         if (
@@ -9,7 +12,7 @@ def merge_dicts(d1, d2, recursive=False, list_merge="replace"):
             and isinstance(result[k], dict)
             and isinstance(v, dict)
         ):
-            result[k] = merge_dicts(result[k], v)
+            result[k] = merge_dicts(result[k], v, **kwargs)
 
         elif isinstance(result.get(k), list) and isinstance(v, list):
             if list_merge == "replace":
@@ -30,7 +33,7 @@ def merge_dicts(d1, d2, recursive=False, list_merge="replace"):
             result[k] = v
     return result
 
-def combine(*args, recursive=False, list_merge="replace"):
+def combine(*args, **kwargs):
     """
     Merge two or more dicts, similar to Ansible's combine filter.
 
@@ -46,7 +49,7 @@ def combine(*args, recursive=False, list_merge="replace"):
     result = args[0]
 
     for d in args[1:]:
-        result = merge_dicts(result, d)
+        result = merge_dicts(result, d, **kwargs)
 
     return result
 
@@ -56,3 +59,6 @@ def str_case_snake(data):
                 re.sub('([A-Z]+)', r' \1',
                         data.replace('-', ' ')))
     return '_'.join(s.split()).lower()
+
+def to_md5(data):
+    return hashlib.md5(str(data).encode()).hexdigest()

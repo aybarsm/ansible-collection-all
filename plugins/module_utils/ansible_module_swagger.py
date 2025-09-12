@@ -46,16 +46,16 @@ class AnsibleModuleSwagger:
             module_args['argument_spec'] = {}
 
         module_args['argument_spec'][self.param_docs_url] = dict(type='str', required=True)
-        if self.env_fallback_docs_url:
-            module_args['argument_spec'][self.param_docs_url]['fallback'] = (env_fallback, [self.env_fallback_docs_url])
+        # if self.env_fallback_docs_url:
+        #     module_args['argument_spec'][self.param_docs_url]['fallback'] = (env_fallback, [self.env_fallback_docs_url])
         
         module_args['argument_spec'][self.param_base_url] = dict(type='str', required=True)
-        if self.env_fallback_base_url:
-            module_args['argument_spec'][self.param_base_url]['fallback'] = (env_fallback, [self.env_fallback_base_url])
+        # if self.env_fallback_base_url:
+        #     module_args['argument_spec'][self.param_base_url]['fallback'] = (env_fallback, [self.env_fallback_base_url])
 
         module_args['argument_spec'][self.param_ignore_docs_cache] = dict(type='bool', required=False, default=False)
-        if self.env_fallback_ignore_docs_cache:
-            module_args['argument_spec'][self.param_ignore_docs_cache]['fallback'] = (env_fallback, [self.env_fallback_ignore_docs_cache])
+        # if self.env_fallback_ignore_docs_cache:
+        #     module_args['argument_spec'][self.param_ignore_docs_cache]['fallback'] = (env_fallback, [self.env_fallback_ignore_docs_cache])
 
         
         module_args['argument_spec'][self.param_request_method] = dict(type='str', required=True, choices=['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'])
@@ -70,29 +70,22 @@ class AnsibleModuleSwagger:
         if 'final' in self.module_args_final:
             return self.module_args_final
 
-        if not self._is_ignore_cache(module):
+        if not self.is_ignore_cache(module):
             self.cache = self._get_cache()
-            if self._request_has_cache(module):
-                self.swagger = self.cache[self._get_api_url_docs(module)]
+            if self.request_has_cache(module):
+                self.swagger = self.cache[self.get_api_url_docs(module)]
 
         if not self.swagger:
             self.swagger = self._load_swagger_from_url(module)
         
         self.resolver = AnsibleModuleSwaggerResolver(
             self.swagger,
-            self._get_api_url_base(module),
-            self._get_request_method(module),
-            self._get_request_path(module),
+            self.get_api_url_base(module),
+            self.get_request_method(module),
+            self.get_request_path(module),
         )
         
         self.module_args_final = filters.combine(self.module_args_initial.copy(), self.resolver.build_argument_spec(), recursive = True)
-
-        # module_args = self.resolver.build_argument_spec()
-        # self.module_args_final = self.module_args_initial.copy()
-        # self.module_args_final['argument_spec'][self.param_request_params] = dict(type='dict', required=True, options = module_args['argument_spec'])
-        # del module_args['argument_spec']
-
-        # self.module_args_final = filters.combine(self.module_args_final, module_args, recursive = True)
 
         self._save_cache()
 
@@ -112,25 +105,28 @@ class AnsibleModuleSwagger:
         with open(self.cache_path, "w") as f:
             json.dump(self.cache, f)
 
-    def _is_ignore_cache(self, module):
+    def is_ignore_cache(self, module):
         return module.params[self.param_ignore_docs_cache]
     
-    def _get_api_url_docs(self, module):
+    def get_api_url_docs(self, module):
         return module.params[self.param_docs_url]
     
-    def _get_api_url_base(self, module):
+    def get_api_url_base(self, module):
         return module.params[self.param_base_url]
 
-    def _get_request_method(self, module):
+    def get_request_method(self, module):
         return module.params[self.param_request_method].lower()
     
-    def _get_request_path(self, module):
+    def get_request_path(self, module):
         return module.params[self.param_request_path]
     
-    def _request_has_cache(self, module):
-        docs_url = self._get_api_url_docs(module)
-        req_path = self._get_request_path(module)
-        req_method = self._get_request_method(module)
+    def get_operation_hash(self, module):
+        return filters.to_md5('|'.join(self.get_api_url_docs(module), self.get_request_method(module), self.get_request_path(module)))
+    
+    def request_has_cache(self, module):
+        docs_url = self.get_api_url_docs(module)
+        req_path = self.get_request_path(module)
+        req_method = self.get_request_method(module)
         
         return (
             self.cache 
@@ -141,17 +137,17 @@ class AnsibleModuleSwagger:
     
     def _load_swagger_from_url(self, module):
         try:
-            resp = open_url(self._get_api_url_docs(module))
+            resp = open_url(self.get_api_url_docs(module))
             swagger = json.loads(resp.read().decode('utf-8'))
         except Exception as e:
             raise RuntimeError(f"Failed to fetch Swagger docs: {str(e)}")
         
-        req_path = self._get_request_path(module)
+        req_path = self.get_request_path(module)
 
         if req_path not in swagger.get('paths', {}):
             raise ValueError(f"Path {req_path} not found in Swagger docs")
         
-        req_method = self._get_request_method(module)
+        req_method = self.get_request_method(module)
 
         if req_method not in swagger['paths'][req_path]:
             raise ValueError(f"Method {req_method} not found for path {req_path}")
@@ -172,7 +168,7 @@ class AnsibleModuleSwaggerResolver:
             raise ValueError(f"Method {self.request_method} not found for path {self.request_path}")
 
         self.operation = self.swagger['paths'][self.request_path][self.request_method.lower()]
-        self.argument_spec = {}
+        self.request_params_spec = {}
         self.has_file_common_args = False
         self.path_params = []
         self.original_path_params = []
@@ -180,6 +176,7 @@ class AnsibleModuleSwaggerResolver:
         self.header_params = []
         self.form_params = []
         self.body_param = None
+        self.file_param = None
         self.param_reverse_mapping = {}
         self.auth_groups = []
 
@@ -300,6 +297,35 @@ class AnsibleModuleSwaggerResolver:
             new_data[orig_k] = new_v
         return new_data
 
+    def _build_multipart_data(self, fields, files):
+        boundary = '----' + ''.join(random.choice(string.ascii_letters + string.digits) for i in range(32))
+        lines = []
+        for key, value in fields.items():
+            lines.extend([
+                '--' + boundary,
+                f'Content-Disposition: form-data; name="{key}"',
+                '',
+                str(value)
+            ])
+        for key, filename in files.items():
+            filename_base = os.path.basename(filename)
+            with open(filename, 'rb') as f:
+                file_content = f.read()
+            lines.extend([
+                '--' + boundary,
+                f'Content-Disposition: form-data; name="{key}"; filename="{filename_base}"',
+                'Content-Type: application/octet-stream',
+                '',
+                file_content
+            ])
+        lines.extend([
+            '--' + boundary + '--',
+            ''
+        ])
+        data = b'\r\n'.join(line.encode('utf-8') if isinstance(line, str) else line for line in lines)
+        content_type = f'multipart/form-data; boundary={boundary}'
+        return data, content_type
+
     def build_argument_spec(self):
         parameters = self.operation.get('parameters', [])
         for param in parameters:
@@ -314,12 +340,13 @@ class AnsibleModuleSwaggerResolver:
             description = param.get('description', '')
             if 'schema' in param and in_ == 'body':
                 self.body_param = name
-                self.argument_spec[name] = self._build_schema_spec(param['schema'], required, description)
+                self.request_params_spec[name] = self._build_schema_spec(param['schema'], required, description)
             else:
                 p_type = param.get('type', 'string')
-                ansible_type = self._get_ansible_type(p_type)
-                if p_type == 'file':
+                if in_ == 'formData' and p_type == 'file':
                     self.has_file_common_args = True
+                    self.file_param = name
+                ansible_type = self._get_ansible_type(p_type)
                 spec = {
                     'type': ansible_type,
                     'required': required,
@@ -332,7 +359,7 @@ class AnsibleModuleSwaggerResolver:
                 if p_type == 'array':
                     items = param.get('items', {})
                     spec['elements'] = self._get_ansible_type(items.get('type', 'string'))
-                self.argument_spec[name] = spec
+                self.request_params_spec[name] = spec
 
             if in_ == 'path':
                 self.path_params.append(name)
@@ -359,7 +386,7 @@ class AnsibleModuleSwaggerResolver:
                     key_name_original = scheme['name']
                     key_name = self._to_snake_case(key_name_original)
                     self.param_reverse_mapping[key_name] = key_name_original
-                    self.argument_spec[key_name] = {
+                    self.request_params_spec[key_name] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
@@ -371,12 +398,12 @@ class AnsibleModuleSwaggerResolver:
                     elif scheme['in'] == 'query':
                         self.query_params.append(key_name)
                 elif scheme['type'] == 'basic':
-                    self.argument_spec['username'] = {
+                    self.request_params_spec['username'] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'description': 'Username for basic authentication'
                     }
-                    self.argument_spec['password'] = {
+                    self.request_params_spec['password'] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
@@ -387,7 +414,7 @@ class AnsibleModuleSwaggerResolver:
                     group.extend(['username', 'password'])
                 elif scheme['type'] == 'oauth2':
                     key_name = 'access_token'
-                    self.argument_spec[key_name] = {
+                    self.request_params_spec[key_name] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
@@ -399,23 +426,30 @@ class AnsibleModuleSwaggerResolver:
                 if group:
                     self.auth_groups.append(group)
 
-        # Clean the argument_spec for AnsibleModule
-        cleaned_argument_spec = {}
-        for k, v in self.argument_spec.items():
-            cleaned_argument_spec[k] = self._clean_spec(v)
+        # Prepare required_one_of with prefixes
+        prefixed_groups = [['request_params.' + g for g in group] for group in self.auth_groups]
+
+        # Clean the request_params_spec
+        cleaned_request_params = {}
+        for k, v in self.request_params_spec.items():
+            cleaned_request_params[k] = self._clean_spec(v)
 
         return {
-            'argument_spec': cleaned_argument_spec,
+            'argument_spec': {
+                'request_params': cleaned_request_params
+            },
             'mutually_exclusive': [],
             'required_together': [],
-            'required_one_of': self.auth_groups if len(self.auth_groups) > 1 else [],
+            'required_one_of': prefixed_groups if len(prefixed_groups) > 1 else [],
             'add_file_common_args': self.has_file_common_args,
             'required_if': [],
             'required_by': {},
         }
 
     def make_result(self, module):
-        params = module.params
+        from ansible.module_utils.urls import fetch_url
+
+        params = module.params.get('request_params', {})
 
         # Build path with path params
         path = self.request_path
@@ -456,17 +490,33 @@ class AnsibleModuleSwaggerResolver:
         if access_token:
             headers['Authorization'] = f"Bearer {access_token}"
 
-        # Body
+        # Body or form data
         data = None
         if self.request_method in ['POST', 'PUT', 'PATCH']:
-            if self.body_param and self.body_param in params:
-                body_spec = self.argument_spec.get(self.body_param, {})
-                body_data = self._remap_body(params[self.body_param], body_spec)
-                data = module.jsonify(body_data)
+            if self.form_params:
+                form_fields = {}
+                form_files = {}
+                for f in self.form_params:
+                    val = params.get(f)
+                    if val is not None:
+                        orig_f = self.param_reverse_mapping[f]
+                        if f == self.file_param:
+                            src = module.params.get('src')
+                            if not src:
+                                module.fail_json(msg="src is required for file upload")
+                            form_files[orig_f] = src
+                        else:
+                            form_fields[orig_f] = val
+                if form_fields or form_files:
+                    data, ct = self._build_multipart_data(form_fields, form_files)
+                    headers['Content-Type'] = ct
+            elif self.body_param and self.body_param in params:
+                body_data = params[self.body_param]
+                body_spec = self.request_params_spec[self.body_param]
+                remapped_body = self._remap_body(body_data, body_spec)
+                data = module.jsonify(remapped_body)
                 if data:
                     headers['Content-Type'] = 'application/json'
-
-        # For apiKey in header/query, already in headers or query
 
         # Execute request
         resp, info = fetch_url(
