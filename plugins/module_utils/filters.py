@@ -1,13 +1,15 @@
-def combine(d1, d2, recursive=False, list_merge="replace"):
+import re
+
+def merge_dicts(d1, d2, recursive=False, list_merge="replace"):
     result = dict(d1)
     for k, v in d2.items():
         if (
-            recursive 
-            and k in result 
-            and isinstance(result[k], dict) 
+            recursive
+            and k in result
+            and isinstance(result[k], dict)
             and isinstance(v, dict)
         ):
-            result[k] = combine(result[k], v, recursive=True, list_merge=list_merge)
+            result[k] = merge_dicts(result[k], v)
 
         elif isinstance(result.get(k), list) and isinstance(v, list):
             if list_merge == "replace":
@@ -15,15 +17,42 @@ def combine(d1, d2, recursive=False, list_merge="replace"):
             elif list_merge == "append":
                 result[k] = result[k] + v
             elif list_merge == "append_rp":
-                result[k] = list({*result[k], *v})
+                result[k] = result[k] + [x for x in v if x not in result[k]]
             elif list_merge == "prepend":
                 result[k] = v + result[k]
             elif list_merge == "prepend_rp":
-                result[k] = list({*v, *result[k]})
+                result[k] = v + [x for x in result[k] if x not in v]
             elif list_merge == "keep":
                 pass  # keep old list
             else:
-                result[k] = v
+                raise ValueError(f"Unknown list_merge mode: {list_merge}")
         else:
             result[k] = v
     return result
+
+def combine(*args, recursive=False, list_merge="replace"):
+    """
+    Merge two or more dicts, similar to Ansible's combine filter.
+
+    :param args: Two or more dictionaries.
+    :param recursive: Whether to merge nested dicts.
+    :param list_merge: How to merge lists. Options:
+                       "replace" (default), "append", "append_rp",
+                       "prepend", "prepend_rp", "keep".
+    """
+    if not args:
+        return {}
+    
+    result = args[0]
+
+    for d in args[1:]:
+        result = merge_dicts(result, d)
+
+    return result
+
+
+def str_case_snake(data):
+    s = re.sub('([A-Z][a-z]+)', r' \1',
+                re.sub('([A-Z]+)', r' \1',
+                        data.replace('-', ' ')))
+    return '_'.join(s.split()).lower()

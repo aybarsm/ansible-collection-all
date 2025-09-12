@@ -1,6 +1,7 @@
-import json, os, tempfile, random, string, inflection, base64
+import json, os, tempfile, base64, random, string
+from urllib.parse import urlencode
 from ansible.module_utils.basic import env_fallback
-from ansible.module_utils.urls import open_url
+from ansible.module_utils.urls import open_url, fetch_url
 from ansible_collections.aybarsm.all.plugins.module_utils import filters
 
 class AnsibleModuleSwagger:
@@ -10,6 +11,7 @@ class AnsibleModuleSwagger:
             param_base_url, 
             param_request_method, 
             param_request_path, 
+            param_request_params,
             param_ignore_docs_cache = None,
             default_module_arguments = {},
             env_fallback_docs_url = None, 
@@ -23,6 +25,7 @@ class AnsibleModuleSwagger:
         self.param_base_url = param_base_url
         self.param_request_method = param_request_method
         self.param_request_path = param_request_path
+        self.param_request_params = param_request_params
         self.param_ignore_docs_cache = param_ignore_docs_cache
         self.env_fallback_docs_url = env_fallback_docs_url
         self.env_fallback_base_url = env_fallback_base_url
@@ -32,7 +35,7 @@ class AnsibleModuleSwagger:
         self.module_args_final = {}
 
         self.swagger = {}
-        self.spec_builder = None
+        self.resolver = None
 
     def get_initial_module_arguments(self):
         if self.module_args_initial:
@@ -54,8 +57,10 @@ class AnsibleModuleSwagger:
         if self.env_fallback_ignore_docs_cache:
             module_args['argument_spec'][self.param_ignore_docs_cache]['fallback'] = (env_fallback, [self.env_fallback_ignore_docs_cache])
 
+        
         module_args['argument_spec'][self.param_request_method] = dict(type='str', required=True, choices=['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'])
         module_args['argument_spec'][self.param_request_path] = dict(type='str', required=True)
+        module_args['argument_spec'][self.param_request_params] = dict(type='dict', required=True)
 
         self.module_args_initial = module_args.copy()
         
@@ -73,13 +78,21 @@ class AnsibleModuleSwagger:
         if not self.swagger:
             self.swagger = self._load_swagger_from_url(module)
         
-        self.spec_builder = AnsibleModuleSwaggerResolver(
+        self.resolver = AnsibleModuleSwaggerResolver(
             self.swagger,
+            self._get_api_url_base(module),
             self._get_request_method(module),
             self._get_request_path(module),
         )
         
-        self.module_args_final = filters.combine(self.module_args_initial.copy(), self.spec_builder.build_argument_spec(), recursive = True)
+        self.module_args_final = filters.combine(self.module_args_initial.copy(), self.resolver.build_argument_spec(), recursive = True)
+
+        # module_args = self.resolver.build_argument_spec()
+        # self.module_args_final = self.module_args_initial.copy()
+        # self.module_args_final['argument_spec'][self.param_request_params] = dict(type='dict', required=True, options = module_args['argument_spec'])
+        # del module_args['argument_spec']
+
+        # self.module_args_final = filters.combine(self.module_args_final, module_args, recursive = True)
 
         self._save_cache()
 
@@ -145,10 +158,10 @@ class AnsibleModuleSwagger:
         
         return swagger
 
-
 class AnsibleModuleSwaggerResolver:
-    def __init__(self, swagger, request_method, request_path):
+    def __init__(self, swagger, api_base_url, request_method, request_path):
         self.swagger = swagger
+        self.api_base_url = api_base_url
         self.request_method = request_method.upper()
         self.request_path = request_path
 
@@ -162,6 +175,7 @@ class AnsibleModuleSwaggerResolver:
         self.argument_spec = {}
         self.has_file_common_args = False
         self.path_params = []
+        self.original_path_params = []
         self.query_params = []
         self.header_params = []
         self.form_params = []
@@ -170,7 +184,7 @@ class AnsibleModuleSwaggerResolver:
         self.auth_groups = []
 
     def _to_snake_case(self, name):
-        return inflection.underscore(name)
+        return filters.str_case_snake(name)
 
     def _get_ansible_type(self, swagger_type):
         type_map = {
@@ -206,9 +220,6 @@ class AnsibleModuleSwaggerResolver:
                 prop_spec = self._build_property_spec(prop_schema, prop_required, prop_desc, f"{path}.{prop_name}" if path else prop_name)
                 ansible_name = self._to_snake_case(prop_name)
                 key_mapping[ansible_name] = prop_name
-                # Store reverse mapping for nested paths
-                full_path = f"{path}.{prop_name}" if path else prop_name
-                self.param_reverse_mapping[f"{path}.{ansible_name}" if path else ansible_name] = full_path
                 spec['options'][ansible_name] = prop_spec
             spec['key_mapping'] = key_mapping
         return spec
@@ -252,9 +263,6 @@ class AnsibleModuleSwaggerResolver:
                 sub_spec['choices'] = prop['enum']
             if 'default' in prop:
                 sub_spec['default'] = prop['default']
-            # For simple types, add to reverse mapping if top-level
-            if not path:
-                self.param_reverse_mapping[self._to_snake_case(path)] = path
             return sub_spec
 
     def _clean_spec(self, obj):
@@ -328,6 +336,7 @@ class AnsibleModuleSwaggerResolver:
 
             if in_ == 'path':
                 self.path_params.append(name)
+                self.original_path_params.append(name_original)
             elif in_ == 'query':
                 self.query_params.append(name)
             elif in_ == 'header':
@@ -403,4 +412,102 @@ class AnsibleModuleSwaggerResolver:
             'add_file_common_args': self.has_file_common_args,
             'required_if': [],
             'required_by': {},
+        }
+
+    def make_result(self, module):
+        params = module.params
+
+        # Build path with path params
+        path = self.request_path
+        for i, orig in enumerate(self.original_path_params):
+            val = params.get(self.path_params[i])
+            if val is None:
+                module.fail_json(msg=f"Required path parameter {self.path_params[i]} is missing")
+            path = path.replace(f'{{{orig}}}', str(val))
+
+        url = self.api_base_url.rstrip('/') + path
+
+        # Query params
+        query_dict = {}
+        for q in self.query_params:
+            val = params.get(q)
+            if val is not None:
+                orig_q = self.param_reverse_mapping[q]
+                query_dict[orig_q] = val
+        if query_dict:
+            url += '?' + urlencode(query_dict)
+
+        # Headers
+        headers = {}
+        for h in self.header_params:
+            val = params.get(h)
+            if val is not None:
+                orig_h = self.param_reverse_mapping[h]
+                headers[orig_h] = val
+
+        # Auth handling
+        username = params.get('username')
+        password = params.get('password')
+        if username and password:
+            auth_str = f"{username}:{password}"
+            headers['Authorization'] = 'Basic ' + base64.b64encode(auth_str.encode()).decode()
+
+        access_token = params.get('access_token')
+        if access_token:
+            headers['Authorization'] = f"Bearer {access_token}"
+
+        # Body
+        data = None
+        if self.request_method in ['POST', 'PUT', 'PATCH']:
+            if self.body_param and self.body_param in params:
+                body_spec = self.argument_spec.get(self.body_param, {})
+                body_data = self._remap_body(params[self.body_param], body_spec)
+                data = module.jsonify(body_data)
+                if data:
+                    headers['Content-Type'] = 'application/json'
+
+        # For apiKey in header/query, already in headers or query
+
+        # Execute request
+        resp, info = fetch_url(
+            module,
+            url,
+            data=data,
+            headers=headers,
+            method=self.request_method
+        )
+
+        status = int(info.get('status', -1))
+
+        if status == -1:
+            module.fail_json(msg="Connection failed", **info)
+
+        content = resp.read() if resp else b''
+
+        if not (200 <= status < 300):
+            try:
+                err_content = json.loads(content.decode('utf-8'))
+            except:
+                err_content = content.decode('utf-8', errors='ignore')
+            module.fail_json(
+                msg=f"HTTP Error {status}",
+                status=status,
+                response=err_content
+            )
+
+        # Parse response
+        content_type = info.get('content-type', '')
+        if 'application/json' in content_type:
+            try:
+                result = json.loads(content.decode('utf-8'))
+            except json.JSONDecodeError:
+                result = content.decode('utf-8')
+        else:
+            result = content.decode('utf-8')
+
+        changed = self.request_method not in ['GET', 'HEAD', 'OPTIONS']
+
+        return {
+            'changed': changed,
+            'result': result
         }
