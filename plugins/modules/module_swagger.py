@@ -17,13 +17,14 @@ def main():
     )
 
     module = AnsibleModule(**swagger.get_initial_module_arguments())
+    module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # deneme = swagger.get_final_module_arguments(module)
     # print(repr(swagger.get_final_module_arguments(module)))
     # print()
     # module.exit_json(**swagger.get_result())
     resp = swagger.get_final_module_arguments(module)
-    
+
     module.exit_json(**{'changed': False, 'response': resp})
 
 if __name__ == '__main__':

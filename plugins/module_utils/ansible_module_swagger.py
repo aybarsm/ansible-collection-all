@@ -1,199 +1,7 @@
-import json, os, tempfile, random, string, base64
+import json, os, tempfile, random, string, inflection, base64
 from ansible.module_utils.basic import env_fallback
 from ansible.module_utils.urls import open_url
-
-class AnsibleModuleSwaggerArgumentSpecBuilder:
-    def __init__(self, swagger, request_method, request_path):
-        self.swagger = swagger
-        self.request_method = request_method.upper()
-        self.request_path = request_path
-
-        if self.request_path not in self.swagger.get('paths', {}):
-            raise ValueError(f"Path {self.request_path} not found in Swagger docs")
-
-        if self.request_method.lower() not in self.swagger['paths'][self.request_path]:
-            raise ValueError(f"Method {self.request_method} not found for path {self.request_path}")
-
-        self.operation = self.swagger['paths'][self.request_path][self.request_method.lower()]
-        self.argument_spec = {}
-        self.has_file_common_args = False
-        self.path_params = []
-        self.query_params = []
-        self.header_params = []
-        self.form_params = []
-        self.body_param = None
-        self.auth_groups = []
-
-    def _get_ansible_type(self, swagger_type):
-        type_map = {
-            'string': 'str',
-            'integer': 'int',
-            'boolean': 'bool',
-            'number': 'float',
-            'array': 'list',
-            'object': 'dict',
-            'file': 'path'
-        }
-        return type_map.get(swagger_type, 'str')
-
-    def _build_schema_spec(self, schema, required=False, description=''):
-        spec = {
-            'type': 'dict',
-            'required': required,
-            'description': description,
-            'options': {}
-        }
-
-        if '$ref' in schema:
-            ref = schema['$ref'].lstrip('#/definitions/')
-            schema = self.swagger.get('definitions', {}).get(ref, {})
-
-        if schema.get('type') == 'object':
-            properties = schema.get('properties', {})
-            required_props = schema.get('required', [])
-            for prop_name, prop in properties.items():
-                prop_required = prop_name in required_props
-                prop_desc = prop.get('description', '')
-                prop_spec = self._build_property_spec(prop, prop_required, prop_desc)
-                spec['options'][prop_name] = prop_spec
-        return spec
-
-    def _build_property_spec(self, prop, required, description):
-        p_type = prop.get('type', 'string')
-        if p_type == 'object':
-            return self._build_schema_spec(prop, required, description)
-        elif p_type == 'array':
-            items = prop.get('items', {})
-            item_type = items.get('type', 'string')
-            elements = self._get_ansible_type(item_type)
-            sub_spec = {
-                'type': 'list',
-                'required': required,
-                'description': description,
-                'elements': elements
-            }
-            if '$ref' in items or item_type == 'object':
-                sub_spec['elements'] = 'dict'
-                sub_spec['options'] = self._build_schema_spec(items, False, '').get('options', {})
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
-        else:
-            sub_spec = {
-                'type': self._get_ansible_type(p_type),
-                'required': required,
-                'description': description,
-            }
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
-
-    def build_argument_spec(self):
-        parameters = self.operation.get('parameters', [])
-        for param in parameters:
-            if '$ref' in param:
-                ref = param['$ref'].lstrip('#/parameters/')
-                param = self.swagger.get('parameters', {}).get(ref, {})
-            name = param.get('name')
-            in_ = param.get('in')
-            required = param.get('required', False)
-            description = param.get('description', '')
-            if 'schema' in param and in_ == 'body':
-                self.body_param = name
-                self.argument_spec[name] = self._build_schema_spec(param['schema'], required, description)
-            else:
-                p_type = param.get('type', 'string')
-                ansible_type = self._get_ansible_type(p_type)
-                if p_type == 'file':
-                    self.has_file_common_args = True
-                spec = {
-                    'type': ansible_type,
-                    'required': required,
-                    'description': description,
-                }
-                if 'default' in param:
-                    spec['default'] = param['default']
-                if 'enum' in param:
-                    spec['choices'] = param['enum']
-                if p_type == 'array':
-                    items = param.get('items', {})
-                    spec['elements'] = self._get_ansible_type(items.get('type', 'string'))
-                self.argument_spec[name] = spec
-
-            if in_ == 'path':
-                self.path_params.append(name)
-            elif in_ == 'query':
-                self.query_params.append(name)
-            elif in_ == 'header':
-                self.header_params.append(name)
-            elif in_ == 'formData':
-                self.form_params.append(name)
-
-        # Handle security
-        security = self.operation.get('security', self.swagger.get('security', []))
-        auth_required = bool(security)
-        multiple_auth = len(security) > 1 if security else False
-        security_defs = self.swagger.get('securityDefinitions', {})
-        for sec in security:
-            for scheme_name in sec:
-                if scheme_name not in security_defs:
-                    continue
-                scheme = security_defs[scheme_name]
-                group = []
-                if scheme['type'] == 'apiKey':
-                    key_name = scheme['name']
-                    self.argument_spec[key_name] = {
-                        'type': 'str',
-                        'required': not multiple_auth if auth_required else False,
-                        'no_log': True,
-                        'description': 'API key for authentication'
-                    }
-                    group.append(key_name)
-                    if scheme['in'] == 'header':
-                        self.header_params.append(key_name)
-                    elif scheme['in'] == 'query':
-                        self.query_params.append(key_name)
-                elif scheme['type'] == 'basic':
-                    self.argument_spec['username'] = {
-                        'type': 'str',
-                        'required': not multiple_auth if auth_required else False,
-                        'description': 'Username for basic authentication'
-                    }
-                    self.argument_spec['password'] = {
-                        'type': 'str',
-                        'required': not multiple_auth if auth_required else False,
-                        'no_log': True,
-                        'description': 'Password for basic authentication'
-                    }
-                    group.extend(['username', 'password'])
-                elif scheme['type'] == 'oauth2':
-                    key_name = 'access_token'
-                    self.argument_spec[key_name] = {
-                        'type': 'str',
-                        'required': not multiple_auth if auth_required else False,
-                        'no_log': True,
-                        'description': 'OAuth access token for authentication'
-                    }
-                    group.append(key_name)
-                    self.header_params.append('Authorization')
-                if group:
-                    self.auth_groups.append(group)
-
-        return {
-            'argument_spec': self.argument_spec,
-            'mutually_exclusive': [],
-            'required_together': [],
-            'required_one_of': self.auth_groups if len(self.auth_groups) > 1 else [],
-            'add_file_common_args': self.has_file_common_args,
-            'required_if': [],
-            'required_by': {},
-        }
-
-
+from ansible_collections.aybarsm.all.plugins.module_utils import filters
 
 class AnsibleModuleSwagger:
     def __init__(
@@ -250,7 +58,7 @@ class AnsibleModuleSwagger:
         module_args['argument_spec'][self.param_request_path] = dict(type='str', required=True)
 
         self.module_args_initial = module_args.copy()
-
+        
         return self.module_args_initial
     
     def get_final_module_arguments(self, module):
@@ -265,21 +73,17 @@ class AnsibleModuleSwagger:
         if not self.swagger:
             self.swagger = self._load_swagger_from_url(module)
         
-        self.spec_builder = AnsibleModuleSwaggerArgumentSpecBuilder(
+        self.spec_builder = AnsibleArgumentSpecBuilder(
             self.swagger,
             self._get_request_method(module),
             self._get_request_path(module),
         )
         
-        # self.operation = self.__get_operation(module)
-
-        # module_args = self.module_args_initial.copy()
-
-        # self.module_args_final = module_args.copy()
+        self.module_args_final = filters.combine(self.module_args_initial.copy(), self.spec_builder.build_argument_spec(), recursive = True)
 
         self._save_cache()
 
-        return self.spec_builder.build_argument_spec()
+        return self.module_args_final
 
     def _get_cache(self):
         if os.path.exists(self.cache_path):
@@ -340,12 +144,33 @@ class AnsibleModuleSwagger:
             raise ValueError(f"Method {req_method} not found for path {req_path}")
         
         return swagger
-    
-    def __get_operation(self, module):
-        req_path = self._get_request_path(module)
-        req_method = self._get_request_method(module)
 
-        return self.swagger['paths'][req_path][req_method]
+
+class AnsibleArgumentSpecBuilder:
+    def __init__(self, swagger, request_method, request_path):
+        self.swagger = swagger
+        self.request_method = request_method.upper()
+        self.request_path = request_path
+
+        if self.request_path not in self.swagger.get('paths', {}):
+            raise ValueError(f"Path {self.request_path} not found in Swagger docs")
+
+        if self.request_method.lower() not in self.swagger['paths'][self.request_path]:
+            raise ValueError(f"Method {self.request_method} not found for path {self.request_path}")
+
+        self.operation = self.swagger['paths'][self.request_path][self.request_method.lower()]
+        self.argument_spec = {}
+        self.has_file_common_args = False
+        self.path_params = []
+        self.query_params = []
+        self.header_params = []
+        self.form_params = []
+        self.body_param = None
+        self.param_reverse_mapping = {}
+        self.auth_groups = []
+
+    def _to_snake_case(self, name):
+        return inflection.underscore(name)
 
     def _get_ansible_type(self, swagger_type):
         type_map = {
@@ -359,13 +184,123 @@ class AnsibleModuleSwagger:
         }
         return type_map.get(swagger_type, 'str')
 
-    def _build_argument_spec(self):
+    def _build_schema_spec(self, schema, required=False, description='', path=''):
+        spec = {
+            'type': 'dict',
+            'required': required,
+            'description': description,
+            'options': {}
+        }
+
+        if '$ref' in schema:
+            ref = schema['$ref'].lstrip('#/definitions/')
+            schema = self.swagger.get('definitions', {}).get(ref, {})
+
+        if schema.get('type') == 'object' or 'properties' in schema:
+            properties = schema.get('properties', {})
+            required_props = schema.get('required', [])
+            key_mapping = {}
+            for prop_name, prop_schema in properties.items():
+                prop_required = prop_name in required_props
+                prop_desc = prop_schema.get('description', '')
+                prop_spec = self._build_property_spec(prop_schema, prop_required, prop_desc, f"{path}.{prop_name}" if path else prop_name)
+                ansible_name = self._to_snake_case(prop_name)
+                key_mapping[ansible_name] = prop_name
+                # Store reverse mapping for nested paths
+                full_path = f"{path}.{prop_name}" if path else prop_name
+                self.param_reverse_mapping[f"{path}.{ansible_name}" if path else ansible_name] = full_path
+                spec['options'][ansible_name] = prop_spec
+            spec['key_mapping'] = key_mapping
+        return spec
+
+    def _build_property_spec(self, prop, required, description, path=''):
+        if '$ref' in prop:
+            ref = prop['$ref'].lstrip('#/definitions/')
+            prop = self.swagger.get('definitions', {}).get(ref, {})
+
+        p_type = prop.get('type', 'string')
+        if p_type == 'object' or 'properties' in prop:
+            return self._build_schema_spec(prop, required, description, path)
+        elif p_type == 'array':
+            items = prop.get('items', {})
+            item_type = items.get('type', 'string')
+            elements = self._get_ansible_type(item_type)
+            sub_spec = {
+                'type': 'list',
+                'required': required,
+                'description': description,
+                'elements': elements
+            }
+            if '$ref' in items or item_type == 'object' or 'properties' in items:
+                items_schema = items if item_type == 'object' or 'properties' in items else self.swagger.get('definitions', {}).get(items['$ref'].lstrip('#/definitions/'), {})
+                items_spec = self._build_schema_spec(items_schema, False, '', path)
+                sub_spec['elements'] = 'dict'
+                sub_spec['options'] = items_spec['options']
+                sub_spec['element_key_mapping'] = items_spec['key_mapping']
+            if 'enum' in prop:
+                sub_spec['choices'] = prop['enum']
+            if 'default' in prop:
+                sub_spec['default'] = prop['default']
+            return sub_spec
+        else:
+            sub_spec = {
+                'type': self._get_ansible_type(p_type),
+                'required': required,
+                'description': description,
+            }
+            if 'enum' in prop:
+                sub_spec['choices'] = prop['enum']
+            if 'default' in prop:
+                sub_spec['default'] = prop['default']
+            # For simple types, add to reverse mapping if top-level
+            if not path:
+                self.param_reverse_mapping[self._to_snake_case(path)] = path
+            return sub_spec
+
+    def _clean_spec(self, obj):
+        if isinstance(obj, dict):
+            new_obj = obj.copy()
+            new_obj.pop('key_mapping', None)
+            new_obj.pop('element_key_mapping', None)
+            if 'options' in new_obj:
+                new_obj['options'] = self._clean_spec(new_obj['options'])
+            return new_obj
+        elif isinstance(obj, list):
+            return [self._clean_spec(item) for item in obj]
+        else:
+            return obj
+
+    def _remap_body(self, data, spec):
+        if not isinstance(data, dict):
+            return data
+        mapping = spec.get('key_mapping', {})
+        new_data = {}
+        for k, v in data.items():
+            orig_k = mapping.get(k, k)
+            sub_spec = spec.get('options', {}).get(k, {})
+            if isinstance(v, dict) and sub_spec.get('type') == 'dict':
+                new_v = self._remap_body(v, sub_spec)
+            elif isinstance(v, list) and sub_spec.get('type') == 'list' and 'element_key_mapping' in sub_spec:
+                element_spec = {
+                    'type': 'dict',
+                    'options': sub_spec.get('options', {}),
+                    'key_mapping': sub_spec.get('element_key_mapping', {})
+                }
+                new_v = [self._remap_body(item, element_spec) for item in v]
+            else:
+                new_v = v
+            new_data[orig_k] = new_v
+        return new_data
+
+    def build_argument_spec(self):
         parameters = self.operation.get('parameters', [])
         for param in parameters:
             if '$ref' in param:
                 ref = param['$ref'].lstrip('#/parameters/')
                 param = self.swagger.get('parameters', {}).get(ref, {})
-            name = param.get('name')
+            name_original = param.get('name')
+            name = self._to_snake_case(name_original)
+            self.param_reverse_mapping[name] = name_original
             in_ = param.get('in')
             required = param.get('required', False)
             description = param.get('description', '')
@@ -412,7 +347,9 @@ class AnsibleModuleSwagger:
                 scheme = security_defs[scheme_name]
                 group = []
                 if scheme['type'] == 'apiKey':
-                    key_name = scheme['name']
+                    key_name_original = scheme['name']
+                    key_name = self._to_snake_case(key_name_original)
+                    self.param_reverse_mapping[key_name] = key_name_original
                     self.argument_spec[key_name] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
@@ -436,6 +373,8 @@ class AnsibleModuleSwagger:
                         'no_log': True,
                         'description': 'Password for basic authentication'
                     }
+                    self.param_reverse_mapping['username'] = 'username'
+                    self.param_reverse_mapping['password'] = 'password'
                     group.extend(['username', 'password'])
                 elif scheme['type'] == 'oauth2':
                     key_name = 'access_token'
@@ -445,70 +384,23 @@ class AnsibleModuleSwagger:
                         'no_log': True,
                         'description': 'OAuth access token for authentication'
                     }
+                    self.param_reverse_mapping[key_name] = 'access_token'
                     group.append(key_name)
                     self.header_params.append('Authorization')
                 if group:
                     self.auth_groups.append(group)
 
-    def _build_property_spec(self, prop, required, description):
-        p_type = prop.get('type', 'string')
-        if p_type == 'object':
-            return self._build_schema_spec(prop, required, description)
-        elif p_type == 'array':
-            items = prop.get('items', {})
-            item_type = items.get('type', 'string')
-            elements = self._get_ansible_type(item_type)
-            sub_spec = {
-                'type': 'list',
-                'required': required,
-                'description': description,
-                'elements': elements
-            }
-            if '$ref' in items or item_type == 'object':
-                sub_spec['elements'] = 'dict'
-                sub_spec['options'] = self._build_schema_spec(items, False, '').get('options', {})
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
-        else:
-            sub_spec = {
-                'type': self._get_ansible_type(p_type),
-                'required': required,
-                'description': description,
-            }
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
-    
-    def _build_multipart_data(self, fields, files):
-        boundary = '----' + ''.join(random.choice(string.ascii_letters + string.digits) for i in range(32))
-        lines = []
-        for key, value in fields.items():
-            lines.extend([
-                '--' + boundary,
-                f'Content-Disposition: form-data; name="{key}"',
-                '',
-                str(value)
-            ])
-        for key, filename in files.items():
-            filename_base = os.path.basename(filename)
-            with open(filename, 'rb') as f:
-                file_content = f.read()
-            lines.extend([
-                '--' + boundary,
-                f'Content-Disposition: form-data; name="{key}"; filename="{filename_base}"',
-                'Content-Type: application/octet-stream',
-                '',
-                file_content
-            ])
-        lines.extend([
-            '--' + boundary + '--',
-            ''
-        ])
-        data = b'\r\n'.join(line.encode('utf-8') if isinstance(line, str) else line for line in lines)
-        content_type = f'multipart/form-data; boundary={boundary}'
-        return data, content_type
+        # Clean the argument_spec for AnsibleModule
+        cleaned_argument_spec = {}
+        for k, v in self.argument_spec.items():
+            cleaned_argument_spec[k] = self._clean_spec(v)
+
+        return {
+            'argument_spec': cleaned_argument_spec,
+            'mutually_exclusive': [],
+            'required_together': [],
+            'required_one_of': self.auth_groups if len(self.auth_groups) > 1 else [],
+            'add_file_common_args': self.has_file_common_args,
+            'required_if': [],
+            'required_by': {},
+        }
