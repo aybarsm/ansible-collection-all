@@ -55,9 +55,9 @@ def combine(*args, **kwargs):
 
 
 def str_case_snake(data):
-    s = re.sub('([A-Z][a-z]+)', r' \1',
-                re.sub('([A-Z]+)', r' \1',
-                        data.replace('-', ' ')))
+    s = re.sub(r'([A-Z][a-z]+)', r' \1',
+                   re.sub(r'([A-Z]+)', r' \1',
+                          data.replace('-', ' ')))
     return '_'.join(s.split()).lower()
 
 def to_md5(data):

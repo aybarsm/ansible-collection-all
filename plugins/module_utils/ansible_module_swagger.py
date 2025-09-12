@@ -199,7 +199,7 @@ class AnsibleModuleSwaggerResolver:
         spec = {
             'type': 'dict',
             'required': required,
-            'description': description,
+            # 'description': description,
             'options': {}
         }
 
@@ -236,7 +236,7 @@ class AnsibleModuleSwaggerResolver:
             sub_spec = {
                 'type': 'list',
                 'required': required,
-                'description': description,
+                # 'description': description,
                 'elements': elements
             }
             if '$ref' in items or item_type == 'object' or 'properties' in items:
@@ -254,7 +254,7 @@ class AnsibleModuleSwaggerResolver:
             sub_spec = {
                 'type': self._get_ansible_type(p_type),
                 'required': required,
-                'description': description,
+                # 'description': description,
             }
             if 'enum' in prop:
                 sub_spec['choices'] = prop['enum']
@@ -350,7 +350,7 @@ class AnsibleModuleSwaggerResolver:
                 spec = {
                     'type': ansible_type,
                     'required': required,
-                    'description': description,
+                    # 'description': description,
                 }
                 if 'default' in param:
                     spec['default'] = param['default']
@@ -390,7 +390,7 @@ class AnsibleModuleSwaggerResolver:
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
-                        'description': 'API key for authentication'
+                        # 'description': 'API key for authentication'
                     }
                     group.append(key_name)
                     if scheme['in'] == 'header':
@@ -401,13 +401,13 @@ class AnsibleModuleSwaggerResolver:
                     self.request_params_spec['username'] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
-                        'description': 'Username for basic authentication'
+                        # 'description': 'Username for basic authentication'
                     }
                     self.request_params_spec['password'] = {
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
-                        'description': 'Password for basic authentication'
+                        # 'description': 'Password for basic authentication'
                     }
                     self.param_reverse_mapping['username'] = 'username'
                     self.param_reverse_mapping['password'] = 'password'
@@ -418,7 +418,7 @@ class AnsibleModuleSwaggerResolver:
                         'type': 'str',
                         'required': not multiple_auth if auth_required else False,
                         'no_log': True,
-                        'description': 'OAuth access token for authentication'
+                        # 'description': 'OAuth access token for authentication'
                     }
                     self.param_reverse_mapping[key_name] = 'access_token'
                     group.append(key_name)
@@ -447,8 +447,6 @@ class AnsibleModuleSwaggerResolver:
         }
 
     def make_result(self, module):
-        from ansible.module_utils.urls import fetch_url
-
         params = module.params.get('request_params', {})
 
         # Build path with path params
