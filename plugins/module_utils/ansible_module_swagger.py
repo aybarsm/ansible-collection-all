@@ -73,7 +73,7 @@ class AnsibleModuleSwagger:
         if not self.swagger:
             self.swagger = self._load_swagger_from_url(module)
         
-        self.spec_builder = AnsibleArgumentSpecBuilder(
+        self.spec_builder = AnsibleModuleSwaggerResolver(
             self.swagger,
             self._get_request_method(module),
             self._get_request_path(module),
@@ -146,7 +146,7 @@ class AnsibleModuleSwagger:
         return swagger
 
 
-class AnsibleArgumentSpecBuilder:
+class AnsibleModuleSwaggerResolver:
     def __init__(self, swagger, request_method, request_path):
         self.swagger = swagger
         self.request_method = request_method.upper()
