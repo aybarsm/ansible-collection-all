@@ -1,6 +1,5 @@
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger import AnsibleModuleSwagger
-# from ansible_collections.aybarsm.all.plugins.tools import Tools
 
 def powerdns_api_swagger_config():
     return {
@@ -15,18 +14,17 @@ def powerdns_api_swagger_config():
             'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
             'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
         },
-        # 'tools': Tools
     }
 
 def main():
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
 
     module = AnsibleModule(**swagger.get_initial_module_arguments())
-    module.exit_json(**{'change': False, 'response': 'hah'})
+    # module.exit_json(**{'change': False, 'response': 'hah'})
     # module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
 
-    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+    module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
 
 if __name__ == '__main__':
