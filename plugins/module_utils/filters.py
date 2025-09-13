@@ -62,3 +62,22 @@ def str_case_snake(data):
 
 def to_md5(data):
     return hashlib.md5(str(data).encode()).hexdigest()
+
+def to_ansible_type(data):
+    match data:
+        case 'str' | 'string':
+            return 'str'
+        case 'int' | 'integer':
+            return 'integer'
+        case 'bool' | 'boolean':
+            return 'boolean'
+        case 'float' | 'double' | 'number':
+            return 'float'
+        case 'list' | 'array' | 'arr':
+            return 'list'
+        case 'dict' | 'object':
+            return 'dict'
+        case 'path' | 'file':
+            return 'path'
+        case _:
+            raise ValueError(f"Undefined to_ansible_type: {data}")
