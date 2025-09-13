@@ -1,5 +1,3 @@
-from ansible.template import AnsibleUndefined
-
 def is_string(data):
     return isinstance(data, str)
 
@@ -19,6 +17,8 @@ def is_omitted(data):
     return is_string(data) and data.startswith('__omit_place_holder__')
 
 def is_blank(data):
+    from ansible.template import AnsibleUndefined
+    
     if is_string(data) and data.strip() == '':
         return True
     elif is_iterable(data) and len(data) == 0:
