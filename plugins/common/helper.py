@@ -107,6 +107,9 @@ def strBeforeLast(haystack, needle):
 def strAfter(haystack, needle):
     return _strFind(haystack, needle, reverse = False, before = False)
 
+def strAfterLast(haystack, needle):
+    return _strFind(haystack, needle, reverse = True, before = False)
+
 def strReplace(search, replace, haystack):
     return haystack.replace(search, replace)
 
@@ -120,8 +123,7 @@ def placeholder(randLen = 32):
         ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(math.floor(randLen/2)))
     ])
 
-def strAfterLast(haystack, needle):
-    return _strFind(haystack, needle, reverse = True, before = False)
+
 
 def strBetween(haystack, start_needle, end_needle, limit=1):
     if not all(isinstance(s, str) for s in [haystack, start_needle, end_needle]):

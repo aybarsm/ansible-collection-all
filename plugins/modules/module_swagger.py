@@ -1,27 +1,33 @@
 from ansible.module_utils.basic import AnsibleModule
 from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger import AnsibleModuleSwagger
+# from ansible_collections.aybarsm.all.plugins.tools import Tools
 
-# def powerdns_api_swagger_config():
-#     return {
-#         'default_arguments': {
-#             'supports_check_mode': False
-#         },
-#         'env_fallbacks': {
-#             'url_base': 'PDNS_API_URL_BASE',
-#             'docs_url': 'PDNS_API_DOCS_URL',
-#             'docs_file': 'PDNS_API_DOCS_FILE',
-#             'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES'
-#         }
-#     }
+def powerdns_api_swagger_config():
+    return {
+        'default_arguments': {
+            'supports_check_mode': False
+        },
+        'env_fallbacks': {
+            'url_base': 'PDNS_API_URL_BASE',
+            'validate_certs': 'PDNS_API_VALIDATE_CERTS',
+            'docs_url': 'PDNS_API_DOCS_URL',
+            'docs_file': 'PDNS_API_DOCS_FILE',
+            'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
+            'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
+        },
+        # 'tools': Tools
+    }
 
 def main():
-    # swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
+    swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
 
-    # module = AnsibleModule(**swagger.get_initial_module_arguments())
-    # module = AnsibleModule(**swagger.get_final_module_arguments(module))
-    module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
-
+    module = AnsibleModule(**swagger.get_initial_module_arguments())
     module.exit_json(**{'change': False, 'response': 'hah'})
+    # module = AnsibleModule(**swagger.get_final_module_arguments(module))
+    # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
+
+    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
 
 if __name__ == '__main__':
     main()

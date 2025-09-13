@@ -1,3 +1,7 @@
+def _str_find(haystack, needle, reverse = False, before = True):
+    index = haystack.rfind(needle) if reverse else haystack.find(needle)
+    return haystack if index == -1 else (haystack[:index] if before else haystack[index + len(needle):])
+
 def merge_dicts(d1, d2, **kwargs):
     recursive = kwargs.get('recursive', False)
     list_merge = kwargs.get('list_merge', 'replace')
@@ -32,15 +36,6 @@ def merge_dicts(d1, d2, **kwargs):
     return result
 
 def combine(*args, **kwargs):
-    """
-    Merge two or more dicts, similar to Ansible's combine filter.
-
-    :param args: Two or more dictionaries.
-    :param recursive: Whether to merge nested dicts.
-    :param list_merge: How to merge lists. Options:
-                       "replace" (default), "append", "append_rp",
-                       "prepend", "prepend_rp", "keep".
-    """
     if not args:
         return {}
     
@@ -51,6 +46,17 @@ def combine(*args, **kwargs):
 
     return result
 
+def str_before(haystack, needle):
+    return _str_find(haystack, needle)
+
+def str_before_last(haystack, needle):
+    return _str_find(haystack, needle, reverse = True)
+
+def str_after(haystack, needle):
+    return _str_find(haystack, needle, reverse = False, before = False)
+
+def str_after_last(haystack, needle):
+    return _str_find(haystack, needle, reverse = True, before = False)
 
 def str_case_snake(data):
     import re

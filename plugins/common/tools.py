@@ -1,0 +1,156 @@
+class Filter:
+    @staticmethod
+    def merge_dicts(d1, d2, **kwargs):
+        recursive = kwargs.get('recursive', False)
+        list_merge = kwargs.get('list_merge', 'replace')
+
+        result = dict(d1)
+        for k, v in d2.items():
+            if (
+                recursive
+                and k in result
+                and isinstance(result[k], dict)
+                and isinstance(v, dict)
+            ):
+                result[k] = Filter.merge_dicts(result[k], v, **kwargs)
+
+            elif isinstance(result.get(k), list) and isinstance(v, list):
+                if list_merge == "replace":
+                    result[k] = v
+                elif list_merge == "append":
+                    result[k] = result[k] + v
+                elif list_merge == "append_rp":
+                    result[k] = result[k] + [x for x in v if x not in result[k]]
+                elif list_merge == "prepend":
+                    result[k] = v + result[k]
+                elif list_merge == "prepend_rp":
+                    result[k] = v + [x for x in result[k] if x not in v]
+                elif list_merge == "keep":
+                    pass
+                else:
+                    raise ValueError(f"Unknown list_merge mode: {list_merge}")
+            else:
+                result[k] = v
+        return result
+    
+    @staticmethod
+    def combine(*args, **kwargs):
+        if not args:
+            return {}
+        
+        result = args[0]
+
+        for d in args[1:]:
+            result = Filter.merge_dicts(result, d, **kwargs)
+
+        return result
+
+    @staticmethod
+    def str_find(haystack, needle, reverse = False, before = True):
+        index = haystack.rfind(needle) if reverse else haystack.find(needle)
+        return haystack if index == -1 else (haystack[:index] if before else haystack[index + len(needle):])
+    
+    @staticmethod
+    def str_before(haystack, needle):
+        return Filter.str_find(haystack, needle)
+    
+    @staticmethod
+    def str_before_last(haystack, needle):
+        return Filter.str_find(haystack, needle, reverse = True)
+    
+    @staticmethod
+    def str_after(haystack, needle):
+        return Filter.str_find(haystack, needle, reverse = False, before = False)
+    
+    @staticmethod
+    def str_after_last(haystack, needle):
+        return Filter.str_find(haystack, needle, reverse = True, before = False)
+    
+    @staticmethod
+    def str_case_snake(data):
+        import re
+        s = re.sub(r'([A-Z][a-z]+)', r' \1',
+                    re.sub(r'([A-Z]+)', r' \1',
+                            data.replace('-', ' ')))
+        return '_'.join(s.split()).lower()
+    
+    @staticmethod
+    def to_md5(data):
+        import hashlib
+        return hashlib.md5(str(data).encode()).hexdigest()
+    
+    @staticmethod
+    def to_ansible_type(data):
+        match data:
+            case 'str' | 'string':
+                return 'str'
+            case 'int' | 'integer':
+                return 'integer'
+            case 'bool' | 'boolean':
+                return 'boolean'
+            case 'float' | 'double' | 'number':
+                return 'float'
+            case 'list' | 'array' | 'arr':
+                return 'list'
+            case 'dict' | 'object':
+                return 'dict'
+            case 'path' | 'file':
+                return 'path'
+            case _:
+                raise ValueError(f"Undefined to_ansible_type: {data}")
+
+class Validate:
+    @staticmethod
+    def is_string(data):
+        return isinstance(data, str)
+
+    @staticmethod
+    def is_list(data):
+        return isinstance(data, list)
+    
+    @staticmethod
+    def is_tuple(data):
+        return isinstance(data, tuple)
+    @staticmethod
+    def is_iterable(data):
+        return Validate.is_list(data) or Validate.is_tuple(data)
+    @staticmethod
+    def is_dict(data):
+        return isinstance(data, dict)
+    @staticmethod
+    def is_omitted(data):
+        return Validate.is_string(data) and data.startswith('__omit_place_holder__')
+
+    # def is_ansible_defined(data):
+    #     from ansible.plugins.test.core import test_defined
+    #     return test_defined(data)
+
+    # def is_ansible_undefined(data):
+    #     from ansible.plugins.test.core import test_undefined
+    #     return test_undefined(data)
+
+    @staticmethod
+    def is_blank(data):
+        if Validate.is_string(data) and data.strip() == '':
+            return True
+        elif Validate.is_iterable(data) and len(data) == 0:
+            return True
+        elif Validate.is_dict(data) and len(data.keys()) == 0:
+            return True
+        elif data is None:
+            return True
+        # elif is_ansible_undefined(data):
+        #     return True
+        elif Validate.is_omitted(data):
+            return True
+        
+        return False
+    @staticmethod
+    def is_filled(data):
+        return not Validate.is_blank(data)
+    @staticmethod
+    def blank(data):
+        return Validate.is_blank(data)
+    @staticmethod
+    def filled(data):
+        return Validate.is_filled(data)
