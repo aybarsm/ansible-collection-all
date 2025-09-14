@@ -18,13 +18,18 @@ def powerdns_api_swagger_config():
 
 def main():
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
+    
+    initial_args = swagger.get_initial_module_arguments()
+    module = AnsibleModule(**initial_args)
 
-    module = AnsibleModule(**swagger.get_initial_module_arguments())
-    # module.exit_json(**{'change': False, 'response': 'hah'})
+    final_args = swagger.get_final_module_arguments(initial_args, module.params)
+    module = AnsibleModule(**final_args)
+
+    module.exit_json(**{'change': False, 'response': 'hah'})
     # module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
 
-    module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
 
 if __name__ == '__main__':

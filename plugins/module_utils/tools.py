@@ -1,6 +1,3 @@
-from plugins.common.helper import str_start
-
-
 class Validate:
     @staticmethod
     def is_string(data):
