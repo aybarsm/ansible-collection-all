@@ -6,35 +6,36 @@ def powerdns_api_swagger_config():
         'default_arguments': {
             'supports_check_mode': False
         },
-        'env_fallbacks': {
-            'url_base': 'PDNS_API_URL_BASE',
-            'validate_certs': 'PDNS_API_VALIDATE_CERTS',
-            'docs_url': 'PDNS_API_DOCS_URL',
-            'docs_file': 'PDNS_API_DOCS_FILE',
-            'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
-            'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
-        },
-        'default_values': {
-            'docs_url': 'https://gist.githubusercontent.com/aybarsm/9213589f323b4b6d667cacc4c0286f7d/raw/a37ca082951a46f4fd1b9d41911e5589089d89fd/pdns_auth.0.0.15.swagger.json',
-        }
+        # 'env_fallbacks': {
+        #     'url_base': 'PDNS_API_URL_BASE',
+        #     'validate_certs': 'PDNS_API_VALIDATE_CERTS',
+        #     'docs_url': 'PDNS_API_DOCS_URL',
+        #     'docs_file': 'PDNS_API_DOCS_FILE',
+        #     'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
+        #     'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
+        # },
+        # 'default_values': {
+        #     'docs_url': 'https://gist.githubusercontent.com/aybarsm/9213589f323b4b6d667cacc4c0286f7d/raw/a37ca082951a46f4fd1b9d41911e5589089d89fd/pdns_auth.0.0.15.swagger.json',
+        # }
     }
 
 def main():
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
     
-    initial_args = swagger.get_initial_module_arguments()
-    module = AnsibleModule(**initial_args)
-    module.exit_json(**{'change': False, 'response': initial_args})
+    module = AnsibleModule(**swagger.arguments)
+    # module.exit_json(**{'change': False, 'response': initial_args})
 
     # final_args = swagger.get_final_module_arguments(initial_args, module.params)
     # module = AnsibleModule(**final_args)
 
-    # module.exit_json(**{'change': False, 'response': 'hah'})
+    # module.exit_json(**{'change': False, 'response': final_args})
     # module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
 
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+
+    module.exit_json(**{'change': False, 'response': 'hah'})
 
 if __name__ == '__main__':
     main()

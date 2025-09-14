@@ -170,3 +170,44 @@ class Filter:
     @staticmethod
     def to_iterable(data):
         return data if Validate.is_list(data) else (list(data) if Validate.is_tuple(data) else [data])
+    
+    @staticmethod
+    def dict_only_with(data, keys = []):
+        data_keys = data.keys()
+        for key in data_keys:
+            if key not in keys:
+                del data[key]
+        
+        return data
+    
+    @staticmethod
+    def dict_all_except(data, keys = []):
+        data_keys = data.keys()
+        for key in data_keys:
+            if key in keys:
+                del data[key]
+        
+        return data
+    
+    @staticmethod
+    def dict_wo_blank(data):
+        data_keys = data.keys()
+
+        for key in data_keys:
+            if Validate.blank(data[key]):
+                del data[key]
+        
+        return data
+    
+    @staticmethod
+    def list_wo_blank(data):
+        if Validate.blank(data):
+            return data
+        
+        data = Filter.to_iterable(data)
+
+        for i in range(0, (len(data) - 1)):
+            if Validate.blank(data[i]):
+                del data[i]
+        
+        return data
