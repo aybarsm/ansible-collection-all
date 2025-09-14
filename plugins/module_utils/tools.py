@@ -29,16 +29,10 @@ class Validate:
     @staticmethod
     def is_defined(data):
         return not Validate.is_undefined(data)
-        # from ansible.plugins.test.core import test_defined
-        # return test_defined(data)
     
     @staticmethod
     def is_undefined(data):
-        # from jinja2.runtime import Undefined
-        # from ansible.template import AnsibleUndefined
         return isinstance(data, object) and str(data).startswith('AnsibleUndefined')
-        # from ansible.plugins.test.core import test_defined
-        # return isinstance(data, object) and str(data).startswith('AnsibleUndefined')
 
     @staticmethod
     def is_blank(data):
@@ -67,6 +61,14 @@ class Validate:
     @staticmethod
     def filled(data):
         return Validate.is_filled(data)
+    
+    @staticmethod
+    def contains(data, *args, **kwargs):
+        is_all = kwargs.get('all', False)
+        args = list(args)
+        data = Filter.to_iterable(data)
+        
+        return all([item in data for item in args]) if is_all else any([item in data for item in args])
 
 class Filter:
     @staticmethod
@@ -168,3 +170,7 @@ class Filter:
                 return 'path'
             case _:
                 raise ValueError(f"Undefined to_ansible_type: {data}")
+    
+    @staticmethod
+    def to_iterable(data):
+        return data if Validate.is_list(data) else (list(data) if Validate.is_tuple(data) else [data])
