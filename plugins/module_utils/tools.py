@@ -62,8 +62,7 @@ class Validate:
     @staticmethod
     def contains(data, *args, **kwargs):
         is_all = kwargs.get('all', False)
-        args = list(args)
-        data = Filter.to_iterable(data)
+        args = list(args)        
         
         return all([item in data for item in args]) if is_all else any([item in data for item in args])
 

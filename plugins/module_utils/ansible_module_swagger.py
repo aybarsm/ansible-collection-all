@@ -73,23 +73,13 @@ class AnsibleModuleSwagger:
         required_one_of = ansible_module_swagger_required_one_of()
         skip_default = ansible_module_swagger_skip_default()
 
-        for skip in skip_default:
-            arg_keys = argument_spec.keys()
-            for arg in arg_keys:
-                if not (Validate.contains(self.values, skip[0]) and arg in skip[1]):
-                    continue
-                
-                del argument_spec[arg]
-
-                if Validate.filled(required_one_of):
-                    for i in range(0, len(required_one_of) - 1):
-                        if Validate.contains(required_one_of[i], arg):
-                            del required_one_of[i]
-
-                if Validate.filled(mutually_exclusive):
-                    for i in range(0, len(mutually_exclusive) - 1):
-                        if Validate.contains(mutually_exclusive[i], arg):
-                            del mutually_exclusive[i]
+        if Validate.contains(self.values, *['docs_url', 'docs_content', 'docs_file']):
+            del argument_spec['docs_url']
+            del argument_spec['docs_content']
+            del argument_spec['docs_file']
+            del argument_spec['docs_validate_certs']
+            mutually_exclusive = []
+            required_one_of = []
 
         if 'argument_spec' not in module_args:
             module_args['argument_spec'] = {}
