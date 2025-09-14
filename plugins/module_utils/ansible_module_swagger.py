@@ -34,11 +34,6 @@ def ansible_module_swagger_required_one_of():
         ['docs_url', 'docs_content', 'docs_file'],
     ]
 
-def ansible_module_swagger_skip_default():
-    return [
-        [['docs_url', 'docs_content', 'docs_file'], ['docs_url', 'docs_content', 'docs_file', 'docs_validate_certs']]
-    ]
-
 class AnsibleModuleSwagger:
     def __init__(self, config = {}):
         self.config = Filter.combine({
@@ -71,7 +66,6 @@ class AnsibleModuleSwagger:
         argument_spec = ansible_module_swagger_argument_spec()
         mutually_exclusive = ansible_module_swagger_mutually_exclusive()
         required_one_of = ansible_module_swagger_required_one_of()
-        skip_default = ansible_module_swagger_skip_default()
 
         if Validate.contains(self.values, *['docs_url', 'docs_content', 'docs_file']):
             del argument_spec['docs_url']
