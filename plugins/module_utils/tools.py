@@ -110,11 +110,6 @@ class Filter:
     
     @staticmethod
     def combine(*args, **kwargs):
-        # from ..common.jinja import Jinja
-        # jinja_object = Jinja()
-        # return jinja_object.filter('combine', *args, **kwargs)
-        # from ansible.plugins.filter.core import combine as ansible_combine
-        # return ansible_combine(*args, **kwargs)
         if not args:
             return {}
         

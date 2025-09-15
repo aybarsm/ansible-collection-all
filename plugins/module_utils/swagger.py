@@ -8,7 +8,7 @@ from ansible.module_utils.basic import _load_params
 import pydash as dot
 from cerberus import Validator
 
-def ansible_module_swagger_arguments_meta():
+def swagger_arguments_meta():
     return {
         'argument_spec': {
             'url_base': {'env': True},
@@ -38,7 +38,7 @@ def ansible_module_swagger_arguments_meta():
         },
     }
 
-def ansible_module_swagger_arguments():
+def swagger_arguments():
     return {
         'argument_spec': {
             'url_base': {'type': 'str', 'required': True},
@@ -87,7 +87,7 @@ def ansible_module_swagger_arguments():
         'supports_check_mode': False,
     }
 
-class AnsibleModuleSwagger:
+class Swagger:
     def __init__(self, config = {}):
         config = Filter.combine({
             'default_arguments': {},
@@ -101,17 +101,22 @@ class AnsibleModuleSwagger:
             'env_fallbacks': {},
             'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
             'descriptions': False,
+            'mapping': {},
         }, config, recursive = True, list_merge = 'append_rp')
         
-        self._meta = ansible_module_swagger_arguments_meta()
+        self._meta = swagger_arguments_meta()
+        self._default = {
+            'arguments': config['default_arguments'],
+            'params': config['default_params'],
+        }
         self._params = Filter.combine(dict(_load_params()), config['default_params'], recursive = True, list_merge = 'prepend_rp')
-        self._arguments = Filter.combine(ansible_module_swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
+        self._arguments = Filter.combine(swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
         self._descriptions = config['descriptions']
         self._env_fallbacks = config['env_fallbacks']
         self._cache_file = config['cache_file']
         self._cache = self._retrieve_cache()
         self._swagger = {}
-        self._remap = {}
+        self._mapping = config['mapping']
         self._ts = int(datetime.now(timezone.utc).timestamp())
         self._expires = self.params('docs_cache_expires', 0)
         self._initalise()
@@ -163,10 +168,21 @@ class AnsibleModuleSwagger:
             raise ValueError(f"Method {self.method()} not found for path {self.path()}")
         
         self._build_argument_spec()
-
-        for param_in in ['path', 'query', 'header', 'body', 'form']:
-            if Validate.blank(self.argument_spec(f'{param_in}.options')):
-                dot.unset(self._arguments, f'argument_spec.{param_in}')
+        
+        arg_specs = self.argument_spec().copy()
+        for arg, entry in arg_specs.items():
+            if arg in ['path', 'query', 'header', 'body', 'form']:
+                if Validate.blank(dot.get(entry, 'options', {})):
+                    dot.unset(self._arguments, f'argument_spec.{arg}')
+                    continue
+            
+            if dot.get(entry, 'type') == 'dict':
+                for key in dot.get(entry, 'options', {}).keys():
+                    if dot.has(self._default, f'params.{arg}.{key}'):
+                        dot.unset(self._arguments, f'argument_spec.{arg}.{key}')
+            elif dot.has(self._default, f'params.{arg}'):
+                dot.unset(self._arguments, f'argument_spec.{arg}')
+            
     
     def _build_argument_spec(self):
         for param in self.operation('parameters', []):
@@ -294,8 +310,7 @@ class AnsibleModuleSwagger:
                 if self._descriptions:
                     spec['description'] = 'API key for authentication'
                 
-                self._remap[f'{sec_in}.{sec_key}'] = 'api_key'
-                self._arguments['argument_spec']['api_key'] = spec
+                self._mapping[f'{sec_in}.{sec_key}'] = 'api_key'
                 dot.set_(self._arguments, f'argument_spec.api_key', spec)
                 
                 if len(sec_op) > 1:
@@ -320,11 +335,11 @@ class AnsibleModuleSwagger:
             self._arguments['required_one_of'].append(required_one_of)
             self._arguments['mutually_exclusive'].append(required_one_of)
     
-    def make_result(self, module):
+    def make_result(self, module = None):
         params = self._params.copy()
         
-        if Validate.filled(self._remap):
-            for key, src in self._remap.items():
+        if Validate.filled(self.mapping()):
+            for key, src in self.mapping().items():
                 dot.set_(params, key, self.params(src))
 
         path = self.path()
@@ -350,24 +365,30 @@ class AnsibleModuleSwagger:
 
             dot.set_(params, f'header.{header}', header_val)
 
+        kwargs = {
+            'url': url,
+            'headers': params.get('header', {}),
+            'method': self.method().upper(),
+            'data': params.get('body', {}) if self.should_send_data() else None,
+            'use_proxy': params.get('use_proxy'),
+            'force': params.get('force', False),
+            'timeout': params.get('timeout', 10),
+            'use_gssapi': params.get('use_gssapi', False),
+            'unix_socket': params.get('unix_socket'),
+            'ca_path': params.get('ca_path'),
+            'unredirected_headers': params.get('unredirected_headers'),
+            'decompress': params.get('decompress', True),
+            'ciphers': params.get('use_proxy'),
+            'use_netrc': params.get('use_netrc', True),
+        }
+
+        if not module:
+            return open_url(**kwargs)
+        
+        kwargs = Filter.merge_dicts(kwargs, {'module': module})
+
         # Execute request
-        resp, info = fetch_url(
-            module = module,
-            url = url,
-            headers = params.get('header', {}),
-            method = self.method().upper(),
-            data = params.get('body', {}) if self.should_send_data() else None,
-            use_proxy = params.get('use_proxy'),
-            force = params.get('force', False),
-            timeout = params.get('timeout', 10),
-            use_gssapi = params.get('use_gssapi', False),
-            unix_socket = params.get('unix_socket'),
-            ca_path = params.get('ca_path'),
-            unredirected_headers = params.get('unredirected_headers'),
-            decompress = params.get('decompress', True),
-            ciphers = params.get('use_proxy'),
-            use_netrc = params.get('use_netrc', True),
-        )
+        resp, info = fetch_url(**kwargs)
 
         status = int(info.get('status', -1))
 
@@ -404,8 +425,11 @@ class AnsibleModuleSwagger:
             'result': result
         }
     
+    def mapping(self):
+        return self._mapping
+
     def arguments_default(self):
-        return ansible_module_swagger_arguments()
+        return swagger_arguments()
 
     def should_send_data(self):
         return self.method().upper() not in ['GET', 'HEAD', 'OPTIONS']
@@ -415,6 +439,9 @@ class AnsibleModuleSwagger:
 
     def expired(self):
         return self._expires
+
+    def default(self, key = '', default = None):
+        return self._get_value(self._default, key, default)
 
     def cache(self, key = '', default = None):
         return self._get_value(self._cache, key, default)

@@ -1,8 +1,8 @@
-from ansible.module_utils.basic import AnsibleModule, _load_params
-from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger import AnsibleModuleSwagger
+from ansible_collections.aybarsm.all.plugins.module_utils.swagger import Swagger
+from ansible_collections.aybarsm.all.plugins.module_utils.tools import Filter
 
-def powerdns_api_swagger_config():
-    return {
+def powerdns_api(config = {}):
+    defaults = {
         'default_arguments': {
             'supports_check_mode': False,
             'add_file_common_args': False,
@@ -20,14 +20,6 @@ def powerdns_api_swagger_config():
         },
     }
 
-def main():
-    swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
-    
-    module_args = swagger.arguments()
-    module = AnsibleModule(**module_args)
-    
-    ret = swagger.make_result(module)
-    module.exit_json(**{'result': ret})
+    config = Filter.combine(defaults, config, recursive = True, list_merge = 'replace')
 
-if __name__ == '__main__':
-    main()
+    return Swagger(config)
