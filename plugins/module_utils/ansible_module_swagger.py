@@ -46,7 +46,16 @@ def ansible_module_swagger_required_one_of():
 class AnsibleModuleSwagger:
     def __init__(self, config = {}):
         config = Filter.combine({
-            'default_arguments': {},
+            'default_arguments': {
+                'argument_spec': {},
+                'mutually_exclusive': [],
+                'required_one_of': [],
+                'required_together': [],
+                'required_if': [],
+                'required_by': {},
+                'add_file_common_args': False,
+                'supports_check_mode': False,
+            },
             'default_params': {},
             'env_fallbacks': {},
             'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
@@ -54,24 +63,29 @@ class AnsibleModuleSwagger:
         }, config, recursive = True, list_merge = 'append_rp')
 
         self.default_arguments = config['default_arguments'].copy()
-        self.params = config['default_params'].copy()
+        self.default_params = config['default_params'].copy()
         self.descriptions = config['descriptions']
         self.env_fallbacks = config['env_fallbacks']
         self.cache_file = config['cache_file']
-        self.method = ''
-        self.path = ''
-        self.arguments = {}
-        self.swagger = {}
-        self.operation = {}
+        self._params = {}
+        self._arguments = {}
+        self._swagger = {}
+        self._operation = {}
+        self._ts = int(datetime.now(timezone.utc).timestamp())
+        
+        self._initalise()
 
-        self.resolve_initial_arguments()
-
-    def resolve_initial_arguments(self):
+    def _initalise(self):
+        self._params = {}
+        self._arguments = {}
+        self._swagger = {}
+        self._operation = {}
+        self._ts = int(datetime.now(timezone.utc).timestamp())
         argument_spec = ansible_module_swagger_argument_spec()
         mutually_exclusive = ansible_module_swagger_mutually_exclusive()
         required_one_of = ansible_module_swagger_required_one_of()
 
-        if Validate.contains(self.params, *['docs_url', 'docs_content', 'docs_file']):
+        if Validate.contains(self.default_params, *['docs_url', 'docs_content', 'docs_file']):
             del argument_spec['docs_url']
             del argument_spec['docs_content']
             del argument_spec['docs_file']
@@ -94,28 +108,31 @@ class AnsibleModuleSwagger:
             'required_one_of': required_one_of,
         }
 
-        self.arguments = Filter.combine(module_args, self.default_arguments.copy(), recursive = True, list_merge = 'append_rp')
+        self._arguments = Filter.combine(module_args, self.default_arguments.copy(), recursive = True, list_merge = 'append_rp')
 
-    def get_module_arguments(self, module):
-        self.params = Filter.combine(self.params, module.params, recursive = True)
-        self.method = self.params.get('request_method', '')
-        self.path = self.params.get('request_path', '')
-        self.swagger = {}
-        ts = int(datetime.now(timezone.utc).timestamp())
-        self.resolver = None
+    def set_operation(self, module):
+        self._initalise()
+        self._params = Filter.combine(self.params(), module.params, recursive = True)
         cache = self._get_cache()
-        expires = int(self.params.get('docs_cache_expires', 0))
-
+        expires = int(self.params().get('docs_cache_expires', 0))
+        self._arguments['argument_spec'] = Filter.combine(self._arguments['argument_spec'], {
+            'path': {'options': {}},
+            'query': {'options': {}},
+            'header': {'options': {}},
+            'body': {'options': {}},
+            'form': {'options': {}},
+        })
+        
         cfg = {
             'url': {
-                'base': self.params.get('url_base'),
-                'base_stripped': Filter.str_after(Filter.str_after(self.params.get('url_base'), 'https://'), 'http://')
+                'base': self.params().get('url_base'),
+                'base_stripped': Filter.str_after(Filter.str_after(self.params().get('url_base'), 'https://'), 'http://')
             },
             'hash': {},
         }
 
         for type in ['url', 'file', 'content']:
-            cfg['value'] = self.params.get('docs_' + type, '')
+            cfg['value'] = self.params().get('docs_' + type, '')
             
             if Validate.filled(cfg['value']):
                 cfg['type'] = type
@@ -125,44 +142,72 @@ class AnsibleModuleSwagger:
         cfg['hash'] = Filter.to_md5('|'.join([type, cfg['value'], cfg['url']['base_stripped']]))
 
         docs_hash = cache['meta'].get(cfg['hash'])
-        if docs_hash and (expires == 0 or  ts <= (cache['docs'][docs_hash]['ts'] + expires)):
-            self.swagger = cache['docs'][docs_hash]['val']
+        if docs_hash and (expires == 0 or  self._ts <= (cache['docs'][docs_hash]['ts'] + expires)):
+            self._swagger = cache['docs'][docs_hash]['val']
 
-        if not self.swagger:
+        if not self._swagger:
             if cfg['type'] == 'content':
-                self.swagger = json.loads(cfg['value'])
+                self._swagger = json.loads(cfg['value'])
             elif cfg['type'] == 'file':
-                self.swagger = json.load(cfg['value'])
+                self._swagger = json.loads((lambda f: f.read())(open(cfg['value'])))
             else:
-                self.swagger = json.loads(open_url(url = cfg['value'], validate_certs = self.params.get('docs_verify_ssl', True)).read().decode('utf-8'))
+                self._swagger = json.loads(open_url(url = cfg['value'], validate_certs = self.params().get('docs_verify_ssl', True)).read().decode('utf-8'))
             
-            docs_hash = Filter.to_md5(json.dumps(self.swagger))
-            cache['docs'][docs_hash] = {'ts': ts, 'val': self.swagger}
+            docs_hash = Filter.to_md5(json.dumps(self.swagger()))
+            cache['docs'][docs_hash] = {'ts': self._ts, 'val': self.swagger()}
             cache['meta'][cfg['hash']] = docs_hash
             self._save_cache(cache)
         
-        if self.path not in self.swagger.get('paths', {}):
-            raise ValueError(f"Path {self.path} not found in Swagger docs")
+        if self.path() not in self.swagger().get('paths', {}):
+            raise ValueError(f"Path {self.path()} not found in Swagger docs")
 
-        if self.method.lower() not in self.swagger['paths'][self.path]:
-            raise ValueError(f"Method {self.method} not found for path {self.path}")
+        if self.method().lower() not in self.swagger()['paths'][self.path()]:
+            raise ValueError(f"Method {self.method()} not found for path {self.path()}")
         
-        self.operation = self.swagger['paths'][self.path][self.method.lower()]
-        self.descriptions = False
-        self.has_file_common_args = False
-        self.argument_spec = {
-            'path': [],
-            'query': [],
-            'header': [],
-            'body': [],
-            'form': [],
-        }
-        self.body_param = None
-        self.auth_groups = []
+        self._operation = self.swagger()['paths'][self.path()][self.method().lower()]
+        # self._arguments['operation'] = self.operation()
         
-        return self._build_argument_spec(initial_args)
+        self._build_argument_spec()
+    
+    def _build_argument_spec(self):
+        for param in self.operation().get('parameters', []):
+            if '$ref' in param:
+                ref = param['$ref'].lstrip('#/parameters/')
+                param = self.swagger().get('parameters', {}).get(ref, {})
+            param_name = param.get('name')
+            param_in = param.get('in')
+            param_type = param.get('type', 'string')
 
-    def _build_schema_spec(self, schema, required=False, description=''):
+            if 'schema' in param and param_in == 'body':
+                spec = self._build_schema_spec(param['schema'], param.get('required', False), param.get('description', ''))
+            # TODO: Implement file handling
+            elif param_type != 'file':
+                spec = {
+                    'type': Filter.to_ansible_type(param_type),
+                    'required': param.get('required', False),
+                }
+
+                if self.descriptions and Validate.filled(param.get('description', '')):
+                    spec['description'] = param.get('description', '')
+                
+                if 'default' in param:
+                    spec['default'] = param['default']
+                if 'enum' in param:
+                    spec['choices'] = param['enum']
+                if param_type == 'array':
+                    items = param.get('items', {})
+                    spec['elements'] = Filter.to_ansible_type(items.get('type', 'string'))
+            
+            self._arguments['argument_spec'][param_in]['options'][param_name] = spec
+            
+            if spec['required'] and not self._arguments['argument_spec'][param_in].get('required', False):
+                self._arguments['argument_spec'][param_in]['required'] = True
+                if 'default' in self._arguments['argument_spec'][param_in]:
+                    del self._arguments['argument_spec'][param_in]['default']
+        
+        self._build_security_spec()
+
+    def _build_schema_spec(self, schema, required, description):
         spec = {
             'type': 'dict',
             'required': required,
@@ -174,19 +219,19 @@ class AnsibleModuleSwagger:
 
         if '$ref' in schema:
             ref = schema['$ref'].lstrip('#/definitions/')
-            schema = self.swagger.get('definitions', {}).get(ref, {})
+            schema = self.swagger().get('definitions', {}).get(ref, {})
 
         if schema.get('type') == 'object' or 'properties' in schema:
             properties = schema.get('properties', {})
             required_props = schema.get('required', [])
             for prop_name, prop in properties.items():
                 prop_required = prop_name in required_props
-                prop_desc = prop.get('description', '')
-                prop_spec = self._build_property_spec(prop, prop_required, prop_desc)
+                prop_spec = self._build_property_spec(prop, prop_required, prop.get('description', ''))
                 spec['options'][prop_name] = prop_spec
+        
         return spec
 
-    def _build_property_spec(self, prop, required, description = ''):
+    def _build_property_spec(self, prop, required, description):
         p_type = prop.get('type', 'string')
         if p_type == 'object' or 'properties' in prop:
             return self._build_schema_spec(prop, required, description)
@@ -224,181 +269,54 @@ class AnsibleModuleSwagger:
                 sub_spec['default'] = prop['default']
             return sub_spec
     
-    def _build_argument_spec(self, initial_args):
-        parameters = self.operation.get('parameters', [])
-        arguments_add = []
-        required_together = []
+    def _build_security_spec(self):
+        sec_defs = Filter.dict_wo_blank(self.swagger().get('securityDefinitions', {}))
+        sec_op = Filter.list_wo_blank(self.operation().get('security', self.swagger().get('security', [])))
+        sec_op = list({k for d in sec_op for k in d if k in sec_defs})
+        sec_op.append('basicAuth')
         required_one_of = []
 
-        for param in parameters:
-            if '$ref' in param:
-                ref = param['$ref'].lstrip('#/parameters/')
-                param = self.swagger.get('parameters', {}).get(ref, {})
-            name = param.get('name')
-            in_ = param.get('in')
+        if Validate.blank(sec_op):
+            return
+
+        for sec_def_name in sec_op:
+            sec_def = sec_defs.get(sec_def_name)
+            sec_type = sec_def.get('type')
+            spec = {
+                'type': 'str',
+                'required': len(sec_op) == 1,
+                'no_log': True,
+            }
+            if sec_type == 'apiKey':
+                sec_key = sec_def.get('name')
+                sec_in = sec_def.get('in')
+
+                if self.descriptions:
+                    spec['description'] = 'API key for authentication'
                 
-            required = param.get('required', False)
-            description = param.get('description', '')
-            if 'schema' in param and in_ == 'body':
-                self.body_param = name
-                self.argument_spec[name] = self._build_schema_spec(param['schema'], required, description)
-                self.params['body'].append(name)
-            else:
-                p_type = param.get('type', 'string')
-                ansible_type = Filter.to_ansible_type(p_type)
-                if p_type == 'file':
-                    self.has_file_common_args = True
-                spec = {
-                    'type': ansible_type,
-                    'required': required,
-                }
-                if self.descriptions and Validate.filled(description):
-                    spec['description'] = description
+                self._arguments['argument_spec'][sec_in][sec_key] = spec
                 
-                if 'default' in param:
-                    spec['default'] = param['default']
-                if 'enum' in param:
-                    spec['choices'] = param['enum']
-                if p_type == 'array':
-                    items = param.get('items', {})
-                    spec['elements'] = Filter.to_ansible_type(items.get('type', 'string'))
-                self.argument_spec[name] = spec
+                if len(sec_op) > 1:
+                    required_one_of.append(sec_in + '.' + sec_key)
+            elif sec_type == 'basic':
+                specUser = spec.copy()
+                specUser['no_log'] = False
+                specPwd = spec.copy()
+
+                if self.descriptions:
+                    specUser['description'] = 'Username for basic authentication'
+                    specPwd['description'] = 'Password for basic authentication'
+
+                self._arguments['argument_spec']['url_username'] = specUser
+                self._arguments['argument_spec']['url_password'] = specPwd
+                self._arguments['required_together'].append(['url_username', 'url_password'])
+                
+                if len(sec_op) > 1:
+                    required_one_of.append('url_username')
             
-            if in_ == 'path':
-                self.params['path'].append(name)
-            elif in_ == 'query':
-                self.params['query'].append(name)
-            elif in_ == 'header':
-                self.params['header'].append(name)
-            elif in_ == 'formData':
-                self.params['form'].append(name)
-
-        sec_defs = Filter.dict_wo_blank(self.swagger.get('securityDefinitions', {}))
-        sec_op = Filter.list_wo_blank(self.operation.get('security', []))
-        sec_op = list({k for d in sec_op for k in d if k in sec_defs})
-        security = {}
-
-        if Validate.filled(sec_op):
-            sec_required = len(sec_op) == 1
-            for sec_def_name in sec_op:
-                sec_def = sec_defs.get(sec_def_name)
-                sec_type = sec_def.get('type')
-                if sec_type == 'apiKey':
-                    sec_key = sec_def.get('name')
-                    sec_in = sec_def.get('in')
-
-                    self.argument_spec[sec_key] = {
-                        'type': 'str',
-                        'required': sec_required,
-                        'no_log': True,
-                    }
-
-                    if self.descriptions:
-                        self.argument_spec[sec_key]['description'] = 'API key for authentication'
-                    
-                    self.params[sec_in].append(key_name)
-
-                for sec_def_key in sec.keys():
-                    sec_def = sec_defs.get(sec_def_key, {})
-                    if Validate.blank(sec_def):
-                        continue
-
-                    if not auth_required:
-                        auth_required = True
-
-                    sec_type = sec_def.get('type')
-
-                    if sec_type == 'apiKey':
-                        sec_in = sec_def.get('in', '')
-                        sec_key = sec_def.get('name', '')
-
-                    
-                    
-                
-        # Handle security
-        security = self.operation.get('security', self.swagger.get('security', []))
-        auth_required = bool(security)
-        # multiple_auth = len(security) > 1 if security else False
-        multiple_auth = True
-        security_defs = self.swagger.get('securityDefinitions', {})
-        is_required = not multiple_auth if auth_required else False
-        sec_mutually_exclusive = []
-
-        for sec in security:
-            for scheme_name in sec:
-                if scheme_name not in security_defs:
-                    continue
-                scheme = security_defs[scheme_name]
-                sec_in = scheme.get('in', '')
-                sec_type = scheme.get('type')
-                if sec_type == 'apiKey':
-                    key_name = scheme['name']
-                    self.argument_spec[key_name] = {
-                        'type': 'str',
-                        'required': is_required,
-                        'no_log': True,
-                    }
-                    
-                    if self.descriptions:
-                        self.argument_spec[key_name]['description'] = 'API key for authentication'
-                    
-                    self.params[sec_in].append(key_name)
-                    if multiple_auth:
-                        sec_mutually_exclusive.append(sec_in + '.' + key_name)
-                elif sec_type == 'basic':
-                    self.argument_spec['url_username'] = {
-                        'type': 'str',
-                        'required': is_required,
-                    }
-                        
-                    self.argument_spec['url_password'] = {
-                        'type': 'str',
-                        'required': is_required,
-                        'no_log': True,
-                    }
-                    
-                    if self.descriptions:
-                        self.argument_spec['url_username']['description'] = 'Username for basic authentication'
-                        self.argument_spec['url_password']['description'] = 'Password for basic authentication'
-                    
-                    arguments_add.extend(['url_username', 'url_password'])
-                    required_together.append(['url_username', 'url_password'])
-                    if multiple_auth:
-                        sec_mutually_exclusive.append('url_username')
-
-        argument_spec = {}
-
-        for section, params in self.params.items():
-            argument_spec[section] = {'type': 'dict', 'required': False, 'options': {}, 'default': {}}
-            for param in params:
-                argument_spec[section]['options'][param] = self.argument_spec[param]
-
-                if self.argument_spec[param].get('required', False) and not argument_spec[section]['required']:
-                    argument_spec[section]['required'] = True
-                    if 'default' in argument_spec[section]:
-                        del argument_spec[section]['default']
-        
-        for arg in arguments_add:
-            argument_spec[arg] = self.argument_spec[arg]
-
-            #     for arg in initial_args['argument_spec'].keys():
-            # if 'fallback' in initial_args['argument_spec'][arg]:
-            #     del initial_args['argument_spec'][arg]['fallback']
-
-            # if arg in self.params.keys() and 'default' in initial_args['argument_spec'][arg]:
-            #     del initial_args['argument_spec'][arg]['default']
-        
-        module_args = {
-            'argument_spec': argument_spec,
-            'mutually_exclusive': sec_mutually_exclusive,
-            'required_together': required_together,
-            'required_one_of': required_one_of,
-            'add_file_common_args': self.has_file_common_args,
-            'required_if': [],
-            'required_by': {},
-        }
-
-        return Filter.combine(initial_args, module_args, recursive = True, list_merge = 'append_rp')
+        if Validate.filled(required_one_of):
+            self._arguments['required_one_of'].append(required_one_of)
+            self._arguments['mutually_exclusive'].append(required_one_of)
     
     # def make_result(self, values, module):
     #     self.params = Filter.combine(self.params, values, module.params, recursive = True)
@@ -491,11 +409,28 @@ class AnsibleModuleSwagger:
     #         'changed': changed,
     #         'result': result
     #     }
+    
+    def arguments(self):
+        return self._arguments
+    
+    def params(self):
+        return self._params
+    
+    def swagger(self):
+        return self._swagger
+
+    def operation(self):
+        return self._operation
+
+    def method(self):
+        return self._params.get('request_method', '')
+
+    def path(self):
+        return self._params.get('request_path', '')
 
     def _get_cache(self):
         if os.path.exists(self.cache_file):
-            with open(self.cache_file) as f:
-                return json.load(f)
+            return json.loads((lambda f: f.read())(open(self.cache_file)))
         
         return {'meta': {}, 'docs': {}}
 

@@ -4,7 +4,8 @@ from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger
 def powerdns_api_swagger_config():
     return {
         'default_arguments': {
-            'supports_check_mode': False
+            'supports_check_mode': False,
+            'add_file_common_args': False,
         },
         # 'env_fallbacks': {
         #     'url_base': 'PDNS_API_URL_BASE',
@@ -22,20 +23,26 @@ def powerdns_api_swagger_config():
 def main():
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
     
-    module = AnsibleModule(**swagger.arguments)
+    initial_args = swagger.arguments()
+    module = AnsibleModule(**initial_args)
+
     # module.exit_json(**{'change': False, 'response': initial_args})
 
-    # final_args = swagger.get_final_module_arguments(initial_args, module.params)
+    swagger.set_operation(module)
+    final_args = swagger.arguments()
+    module = AnsibleModule(**final_args)
+    # module.exit_json(**{'response': final_args, 'cache_file': swagger.cache_file})
+    # module.exit_json(**{'response': {'method': swagger.method(), 'path': swagger.path()}})
     # module = AnsibleModule(**final_args)
 
-    # module.exit_json(**{'change': False, 'response': final_args})
+    module.exit_json(**{'change': False, 'response': final_args})
     # module = AnsibleModule(**swagger.get_final_module_arguments(module))
     # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
 
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
     # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
 
-    module.exit_json(**{'change': False, 'response': 'hah'})
+    # module.exit_json(**{'response': 'hah'})
 
 if __name__ == '__main__':
     main()
