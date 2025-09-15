@@ -4,6 +4,7 @@ from urllib.parse import urlencode
 from ansible.module_utils.urls import open_url, fetch_url
 from ansible.module_utils.basic import env_fallback
 from ansible_collections.aybarsm.all.plugins.module_utils.tools import Validate, Filter
+import pydash as dot
 
 def ansible_module_swagger_argument_spec():
     return {
@@ -15,6 +16,7 @@ def ansible_module_swagger_argument_spec():
         'docs_cache_expires': {'type': 'int', 'required': False, 'default': 0, '_meta': {'env': True}},
         'request_method': {'type': 'str', 'required': True, 'choices': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']},
         'request_path': {'type': 'str', 'required': True},
+        'api_key': {'type': 'str', 'required': False, '_meta': {'env': True}},
         'path': {'type': 'dict', 'required': False, 'default': {}},
         'query': {'type': 'dict', 'required': False, 'default': {}},
         'header': {'type': 'dict', 'required': False, 'default': {}},
@@ -29,7 +31,15 @@ def ansible_module_swagger_argument_spec():
         'force_basic_auth': {'type': 'str', 'required': False, 'default': '', '_meta': {'env': True}},
         'client_cert': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
         'client_key': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
+        'ca_path': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
         'use_gssapi': {'type': 'bool', 'required': False, 'default': False, '_meta': {'env': True}},
+        'force': {'type': 'bool', 'required': False, 'default': False, '_meta': {'env': True}},
+        'timeout': {'type': 'int', 'required': False, 'default': 10, '_meta': {'env': True}},
+        'unix_socket': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
+        'unredirected_headers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str', '_meta': {'env': True}},
+        'use_netrc': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
+        'decompress': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
+        'ciphers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str', '_meta': {'env': True}},
     }
 
 def ansible_module_swagger_mutually_exclusive():
@@ -62,17 +72,18 @@ class AnsibleModuleSwagger:
             'descriptions': False,
         }, config, recursive = True, list_merge = 'append_rp')
 
-        self.default_arguments = config['default_arguments'].copy()
-        self.default_params = config['default_params'].copy()
-        self.descriptions = config['descriptions']
-        self.env_fallbacks = config['env_fallbacks']
-        self.cache_file = config['cache_file']
+        self._default_arguments = config['default_arguments'].copy()
+        self._default_params = config['default_params'].copy()
+        self._descriptions = config['descriptions']
+        self._env_fallbacks = config['env_fallbacks']
+        self._cache_file = config['cache_file']
         self._params = {}
         self._arguments = {}
         self._swagger = {}
         self._operation = {}
+        self._remap = {}
         self._ts = int(datetime.now(timezone.utc).timestamp())
-        
+
         self._initalise()
 
     def _initalise(self):
@@ -80,12 +91,13 @@ class AnsibleModuleSwagger:
         self._arguments = {}
         self._swagger = {}
         self._operation = {}
+        self._remap = {}
         self._ts = int(datetime.now(timezone.utc).timestamp())
         argument_spec = ansible_module_swagger_argument_spec()
         mutually_exclusive = ansible_module_swagger_mutually_exclusive()
         required_one_of = ansible_module_swagger_required_one_of()
 
-        if Validate.contains(self.default_params, *['docs_url', 'docs_content', 'docs_file']):
+        if Validate.contains(self._default_params, *['docs_url', 'docs_content', 'docs_file']):
             del argument_spec['docs_url']
             del argument_spec['docs_content']
             del argument_spec['docs_file']
@@ -96,8 +108,8 @@ class AnsibleModuleSwagger:
         for arg, defaults in argument_spec.items():
             argument_spec[arg] = defaults
             
-            if defaults.get('_meta', {}).get('env', False) and arg in self.env_fallbacks:
-                argument_spec[arg]['fallback'] = (env_fallback, [self.env_fallbacks[arg]])
+            if defaults.get('_meta', {}).get('env', False) and arg in self._env_fallbacks:
+                argument_spec[arg]['fallback'] = (env_fallback, [self._env_fallbacks[arg]])
             
             if '_meta' in argument_spec[arg]:
                 del argument_spec[arg]['_meta']
@@ -108,11 +120,11 @@ class AnsibleModuleSwagger:
             'required_one_of': required_one_of,
         }
 
-        self._arguments = Filter.combine(module_args, self.default_arguments.copy(), recursive = True, list_merge = 'append_rp')
+        self._arguments = Filter.combine(module_args, self._default_arguments.copy(), recursive = True, list_merge = 'append_rp')
 
-    def set_operation(self, module):
+    def set_operation(self, params):
         self._initalise()
-        self._params = Filter.combine(self.params(), module.params, recursive = True)
+        self._params = Filter.combine(self._default_params.copy(), params, recursive = True)
         cache = self._get_cache()
         expires = int(self.params().get('docs_cache_expires', 0))
         self._arguments['argument_spec'] = Filter.combine(self._arguments['argument_spec'], {
@@ -165,7 +177,6 @@ class AnsibleModuleSwagger:
             raise ValueError(f"Method {self.method()} not found for path {self.path()}")
         
         self._operation = self.swagger()['paths'][self.path()][self.method().lower()]
-        # self._arguments['operation'] = self.operation()
         
         self._build_argument_spec()
     
@@ -187,7 +198,7 @@ class AnsibleModuleSwagger:
                     'required': param.get('required', False),
                 }
 
-                if self.descriptions and Validate.filled(param.get('description', '')):
+                if self._descriptions and Validate.filled(param.get('description', '')):
                     spec['description'] = param.get('description', '')
                 
                 if 'default' in param:
@@ -214,7 +225,7 @@ class AnsibleModuleSwagger:
             'options': {}
         }
         
-        if self.descriptions and Validate.filled(description):
+        if self._descriptions and Validate.filled(description):
             spec['description'] = description
 
         if '$ref' in schema:
@@ -245,7 +256,7 @@ class AnsibleModuleSwagger:
                 'elements': elements
             }
             
-            if self.descriptions and Validate.filled(description):
+            if self._descriptions and Validate.filled(description):
                 sub_spec['description'] = description
             
             if '$ref' in items or items.get('type') == 'object' or 'properties' in items:
@@ -261,7 +272,7 @@ class AnsibleModuleSwagger:
                 'type': Filter.to_ansible_type(p_type),
                 'required': required,
             }
-            if self.descriptions and Validate.filled(description):
+            if self._descriptions and Validate.filled(description):
                 sub_spec['description'] = description
             if 'enum' in prop:
                 sub_spec['choices'] = prop['enum']
@@ -291,19 +302,20 @@ class AnsibleModuleSwagger:
                 sec_key = sec_def.get('name')
                 sec_in = sec_def.get('in')
 
-                if self.descriptions:
+                if self._descriptions:
                     spec['description'] = 'API key for authentication'
                 
-                self._arguments['argument_spec'][sec_in][sec_key] = spec
+                self._remap[sec_in + '.' + sec_key] = 'api_key'
+                self._arguments['argument_spec']['api_key'] = spec
                 
                 if len(sec_op) > 1:
-                    required_one_of.append(sec_in + '.' + sec_key)
+                    required_one_of.append('api_key')
             elif sec_type == 'basic':
                 specUser = spec.copy()
                 specUser['no_log'] = False
                 specPwd = spec.copy()
 
-                if self.descriptions:
+                if self._descriptions:
                     specUser['description'] = 'Username for basic authentication'
                     specPwd['description'] = 'Password for basic authentication'
 
@@ -318,97 +330,81 @@ class AnsibleModuleSwagger:
             self._arguments['required_one_of'].append(required_one_of)
             self._arguments['mutually_exclusive'].append(required_one_of)
     
-    # def make_result(self, values, module):
-    #     self.params = Filter.combine(self.params, values, module.params, recursive = True)
-    #     module.params = self.params.copy()
-
-    #     for arg, val in self.params['path'].items():
-    #         path = self.path.replace(f'{{{arg}}}', str(val))
-
-    #     url = self.params['url_base'].rstrip('/') + path
+    def make_result(self):
+        # params = self._params.copy()
         
-    #     if 'header' not in self.params:
-    #         self.params['header'] = {}
+        # if Validate.filled(self._remap):
+        #     for key, src in self._remap.items():
+        #         dot.set_(params, key, dot.get(self.params(), src))
         
-    #     for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
-    #         self.params['header'][header] = self.params['header'].get(header, '')
-    #         if Validate.blank(self.params['header'][header]):
+        # return params
+        return self.params()
 
-    #             if 'application/json' in self.swagger.get(target, []):
-    #                 self.params['header']['Content-Type'] = 'application/json'
+        for arg, val in self.params()['path'].items():
+            path = self.path().replace(f'{{{arg}}}', str(val))
 
-    #     # Body or form data
-    #     data = None
-    #     if self.request_method in ['POST', 'PUT', 'PATCH']:
-    #         if self.form_params:
-    #             form_fields = {}
-    #             form_files = {}
-    #             for f in self.form_params:
-    #                 val = params.get(f)
-    #                 if val is not None:
-    #                     orig_f = self.param_reverse_mapping[f]
-    #                     if f == self.file_param:
-    #                         src = module.params.get('src')
-    #                         if not src:
-    #                             module.fail_json(msg="src is required for file upload")
-    #                         form_files[orig_f] = src
-    #                     else:
-    #                         form_fields[orig_f] = val
-    #             if form_fields or form_files:
-    #                 data, ct = self._build_multipart_data(form_fields, form_files)
-    #                 headers['Content-Type'] = ct
-    #         elif self.body_param and self.body_param in params:
-    #             body_data = params[self.body_param]
-    #             body_spec = self.request_params_spec[self.body_param]
-    #             remapped_body = self._remap_body(body_data, body_spec)
-    #             data = module.jsonify(remapped_body)
-    #             if data:
-    #                 headers['Content-Type'] = 'application/json'
+        url = self.params().get('url_base', '').rstrip('/') + path
+        
+        for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
+            if Validate.blank(self.params()['header'].get(header, '')):
+                if 'application/json' in self.swagger().get(target, []) or Validate.blank(self.swagger().get(target, [])):
+                    self._params['header']['Content-Type'] = 'application/json'
+                else:
+                    self._params['header']['Content-Type'] = self.swagger().get(target, [])[0]
 
-    #     # Execute request
-    #     resp = fetch_url(
-    #         module = module,
-    #         url = url,
-    #         method = self.method.upper()
-    #         data=data,
-    #         headers=headers,
-    #         method=self.request_method
-    #     )
+        # Execute request
+        resp, info = fetch_url(
+            module = module,
+            url = url,
+            headers = params.get('header', {}),
+            method = self.method().upper(),
+            data = params.get('body', {}),
+            use_proxy = params.get('use_proxy'),
+            force = params.get('force', False),
+            timeout = params.get('timeout', 10),
+            use_gssapi = params.get('use_gssapi', False),
+            unix_socket = params.get('unix_socket'),
+            ca_path = params.get('ca_path'),
+            unredirected_headers = params.get('unredirected_headers'),
+            decompress = params.get('decompress', True),
+            ciphers = params.get('use_proxy'),
+            use_netrc = params.get('use_netrc', True),
+        )
 
-    #     status = int(info.get('status', -1))
+        status = int(info.get('status', -1))
 
-    #     if status == -1:
-    #         module.fail_json(msg="Connection failed", **info)
+        if status == -1:
+            module.fail_json(msg="Connection failed", **info)
 
-    #     content = resp.read() if resp else b''
+        content = resp.read() if resp else b''
 
-    #     if not (200 <= status < 300):
-    #         try:
-    #             err_content = json.loads(content.decode('utf-8'))
-    #         except:
-    #             err_content = content.decode('utf-8', errors='ignore')
-    #         module.fail_json(
-    #             msg=f"HTTP Error {status}",
-    #             status=status,
-    #             response=err_content
-    #         )
+        if not (200 <= status < 300):
+            try:
+                err_content = json.loads(content.decode('utf-8'))
+            except:
+                err_content = content.decode('utf-8', errors='ignore')
+            module.fail_json(
+                msg=f"HTTP Error {status}",
+                status=status,
+                response=err_content
+            )
 
-    #     # Parse response
-    #     content_type = info.get('content-type', '')
-    #     if 'application/json' in content_type:
-    #         try:
-    #             result = json.loads(content.decode('utf-8'))
-    #         except json.JSONDecodeError:
-    #             result = content.decode('utf-8')
-    #     else:
-    #         result = content.decode('utf-8')
+        # Parse response
+        content_type = info.get('content-type', '')
+        if 'application/json' in content_type:
+            try:
+                result = json.loads(content.decode('utf-8'))
+            except json.JSONDecodeError:
+                result = content.decode('utf-8')
+        else:
+            result = content.decode('utf-8')
 
-    #     changed = self.request_method not in ['GET', 'HEAD', 'OPTIONS']
+        changed = self.method() not in ['GET', 'HEAD', 'OPTIONS']
 
-    #     return {
-    #         'changed': changed,
-    #         'result': result
-    #     }
+        return {
+            'changed': changed,
+            'result': result
+        }
     
     def arguments(self):
         return self._arguments
@@ -429,13 +425,13 @@ class AnsibleModuleSwagger:
         return self._params.get('request_path', '')
 
     def _get_cache(self):
-        if os.path.exists(self.cache_file):
-            return json.loads((lambda f: f.read())(open(self.cache_file)))
+        if os.path.exists(self._cache_file):
+            return json.loads((lambda f: f.read())(open(self._cache_file)))
         
         return {'meta': {}, 'docs': {}}
 
     def _save_cache(self, cache):        
-        with open(self.cache_file, "w") as f:
+        with open(self._cache_file, "w") as f:
             json.dump(cache, f)
 
     

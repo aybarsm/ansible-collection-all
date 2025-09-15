@@ -1,6 +1,6 @@
-from ansible.module_utils.basic import AnsibleModule
+from ansible.module_utils.basic import AnsibleModule, _load_params
 from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger import AnsibleModuleSwagger
-
+import copy
 def powerdns_api_swagger_config():
     return {
         'default_arguments': {
@@ -15,34 +15,40 @@ def powerdns_api_swagger_config():
         #     'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
         #     'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
         # },
-        # 'default_values': {
-        #     'docs_url': 'https://gist.githubusercontent.com/aybarsm/9213589f323b4b6d667cacc4c0286f7d/raw/a37ca082951a46f4fd1b9d41911e5589089d89fd/pdns_auth.0.0.15.swagger.json',
+        # 'default_params': {
+        #     # 'docs_url': 'https://gist.githubusercontent.com/aybarsm/9213589f323b4b6d667cacc4c0286f7d/raw/a37ca082951a46f4fd1b9d41911e5589089d89fd/pdns_auth.0.0.15.swagger.json',
         # }
     }
 
 def main():
+    params = _load_params()
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
-    
     initial_args = swagger.arguments()
     module = AnsibleModule(**initial_args)
-
-    # module.exit_json(**{'change': False, 'response': initial_args})
-
-    swagger.set_operation(module)
-    final_args = swagger.arguments()
-    module = AnsibleModule(**final_args)
-    # module.exit_json(**{'response': final_args, 'cache_file': swagger.cache_file})
-    # module.exit_json(**{'response': {'method': swagger.method(), 'path': swagger.path()}})
+    module.exit_json(**{'response': params})
+    # swagger.set_operation(_load_params())
+    
+    # final_args = swagger.arguments()
     # module = AnsibleModule(**final_args)
 
-    module.exit_json(**{'change': False, 'response': final_args})
-    # module = AnsibleModule(**swagger.get_final_module_arguments(module))
-    # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
+    # # raw_params = module._load_params()
+    # # module.exit_json(**{'response': raw_params})
+    # ret = swagger.make_result()
+    # module.exit_json(**{'response': swagger.params()})
+    # module.exit_json(**ret)
+    
+    # # module.exit_json(**{'response': final_args, 'cache_file': swagger.cache_file})
+    # # module.exit_json(**{'response': {'method': swagger.method(), 'path': swagger.path()}})
+    # # module = AnsibleModule(**final_args)
 
-    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
-    # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+    # # module.exit_json(**ret)
+    # # module = AnsibleModule(**swagger.get_final_module_arguments(module))
+    # # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
 
-    # module.exit_json(**{'response': 'hah'})
+    # # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+    # # module.exit_json(**{'change': False, 'response': swagger.get_final_module_arguments(module.params)})
+
+    # module.exit_json(**ret)
 
 if __name__ == '__main__':
     main()
