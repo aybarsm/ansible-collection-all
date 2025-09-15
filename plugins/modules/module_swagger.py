@@ -1,6 +1,6 @@
 from ansible.module_utils.basic import AnsibleModule, _load_params
 from ansible_collections.aybarsm.all.plugins.module_utils.ansible_module_swagger import AnsibleModuleSwagger
-import copy
+
 def powerdns_api_swagger_config():
     return {
         'default_arguments': {
@@ -22,8 +22,14 @@ def powerdns_api_swagger_config():
 
 def main():
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
-    module = AnsibleModule(**swagger.arguments())
-    module.exit_json(**{'response': 'hah'})
+    # module = AnsibleModule(argument_spec = {'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}}})
+    module_args = swagger.arguments()
+    module = AnsibleModule(**module_args)
+    # module = AnsibleModule(**swagger.arguments())
+    ret = swagger.make_result(module)
+    # ret = swagger.remap()
+    module.exit_json(**{'result': ret})
+    # module.exit_json(**{'response': 'hah'})
     # swagger.set_operation(_load_params())
     
     # final_args = swagger.arguments()

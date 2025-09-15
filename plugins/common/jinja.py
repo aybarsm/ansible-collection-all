@@ -1,76 +1,5 @@
 from __future__ import annotations
 import jinja2
-from ansible.errors import AnsiblePluginError
-from ansible_collections.ansible.builtin.plugins.filter.core import FilterModule as AnsibleFilterCore
-from ansible_collections.ansible.builtin.plugins.filter.encryption import FilterModule as AnsibleFilterEncryption
-from ansible_collections.ansible.builtin.plugins.filter.mathstuff import FilterModule as AnsibleFilterMathstuff
-from ansible_collections.ansible.builtin.plugins.filter.urls import FilterModule as AnsibleFilterUrls
-from ansible_collections.ansible.builtin.plugins.filter.urls import FilterModule as AnsibleFilterUrlsplit
-from ansible_collections.ansible.builtin.plugins.test.core import TestModule as AnsibleTestCore
-from ansible_collections.ansible.builtin.plugins.test.files import TestModule as AnsibleTestFiles
-from ansible_collections.ansible.builtin.plugins.test.mathstuff import TestModule as AnsibleTestMathstuff
-from ansible_collections.ansible.builtin.plugins.test.uri import TestModule as AnsibleTestUri
-from ansible_collections.ansible.utils.plugins.test.in_any_network import TestModule as AnsibleUtilsTestInAnyNetwork
-from ansible_collections.ansible.utils.plugins.test.in_network import TestModule as AnsibleUtilsTestInNetwork
-from ansible_collections.ansible.utils.plugins.test.in_one_network import TestModule as AnsibleUtilsTestInOneNetwork
-from ansible_collections.ansible.utils.plugins.test.ip import TestModule as AnsibleUtilsTestIp
-from ansible_collections.ansible.utils.plugins.test.ip_address import TestModule as AnsibleUtilsTestIpAddress
-from ansible_collections.ansible.utils.plugins.test.ipv4 import TestModule as AnsibleUtilsTestIpv4
-from ansible_collections.ansible.utils.plugins.test.ipv4_address import TestModule as AnsibleUtilsTestIpv4Address
-from ansible_collections.ansible.utils.plugins.test.ipv4_hostmask import TestModule as AnsibleUtilsTestIpv4Hostmask
-from ansible_collections.ansible.utils.plugins.test.ipv4_netmask import TestModule as AnsibleUtilsTestIpv4Netmask
-from ansible_collections.ansible.utils.plugins.test.ipv6 import TestModule as AnsibleUtilsTestIpv6
-from ansible_collections.ansible.utils.plugins.test.ipv6_address import TestModule as AnsibleUtilsTestIpv6Address
-from ansible_collections.ansible.utils.plugins.test.ipv6_ipv4_mapped import TestModule as AnsibleUtilsTestIpv6Ipv4Mapped
-from ansible_collections.ansible.utils.plugins.test.ipv6_sixtofour import TestModule as AnsibleUtilsTestIpv6SixToFour
-from ansible_collections.ansible.utils.plugins.test.ipv6_teredo import TestModule as AnsibleUtilsTestIpv6Teredo
-from ansible_collections.ansible.utils.plugins.test.loopback import TestModule as AnsibleUtilsTestLoopback
-from ansible_collections.ansible.utils.plugins.test.mac import TestModule as AnsibleUtilsTestMac
-from ansible_collections.ansible.utils.plugins.test.multicast import TestModule as AnsibleUtilsTestMulticast
-from ansible_collections.ansible.utils.plugins.test.private import TestModule as AnsibleUtilsTestPrivate
-from ansible_collections.ansible.utils.plugins.test.public import TestModule as AnsibleUtilsTestPublic
-from ansible_collections.ansible.utils.plugins.test.reserved import TestModule as AnsibleUtilsTestReserved
-from ansible_collections.ansible.utils.plugins.test.resolvable import TestModule as AnsibleUtilsTestResolvable
-from ansible_collections.ansible.utils.plugins.test.subnet_of import TestModule as AnsibleUtilsTestSubnetOf
-from ansible_collections.ansible.utils.plugins.test.supernet_of import TestModule as AnsibleUtilsTestSupernetOf
-from ansible_collections.ansible.utils.plugins.test.unspecified import TestModule as AnsibleUtilsTestUnspecified
-from ansible_collections.ansible.utils.plugins.test.validate import TestModule as AnsibleUtilsTestValidate
-from ansible_collections.ansible.utils.plugins.filter.cidr_merge import FilterModule as AnsibleUtilsFilterCidrMerge
-from ansible_collections.ansible.utils.plugins.filter.consolidate import FilterModule as AnsibleUtilsFilterXonsolidate
-from ansible_collections.ansible.utils.plugins.filter.fact_diff import FilterModule as AnsibleUtilsFilterFfactDiff
-from ansible_collections.ansible.utils.plugins.filter.from_xml import FilterModule as AnsibleUtilsFilterFromXml
-from ansible_collections.ansible.utils.plugins.filter.get_path import FilterModule as AnsibleUtilsFilterGetPath
-from ansible_collections.ansible.utils.plugins.filter.hwaddr import FilterModule as AnsibleUtilsFilterHwaddr
-from ansible_collections.ansible.utils.plugins.filter.index_of import FilterModule as AnsibleUtilsFilterIndexOf
-from ansible_collections.ansible.utils.plugins.filter.ip4_hex import FilterModule as AnsibleUtilsFilterIp4Hex
-from ansible_collections.ansible.utils.plugins.filter.ipaddr import FilterModule as AnsibleUtilsFilterIpaddr
-from ansible_collections.ansible.utils.plugins.filter.ipcut import FilterModule as AnsibleUtilsFilterIpcut
-from ansible_collections.ansible.utils.plugins.filter.ipmath import FilterModule as AnsibleUtilsFilterIpmath
-from ansible_collections.ansible.utils.plugins.filter.ipsubnet import FilterModule as AnsibleUtilsFilterIpsubnet
-from ansible_collections.ansible.utils.plugins.filter.ipv4 import FilterModule as AnsibleUtilsFilterIpv4
-from ansible_collections.ansible.utils.plugins.filter.ipv6 import FilterModule as AnsibleUtilsFilterIpv6
-from ansible_collections.ansible.utils.plugins.filter.ipv6form import FilterModule as AnsibleUtilsFilterIpv6form
-from ansible_collections.ansible.utils.plugins.filter.ipwrap import FilterModule as AnsibleUtilsFilterIpwrap
-from ansible_collections.ansible.utils.plugins.filter.keep_keys import FilterModule as AnsibleUtilsFilterKeepKeys
-from ansible_collections.ansible.utils.plugins.filter.macaddr import FilterModule as AnsibleUtilsFilterMacaddr
-from ansible_collections.ansible.utils.plugins.filter.network_in_network import FilterModule as AnsibleUtilsFilterNetworkInNetwork
-from ansible_collections.ansible.utils.plugins.filter.network_in_usable import FilterModule as AnsibleUtilsFilterNetworkInUsable
-from ansible_collections.ansible.utils.plugins.filter.next_nth_usable import FilterModule as AnsibleUtilsFilterNextNthUsable
-from ansible_collections.ansible.utils.plugins.filter.nthhost import FilterModule as AnsibleUtilsFilterNthhost
-from ansible_collections.ansible.utils.plugins.filter.param_list_compare import FilterModule as AnsibleUtilsFilterParamListCompare
-from ansible_collections.ansible.utils.plugins.filter.previous_nth_usable import FilterModule as AnsibleUtilsFilterPreviousNthUsable
-from ansible_collections.ansible.utils.plugins.filter.reduce_on_network import FilterModule as AnsibleUtilsFilterReduceOnNetwork
-from ansible_collections.ansible.utils.plugins.filter.remove_keys import FilterModule as AnsibleUtilsFilterRemoveKeys
-from ansible_collections.ansible.utils.plugins.filter.replace_keys import FilterModule as AnsibleUtilsFilterReplaceKeys
-from ansible_collections.ansible.utils.plugins.filter.slaac import FilterModule as AnsibleUtilsFilterSlaac
-from ansible_collections.ansible.utils.plugins.filter.to_paths import FilterModule as AnsibleUtilsFilterToPaths
-from ansible_collections.ansible.utils.plugins.filter.to_xml import FilterModule as AnsibleUtilsFilterToXml
-from ansible_collections.ansible.utils.plugins.filter.usable_range import FilterModule as AnsibleUtilsFilterUsableRange
-from ansible_collections.ansible.utils.plugins.filter.validate import FilterModule as AnsibleUtilsFilterValidate
-# from ansible_collections.aybarsm.all.plugins.test.data import TestModule as AybarsmTestData
-# from ansible_collections.aybarsm.all.plugins.test.validate import TestModule as AybarsmTestValidate
-# from ansible_collections.aybarsm.all.plugins.test.ip import TestModule as AybarsmTestIp
-# from ansible_collections.aybarsm.all.plugins.test.str import TestModule as AybarsmTestStr
 
 class Jinja:
     _instance = None
@@ -85,6 +14,73 @@ class Jinja:
         if self._initialized:
             return
         self._initialized = True
+
+        from ansible.plugins.filter.core import FilterModule as AnsibleFilterCore
+        from ansible.plugins.filter.encryption import FilterModule as AnsibleFilterEncryption
+        from ansible.plugins.filter.mathstuff import FilterModule as AnsibleFilterMathstuff
+        from ansible.plugins.filter.urls import FilterModule as AnsibleFilterUrls
+        from ansible.plugins.filter.urls import FilterModule as AnsibleFilterUrlsplit
+        from ansible.plugins.test.core import TestModule as AnsibleTestCore
+        from ansible.plugins.test.files import TestModule as AnsibleTestFiles
+        from ansible.plugins.test.mathstuff import TestModule as AnsibleTestMathstuff
+        from ansible.plugins.test.uri import TestModule as AnsibleTestUri
+        from ansible_collections.ansible.utils.plugins.test.in_any_network import TestModule as AnsibleUtilsTestInAnyNetwork
+        from ansible_collections.ansible.utils.plugins.test.in_network import TestModule as AnsibleUtilsTestInNetwork
+        from ansible_collections.ansible.utils.plugins.test.in_one_network import TestModule as AnsibleUtilsTestInOneNetwork
+        from ansible_collections.ansible.utils.plugins.test.ip import TestModule as AnsibleUtilsTestIp
+        from ansible_collections.ansible.utils.plugins.test.ip_address import TestModule as AnsibleUtilsTestIpAddress
+        from ansible_collections.ansible.utils.plugins.test.ipv4 import TestModule as AnsibleUtilsTestIpv4
+        from ansible_collections.ansible.utils.plugins.test.ipv4_address import TestModule as AnsibleUtilsTestIpv4Address
+        from ansible_collections.ansible.utils.plugins.test.ipv4_hostmask import TestModule as AnsibleUtilsTestIpv4Hostmask
+        from ansible_collections.ansible.utils.plugins.test.ipv4_netmask import TestModule as AnsibleUtilsTestIpv4Netmask
+        from ansible_collections.ansible.utils.plugins.test.ipv6 import TestModule as AnsibleUtilsTestIpv6
+        from ansible_collections.ansible.utils.plugins.test.ipv6_address import TestModule as AnsibleUtilsTestIpv6Address
+        from ansible_collections.ansible.utils.plugins.test.ipv6_ipv4_mapped import TestModule as AnsibleUtilsTestIpv6Ipv4Mapped
+        from ansible_collections.ansible.utils.plugins.test.ipv6_sixtofour import TestModule as AnsibleUtilsTestIpv6SixToFour
+        from ansible_collections.ansible.utils.plugins.test.ipv6_teredo import TestModule as AnsibleUtilsTestIpv6Teredo
+        from ansible_collections.ansible.utils.plugins.test.loopback import TestModule as AnsibleUtilsTestLoopback
+        from ansible_collections.ansible.utils.plugins.test.mac import TestModule as AnsibleUtilsTestMac
+        from ansible_collections.ansible.utils.plugins.test.multicast import TestModule as AnsibleUtilsTestMulticast
+        from ansible_collections.ansible.utils.plugins.test.private import TestModule as AnsibleUtilsTestPrivate
+        from ansible_collections.ansible.utils.plugins.test.public import TestModule as AnsibleUtilsTestPublic
+        from ansible_collections.ansible.utils.plugins.test.reserved import TestModule as AnsibleUtilsTestReserved
+        from ansible_collections.ansible.utils.plugins.test.resolvable import TestModule as AnsibleUtilsTestResolvable
+        from ansible_collections.ansible.utils.plugins.test.subnet_of import TestModule as AnsibleUtilsTestSubnetOf
+        from ansible_collections.ansible.utils.plugins.test.supernet_of import TestModule as AnsibleUtilsTestSupernetOf
+        from ansible_collections.ansible.utils.plugins.test.unspecified import TestModule as AnsibleUtilsTestUnspecified
+        from ansible_collections.ansible.utils.plugins.test.validate import TestModule as AnsibleUtilsTestValidate
+        from ansible_collections.ansible.utils.plugins.filter.cidr_merge import FilterModule as AnsibleUtilsFilterCidrMerge
+        from ansible_collections.ansible.utils.plugins.filter.consolidate import FilterModule as AnsibleUtilsFilterXonsolidate
+        from ansible_collections.ansible.utils.plugins.filter.fact_diff import FilterModule as AnsibleUtilsFilterFfactDiff
+        from ansible_collections.ansible.utils.plugins.filter.from_xml import FilterModule as AnsibleUtilsFilterFromXml
+        from ansible_collections.ansible.utils.plugins.filter.get_path import FilterModule as AnsibleUtilsFilterGetPath
+        from ansible_collections.ansible.utils.plugins.filter.hwaddr import FilterModule as AnsibleUtilsFilterHwaddr
+        from ansible_collections.ansible.utils.plugins.filter.index_of import FilterModule as AnsibleUtilsFilterIndexOf
+        from ansible_collections.ansible.utils.plugins.filter.ip4_hex import FilterModule as AnsibleUtilsFilterIp4Hex
+        from ansible_collections.ansible.utils.plugins.filter.ipaddr import FilterModule as AnsibleUtilsFilterIpaddr
+        from ansible_collections.ansible.utils.plugins.filter.ipcut import FilterModule as AnsibleUtilsFilterIpcut
+        from ansible_collections.ansible.utils.plugins.filter.ipmath import FilterModule as AnsibleUtilsFilterIpmath
+        from ansible_collections.ansible.utils.plugins.filter.ipsubnet import FilterModule as AnsibleUtilsFilterIpsubnet
+        from ansible_collections.ansible.utils.plugins.filter.ipv4 import FilterModule as AnsibleUtilsFilterIpv4
+        from ansible_collections.ansible.utils.plugins.filter.ipv6 import FilterModule as AnsibleUtilsFilterIpv6
+        from ansible_collections.ansible.utils.plugins.filter.ipv6form import FilterModule as AnsibleUtilsFilterIpv6form
+        from ansible_collections.ansible.utils.plugins.filter.ipwrap import FilterModule as AnsibleUtilsFilterIpwrap
+        from ansible_collections.ansible.utils.plugins.filter.keep_keys import FilterModule as AnsibleUtilsFilterKeepKeys
+        from ansible_collections.ansible.utils.plugins.filter.macaddr import FilterModule as AnsibleUtilsFilterMacaddr
+        from ansible_collections.ansible.utils.plugins.filter.network_in_network import FilterModule as AnsibleUtilsFilterNetworkInNetwork
+        from ansible_collections.ansible.utils.plugins.filter.network_in_usable import FilterModule as AnsibleUtilsFilterNetworkInUsable
+        from ansible_collections.ansible.utils.plugins.filter.next_nth_usable import FilterModule as AnsibleUtilsFilterNextNthUsable
+        from ansible_collections.ansible.utils.plugins.filter.nthhost import FilterModule as AnsibleUtilsFilterNthhost
+        from ansible_collections.ansible.utils.plugins.filter.param_list_compare import FilterModule as AnsibleUtilsFilterParamListCompare
+        from ansible_collections.ansible.utils.plugins.filter.previous_nth_usable import FilterModule as AnsibleUtilsFilterPreviousNthUsable
+        from ansible_collections.ansible.utils.plugins.filter.reduce_on_network import FilterModule as AnsibleUtilsFilterReduceOnNetwork
+        from ansible_collections.ansible.utils.plugins.filter.remove_keys import FilterModule as AnsibleUtilsFilterRemoveKeys
+        from ansible_collections.ansible.utils.plugins.filter.replace_keys import FilterModule as AnsibleUtilsFilterReplaceKeys
+        from ansible_collections.ansible.utils.plugins.filter.slaac import FilterModule as AnsibleUtilsFilterSlaac
+        from ansible_collections.ansible.utils.plugins.filter.to_paths import FilterModule as AnsibleUtilsFilterToPaths
+        from ansible_collections.ansible.utils.plugins.filter.to_xml import FilterModule as AnsibleUtilsFilterToXml
+        from ansible_collections.ansible.utils.plugins.filter.usable_range import FilterModule as AnsibleUtilsFilterUsableRange
+        from ansible_collections.ansible.utils.plugins.filter.validate import FilterModule as AnsibleUtilsFilterValidate
 
         self.e = jinja2.Environment()
         self.e.filters.update(AnsibleFilterCore().filters())
@@ -160,14 +156,14 @@ class Jinja:
 
     def validateTest(self, test):
         if not self.testExists(test):
-            raise AnsiblePluginError(f"aybarsm::helper::tools::jinja - Test {test} does not exist.")
+            raise ValueError(f"aybarsm::helper::tools::jinja - Test {test} does not exist.")
 
     def testExists(self, test):
         return test in self.e.tests
     
     def validateFilter(self, filter):
         if not self.filterExists(filter):
-            raise AnsiblePluginError(f"aybarsm::helper::tools::jinja - Filter {filter} does not exist.")
+            raise ValueError(f"aybarsm::helper::tools::jinja - Filter {filter} does not exist.")
 
     def filterExists(self, filter):
         return filter in self.e.filters
@@ -195,6 +191,6 @@ class Jinja:
             del kwargsFn['test']
         
         if not test:
-            raise AnsiblePluginError(f"jinja.testDynamic - Test not found.")
+            raise ValueError(f"jinja.testDynamic - Test not found.")
 
         return self.e.tests[test](*argsFn, **kwargsFn)

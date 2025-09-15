@@ -6,41 +6,72 @@ from ansible.module_utils.basic import env_fallback
 from ansible_collections.aybarsm.all.plugins.module_utils.tools import Validate, Filter
 from ansible.module_utils.basic import _load_params
 import pydash as dot
+from cerberus import Validator
+
+def ansible_module_swagger_arguments_meta():
+    return {
+        'argument_spec': {
+            'url_base': {'env': True},
+            'docs_url': {'env': True},
+            'docs_validate_certs': {'env': True},
+            'docs_content': {'env': True},
+            'docs_file': {'env': True},
+            'docs_cache_expires': {'env': True},
+            'api_key': {'env': True},
+            'validate_certs': {'env': True},
+            'use_proxy': {'env': True},
+            'url_username': {'env': True},
+            'url_password': {'env': True},
+            'http_agent': {'env': True},
+            'force_basic_auth': {'env': True},
+            'client_cert': {'env': True},
+            'client_key': {'env': True},
+            'ca_path': {'env': True},
+            'use_gssapi': {'env': True},
+            'force': {'env': True},
+            'timeout': {'env': True},
+            'unix_socket': {'env': True},
+            'unredirected_headers': {'env': True},
+            'use_netrc': {'env': True},
+            'decompress': {'env': True},
+            'ciphers': {'env': True},
+        },
+    }
 
 def ansible_module_swagger_arguments():
     return {
         'argument_spec': {
-            'url_base': {'type': 'str', 'required': True, '_meta': {'env': True}},
-            'docs_url': {'type': 'str', 'required': False, '_meta': {'env': True}},
-            'docs_validate_certs': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
-            'docs_content': {'type': 'json', 'required': False, '_meta': {'env': True}},
-            'docs_file': {'type': 'path', 'required': False, '_meta': {'env': True}},
-            'docs_cache_expires': {'type': 'int', 'required': False, 'default': 0, '_meta': {'env': True}},
+            'url_base': {'type': 'str', 'required': True},
+            'docs_url': {'type': 'str', 'required': False},
+            'docs_validate_certs': {'type': 'bool', 'required': False, 'default': True},
+            'docs_content': {'type': 'json', 'required': False},
+            'docs_file': {'type': 'path', 'required': False},
+            'docs_cache_expires': {'type': 'int', 'required': False, 'default': 0},
             'request_method': {'type': 'str', 'required': True, 'choices': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']},
             'request_path': {'type': 'str', 'required': True},
-            'api_key': {'type': 'str', 'required': False, '_meta': {'env': True}},
-            'path': {'type': 'dict', 'required': False, 'default': {}, 'options': {}},
-            'query': {'type': 'dict', 'required': False, 'default': {}, 'options': {}},
-            'header': {'type': 'dict', 'required': False, 'default': {}, 'options': {}},
-            'body': {'type': 'dict', 'required': False, 'default': {}, 'options': {}},
-            'form': {'type': 'dict', 'required': False, 'default': {}, 'options': {}},
-            'validate_certs': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
-            'use_proxy': {'type': 'bool', 'required': False, 'default': False, '_meta': {'env': True}},
-            'url_username': {'type': 'str', 'required': False, 'default': '', '_meta': {'env': True}},
-            'url_password': {'type': 'str', 'required': False, 'default': '', 'no_log': True, '_meta': {'env': True}},
-            'http_agent': {'type': 'str', 'required': False, 'default': '', '_meta': {'env': True}},
-            'force_basic_auth': {'type': 'str', 'required': False, 'default': '', '_meta': {'env': True}},
-            'client_cert': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
-            'client_key': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
-            'ca_path': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
-            'use_gssapi': {'type': 'bool', 'required': False, 'default': False, '_meta': {'env': True}},
-            'force': {'type': 'bool', 'required': False, 'default': False, '_meta': {'env': True}},
-            'timeout': {'type': 'int', 'required': False, 'default': 10, '_meta': {'env': True}},
-            'unix_socket': {'type': 'str', 'required': False, 'default': None, '_meta': {'env': True}},
-            'unredirected_headers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str', '_meta': {'env': True}},
-            'use_netrc': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
-            'decompress': {'type': 'bool', 'required': False, 'default': True, '_meta': {'env': True}},
-            'ciphers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str', '_meta': {'env': True}},
+            'api_key': {'type': 'str', 'required': False},
+            'path': {'type': 'dict', 'required': False, 'default': {}},
+            'query': {'type': 'dict', 'required': False, 'default': {}},
+            'header': {'type': 'dict', 'required': False, 'default': {}},
+            'body': {'type': 'dict', 'required': False, 'default': {}},
+            'form': {'type': 'dict', 'required': False, 'default': {}},
+            'validate_certs': {'type': 'bool', 'required': False, 'default': True},
+            'use_proxy': {'type': 'bool', 'required': False, 'default': False},
+            'url_username': {'type': 'str', 'required': False, 'default': ''},
+            'url_password': {'type': 'str', 'required': False, 'default': '', 'no_log': True},
+            'http_agent': {'type': 'str', 'required': False, 'default': ''},
+            'force_basic_auth': {'type': 'str', 'required': False, 'default': ''},
+            'client_cert': {'type': 'str', 'required': False, 'default': None},
+            'client_key': {'type': 'str', 'required': False, 'default': None},
+            'ca_path': {'type': 'str', 'required': False, 'default': None},
+            'use_gssapi': {'type': 'bool', 'required': False, 'default': False},
+            'force': {'type': 'bool', 'required': False, 'default': False},
+            'timeout': {'type': 'int', 'required': False, 'default': 10},
+            'unix_socket': {'type': 'str', 'required': False, 'default': None},
+            'unredirected_headers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str'},
+            'use_netrc': {'type': 'bool', 'required': False, 'default': True},
+            'decompress': {'type': 'bool', 'required': False, 'default': True},
+            'ciphers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str'},
         },
         'mutually_exclusive': [
             ['docs_url', 'docs_content', 'docs_file'],
@@ -65,7 +96,8 @@ class AnsibleModuleSwagger:
             'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
             'descriptions': False,
         }, config, recursive = True, list_merge = 'append_rp')
-
+        
+        self._meta = ansible_module_swagger_arguments_meta()
         self._params = Filter.combine(dict(_load_params()), config['default_params'], recursive = True, list_merge = 'prepend_rp')
         self._arguments = Filter.combine(ansible_module_swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
         self._descriptions = config['descriptions']
@@ -73,298 +105,319 @@ class AnsibleModuleSwagger:
         self._cache_file = config['cache_file']
         self._cache = self._retrieve_cache()
         self._swagger = {}
-        self._operation = {}
         self._remap = {}
         self._ts = int(datetime.now(timezone.utc).timestamp())
         self._expires = self.params('docs_cache_expires', 0)
         self._initalise()
 
     def _initalise(self):
-        for arg, defaults in self._arguments['argument_spec'].items():
-            if defaults.get('_meta', {}).get('env', False) and arg in self._env_fallbacks:
-                self._arguments['argument_spec'][arg]['fallback'] = (env_fallback, [self._env_fallbacks[arg]])
-            
-            if '_meta' in self._arguments['argument_spec'][arg]:
-                del self._arguments['argument_spec'][arg]['_meta']
+        for arg in self.argument_spec().keys():
+            if self.meta(f'argument_spec.{arg}.env', False) and arg in self._env_fallbacks:
+                dot.set_(self._arguments, f'argument_spec.{arg}.fallback', (env_fallback, [self._env_fallbacks[arg]]))
         
         self._set_operation()
 
     def _set_operation(self):
-        cfg = {
-            'url': {
-                'base': self.params().get('url_base'),
-                'base_stripped': Filter.str_after(Filter.str_after(self.params().get('url_base'), 'https://'), 'http://')
-            },
-            'hash': {},
-        }
-
-        for type in ['url', 'file', 'content']:
-            cfg['value'] = self.params().get('docs_' + type, '')
-            
-            if Validate.filled(cfg['value']):
-                cfg['type'] = type
-                cfg['hash']['docs'] = Filter.to_md5('|'.join([type, cfg['value']]))
-                break
+        has_path = Validate.filled(self.path())
+        has_method = self.method() in self.argument_spec('request_method.choices')
+        has_url = Validate.filled(self.url_base())
+        docs_param = ''
         
-        cfg['hash'] = Filter.to_md5('|'.join([type, cfg['value'], cfg['url']['base_stripped']]))
+        for type in ['url', 'file', 'content']:
+            if Validate.filled(self.params(f'docs_{type}')):
+                docs_param = f'docs_{type}'
+        
+        if not all([has_path, has_method, has_url, Validate.filled(docs_param)]):
+            return
 
-        docs_hash = cache['meta'].get(cfg['hash'])
-        if docs_hash and (expires == 0 or  self._ts <= (cache['docs'][docs_hash]['ts'] + expires)):
-            self._swagger = cache['docs'][docs_hash]['val']
+        docs_value = self.params(docs_param, '')
+        hash_main = Filter.to_md5('|'.join([docs_param, docs_value, self.url_base()]))
+        hash_docs = self.cache(f'meta.{hash_main}')
+
+        if hash_docs and (self._expires == 0 or self._ts <= (self.cache(f'docs.{hash_docs}.ts') + self._expires)):
+            self._swagger = self.cache(f'docs.{hash_docs}.val')
 
         if not self._swagger:
-            if cfg['type'] == 'content':
-                self._swagger = json.loads(cfg['value'])
-            elif cfg['type'] == 'file':
-                self._swagger = json.loads((lambda f: f.read())(open(cfg['value'])))
+            if docs_param == 'docs_content':
+                self._swagger = json.loads(docs_value)
+            elif docs_param == 'docs_file':
+                self._swagger = json.loads((lambda f: f.read())(open(docs_value)))
             else:
-                self._swagger = json.loads(open_url(url = cfg['value'], validate_certs = self.params().get('docs_verify_ssl', True)).read().decode('utf-8'))
+                self._swagger = json.loads(open_url(url = docs_value, validate_certs = self.params('docs_verify_ssl', True)).read().decode('utf-8'))
             
-            docs_hash = Filter.to_md5(json.dumps(self.swagger()))
-            cache['docs'][docs_hash] = {'ts': self._ts, 'val': self.swagger()}
-            cache['meta'][cfg['hash']] = docs_hash
-            self._save_cache(cache)
+            hash_docs = Filter.to_md5(json.dumps(self.swagger()))
+            dot.set_(self._cache, f'docs.{hash_docs}', {'ts': self._ts, 'val': self._swagger})
+            dot.set_(self._cache, f'meta.{hash_main}', hash_docs)
+            self._save_cache(self._cache)
         
-        if self.path() not in self.swagger().get('paths', {}):
+        if self.path() not in self.swagger('paths', {}):
             raise ValueError(f"Path {self.path()} not found in Swagger docs")
 
-        if self.method().lower() not in self.swagger()['paths'][self.path()]:
+        if self.method().lower() not in self.swagger(f'paths.{self.path()}'):
             raise ValueError(f"Method {self.method()} not found for path {self.path()}")
-        
-        self._operation = self.swagger()['paths'][self.path()][self.method().lower()]
         
         self._build_argument_spec()
     
-    # def _build_argument_spec(self):
-    #     for param in self.operation().get('parameters', []):
-    #         if '$ref' in param:
-    #             ref = param['$ref'].lstrip('#/parameters/')
-    #             param = self.swagger().get('parameters', {}).get(ref, {})
-    #         param_name = param.get('name')
-    #         param_in = param.get('in')
-    #         param_type = param.get('type', 'string')
+    def _build_argument_spec(self):
+        for param in self.operation('parameters', []):
+            if '$ref' in param:
+                ref = param['$ref'].lstrip('#/parameters/')
+                param = self.swagger(f'parameters.{ref}', {})
+            param_name = param.get('name')
+            param_in = param.get('in')
+            param_type = param.get('type', 'string')
 
-    #         if 'schema' in param and param_in == 'body':
-    #             spec = self._build_schema_spec(param['schema'], param.get('required', False), param.get('description', ''))
-    #         # TODO: Implement file handling
-    #         elif param_type != 'file':
-    #             spec = {
-    #                 'type': Filter.to_ansible_type(param_type),
-    #                 'required': param.get('required', False),
-    #             }
+            if 'schema' in param and param_in == 'body':
+                spec = self._build_schema_spec(param['schema'], param.get('required', False), param.get('description', ''))
+            # TODO: Implement file handling
+            elif param_type != 'file':
+                spec = {
+                    'type': Filter.to_ansible_type(param_type),
+                    'required': param.get('required', False),
+                }
 
-    #             if self._descriptions and Validate.filled(param.get('description', '')):
-    #                 spec['description'] = param.get('description', '')
+                if self._descriptions and Validate.filled(param.get('description', '')):
+                    spec['description'] = param.get('description', '')
                 
-    #             if 'default' in param:
-    #                 spec['default'] = param['default']
-    #             if 'enum' in param:
-    #                 spec['choices'] = param['enum']
-    #             if param_type == 'array':
-    #                 items = param.get('items', {})
-    #                 spec['elements'] = Filter.to_ansible_type(items.get('type', 'string'))
+                if 'default' in param:
+                    spec['default'] = param['default']
+                if 'enum' in param:
+                    spec['choices'] = param['enum']
+                if param_type == 'array':
+                    items = param.get('items', {})
+                    spec['elements'] = Filter.to_ansible_type(items.get('type', 'string'))
+            else:
+                continue
             
-    #         self._arguments['argument_spec'][param_in]['options'][param_name] = spec
-            
-    #         if spec['required'] and not self._arguments['argument_spec'][param_in].get('required', False):
-    #             self._arguments['argument_spec'][param_in]['required'] = True
-    #             if 'default' in self._arguments['argument_spec'][param_in]:
-    #                 del self._arguments['argument_spec'][param_in]['default']
+            dot.set_(self._arguments, f'argument_spec.{param_in}.options.{param_name}', spec)
+
+            if spec['required'] and not self.argument_spec(f'{param_in}.required', False):
+                self._arguments['argument_spec'][param_in]['required'] = True
+                if 'default' in self.argument_spec(param_in, {}):
+                    dot.unset(self._arguments, f'argument_spec.{param_in}.default')
         
-    #     self._build_security_spec()
+        self._build_security_spec()
 
-    # def _build_schema_spec(self, schema, required, description):
-    #     spec = {
-    #         'type': 'dict',
-    #         'required': required,
-    #         'options': {}
-    #     }
+    def _build_schema_spec(self, schema, required, description):
+        spec = {
+            'type': 'dict',
+            'required': required,
+            'options': {}
+        }
         
-    #     if self._descriptions and Validate.filled(description):
-    #         spec['description'] = description
+        if self._descriptions and Validate.filled(description):
+            spec['description'] = description
 
-    #     if '$ref' in schema:
-    #         ref = schema['$ref'].lstrip('#/definitions/')
-    #         schema = self.swagger().get('definitions', {}).get(ref, {})
+        if '$ref' in schema:
+            ref = schema['$ref'].lstrip('#/definitions/')
+            schema = self.swagger(f'definitions.{ref}', {})
 
-    #     if schema.get('type') == 'object' or 'properties' in schema:
-    #         properties = schema.get('properties', {})
-    #         required_props = schema.get('required', [])
-    #         for prop_name, prop in properties.items():
-    #             prop_required = prop_name in required_props
-    #             prop_spec = self._build_property_spec(prop, prop_required, prop.get('description', ''))
-    #             spec['options'][prop_name] = prop_spec
+        if schema.get('type') == 'object' or 'properties' in schema:
+            properties = schema.get('properties', {})
+            required_props = schema.get('required', [])
+            for prop_name, prop in properties.items():
+                prop_required = prop_name in required_props
+                prop_spec = self._build_property_spec(prop, prop_required, prop.get('description', ''))
+                spec['options'][prop_name] = prop_spec
         
-    #     return spec
+        return spec
 
-    # def _build_property_spec(self, prop, required, description):
-    #     p_type = prop.get('type', 'string')
-    #     if p_type == 'object' or 'properties' in prop:
-    #         return self._build_schema_spec(prop, required, description)
-    #     elif p_type == 'array':
-    #         items = prop.get('items', {})
-    #         item_type = items.get('type', 'string')
-    #         elements = Filter.to_ansible_type(item_type)
-    #         sub_spec = {
-    #             'type': 'list',
-    #             'required': required,
-    #             'elements': elements
-    #         }
+    def _build_property_spec(self, prop, required, description):
+        p_type = prop.get('type', 'string')
+        if p_type == 'object' or 'properties' in prop:
+            return self._build_schema_spec(prop, required, description)
+        elif p_type == 'array':
+            items = prop.get('items', {})
+            item_type = items.get('type', 'string')
+            elements = Filter.to_ansible_type(item_type)
+            sub_spec = {
+                'type': 'list',
+                'required': required,
+                'elements': elements
+            }
             
-    #         if self._descriptions and Validate.filled(description):
-    #             sub_spec['description'] = description
+            if self._descriptions and Validate.filled(description):
+                sub_spec['description'] = description
             
-    #         if '$ref' in items or items.get('type') == 'object' or 'properties' in items:
-    #             sub_spec['elements'] = 'dict'
-    #             sub_spec['options'] = self._build_schema_spec(items, False, '').get('options', {})
-    #         if 'enum' in prop:
-    #             sub_spec['choices'] = prop['enum']
-    #         if 'default' in prop:
-    #             sub_spec['default'] = prop['default']
-    #         return sub_spec
-    #     else:
-    #         sub_spec = {
-    #             'type': Filter.to_ansible_type(p_type),
-    #             'required': required,
-    #         }
-    #         if self._descriptions and Validate.filled(description):
-    #             sub_spec['description'] = description
-    #         if 'enum' in prop:
-    #             sub_spec['choices'] = prop['enum']
-    #         if 'default' in prop:
-    #             sub_spec['default'] = prop['default']
-    #         return sub_spec
+            if '$ref' in items or items.get('type') == 'object' or 'properties' in items:
+                sub_spec['elements'] = 'dict'
+                sub_spec['options'] = self._build_schema_spec(items, False, '').get('options', {})
+            if 'enum' in prop:
+                sub_spec['choices'] = prop['enum']
+            if 'default' in prop:
+                sub_spec['default'] = prop['default']
+            return sub_spec
+        else:
+            sub_spec = {
+                'type': Filter.to_ansible_type(p_type),
+                'required': required,
+            }
+            if self._descriptions and Validate.filled(description):
+                sub_spec['description'] = description
+            if 'enum' in prop:
+                sub_spec['choices'] = prop['enum']
+            if 'default' in prop:
+                sub_spec['default'] = prop['default']
+            return sub_spec
     
-    # def _build_security_spec(self):
-    #     sec_defs = Filter.dict_wo_blank(self.swagger().get('securityDefinitions', {}))
-    #     sec_op = Filter.list_wo_blank(self.operation().get('security', self.swagger().get('security', [])))
-    #     sec_op = list({k for d in sec_op for k in d if k in sec_defs})
-    #     sec_op.append('basicAuth')
-    #     required_one_of = []
+    def _build_security_spec(self):
+        sec_defs = Filter.dict_wo_blank(self.swagger().get('securityDefinitions', {}))
+        sec_op = Filter.list_wo_blank(self.operation().get('security', self.swagger().get('security', [])))
+        sec_op = list({k for d in sec_op for k in d if k in sec_defs})
+        sec_op.append('basicAuth')
+        required_one_of = []
 
-    #     if Validate.blank(sec_op):
-    #         return
+        if Validate.blank(sec_op):
+            return
 
-    #     for sec_def_name in sec_op:
-    #         sec_def = sec_defs.get(sec_def_name)
-    #         sec_type = sec_def.get('type')
-    #         spec = {
-    #             'type': 'str',
-    #             'required': len(sec_op) == 1,
-    #             'no_log': True,
-    #         }
-    #         if sec_type == 'apiKey':
-    #             sec_key = sec_def.get('name')
-    #             sec_in = sec_def.get('in')
+        for sec_def_name in sec_op:
+            sec_def = sec_defs.get(sec_def_name)
+            sec_type = sec_def.get('type')
+            spec = {
+                'type': 'str',
+                'required': len(sec_op) == 1,
+                'no_log': True,
+            }
+            if sec_type == 'apiKey':
+                sec_key = sec_def.get('name')
+                sec_in = sec_def.get('in')
 
-    #             if self._descriptions:
-    #                 spec['description'] = 'API key for authentication'
+                if self._descriptions:
+                    spec['description'] = 'API key for authentication'
                 
-    #             self._remap[sec_in + '.' + sec_key] = 'api_key'
-    #             self._arguments['argument_spec']['api_key'] = spec
+                self._remap[f'{sec_in}.{sec_key}'] = 'api_key'
+                self._arguments['argument_spec']['api_key'] = spec
+                dot.set_(self._arguments, f'argument_spec.api_key', spec)
                 
-    #             if len(sec_op) > 1:
-    #                 required_one_of.append('api_key')
-    #         elif sec_type == 'basic':
-    #             specUser = spec.copy()
-    #             specUser['no_log'] = False
-    #             specPwd = spec.copy()
+                if len(sec_op) > 1:
+                    required_one_of.append('api_key')
+            elif sec_type == 'basic':
+                specUser = spec.copy()
+                specUser['no_log'] = False
+                specPwd = spec.copy()
 
-    #             if self._descriptions:
-    #                 specUser['description'] = 'Username for basic authentication'
-    #                 specPwd['description'] = 'Password for basic authentication'
+                if self._descriptions:
+                    specUser['description'] = 'Username for basic authentication'
+                    specPwd['description'] = 'Password for basic authentication'
 
-    #             self._arguments['argument_spec']['url_username'] = specUser
-    #             self._arguments['argument_spec']['url_password'] = specPwd
-    #             self._arguments['required_together'].append(['url_username', 'url_password'])
+                dot.set_(self._arguments, f'argument_spec.url_username', specUser)
+                dot.set_(self._arguments, f'argument_spec.url_password', specPwd)
+                self._arguments['required_together'].append(['url_username', 'url_password'])
                 
-    #             if len(sec_op) > 1:
-    #                 required_one_of.append('url_username')
+                if len(sec_op) > 1:
+                    required_one_of.append('url_username')
             
-    #     if Validate.filled(required_one_of):
-    #         self._arguments['required_one_of'].append(required_one_of)
-    #         self._arguments['mutually_exclusive'].append(required_one_of)
+        if Validate.filled(required_one_of):
+            self._arguments['required_one_of'].append(required_one_of)
+            self._arguments['mutually_exclusive'].append(required_one_of)
     
-    # def make_result(self):
-    #     # params = self._params.copy()
+    def make_result(self, module):
+        params = self._params.copy()
         
-    #     # if Validate.filled(self._remap):
-    #     #     for key, src in self._remap.items():
-    #     #         dot.set_(params, key, dot.get(self.params(), src))
+        if Validate.filled(self._remap):
+            for key, src in self._remap.items():
+                dot.set_(params, key, self.params(src))
+
+        path = self.path()
+        for arg, val in self.params('path', {}).items():
+            path = path.replace(f'{{{arg}}}', str(val))
+
+        url = self.url_base().rstrip('/') + path
         
-    #     # return params
-    #     return self.params()
+        for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
+            if Validate.filled(dot.get(params, f'header.{header}')):
+                continue
 
-    #     for arg, val in self.params()['path'].items():
-    #         path = self.path().replace(f'{{{arg}}}', str(val))
+            if 'application/json' in self.swagger(target, []) or Validate.blank(self.swagger(target, [])):
+                header_val = 'application/json'
+            else:
+                header_val = self.swagger(target, [])[0]
 
-    #     url = self.params().get('url_base', '').rstrip('/') + path
-        
-    #     for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
-    #         if Validate.blank(self.params()['header'].get(header, '')):
-    #             if 'application/json' in self.swagger().get(target, []) or Validate.blank(self.swagger().get(target, [])):
-    #                 self._params['header']['Content-Type'] = 'application/json'
-    #             else:
-    #                 self._params['header']['Content-Type'] = self.swagger().get(target, [])[0]
+            dot.set_(params, f'header.{header}', header_val)
 
-    #     # Execute request
-    #     resp, info = fetch_url(
-    #         module = module,
-    #         url = url,
-    #         headers = params.get('header', {}),
-    #         method = self.method().upper(),
-    #         data = params.get('body', {}),
-    #         use_proxy = params.get('use_proxy'),
-    #         force = params.get('force', False),
-    #         timeout = params.get('timeout', 10),
-    #         use_gssapi = params.get('use_gssapi', False),
-    #         unix_socket = params.get('unix_socket'),
-    #         ca_path = params.get('ca_path'),
-    #         unredirected_headers = params.get('unredirected_headers'),
-    #         decompress = params.get('decompress', True),
-    #         ciphers = params.get('use_proxy'),
-    #         use_netrc = params.get('use_netrc', True),
-    #     )
+        # Execute request
+        resp, info = fetch_url(
+            module = module,
+            url = url,
+            headers = params.get('header', {}),
+            method = self.method().upper(),
+            data = params.get('body', {}) if self.should_send_data() else None,
+            use_proxy = params.get('use_proxy'),
+            force = params.get('force', False),
+            timeout = params.get('timeout', 10),
+            use_gssapi = params.get('use_gssapi', False),
+            unix_socket = params.get('unix_socket'),
+            ca_path = params.get('ca_path'),
+            unredirected_headers = params.get('unredirected_headers'),
+            decompress = params.get('decompress', True),
+            ciphers = params.get('use_proxy'),
+            use_netrc = params.get('use_netrc', True),
+        )
 
-    #     status = int(info.get('status', -1))
+        status = int(info.get('status', -1))
 
-    #     if status == -1:
-    #         module.fail_json(msg="Connection failed", **info)
+        if status == -1:
+            module.fail_json(msg="Connection failed", **info)
 
-    #     content = resp.read() if resp else b''
+        content = resp.read() if resp else b''
 
-    #     if not (200 <= status < 300):
-    #         try:
-    #             err_content = json.loads(content.decode('utf-8'))
-    #         except:
-    #             err_content = content.decode('utf-8', errors='ignore')
-    #         module.fail_json(
-    #             msg=f"HTTP Error {status}",
-    #             status=status,
-    #             response=err_content
-    #         )
+        if not (200 <= status < 300):
+            try:
+                err_content = json.loads(content.decode('utf-8'))
+            except:
+                err_content = content.decode('utf-8', errors='ignore')
+            module.fail_json(
+                msg=f"HTTP Error {status}",
+                status=status,
+                response=err_content
+            )
 
-    #     # Parse response
-    #     content_type = info.get('content-type', '')
-    #     if 'application/json' in content_type:
-    #         try:
-    #             result = json.loads(content.decode('utf-8'))
-    #         except json.JSONDecodeError:
-    #             result = content.decode('utf-8')
-    #     else:
-    #         result = content.decode('utf-8')
+        # Parse response
+        content_type = info.get('content-type', '')
+        if 'application/json' in content_type:
+            try:
+                result = json.loads(content.decode('utf-8'))
+            except json.JSONDecodeError:
+                result = content.decode('utf-8')
+        else:
+            result = content.decode('utf-8')
 
-    #     changed = self.method() not in ['GET', 'HEAD', 'OPTIONS']
+        changed = self.method() not in ['GET', 'HEAD', 'OPTIONS']
 
-    #     return {
-    #         'changed': changed,
-    #         'result': result
-    #     }
+        return {
+            'changed': changed,
+            'result': result
+        }
     
+    def raw_params(self):
+        return self._params
+    
+    def arguments_default(self):
+        return ansible_module_swagger_arguments()
+        # arguments = ansible_module_swagger_arguments()
+        # for arg in arguments['argument_spec'].keys():
+        #     if '_meta' in arguments['argument_spec'][arg]:
+        #         del arguments['argument_spec'][arg]['_meta']
+        
+        # return arguments
+    
+    def should_send_data(self):
+        return self.method().upper() not in ['GET', 'HEAD', 'OPTIONS']
+
+    def meta(self, key = '', default = None):
+        return self._get_value(self._meta, key, default)
+
+    def expired(self):
+        return self._expires
+
     def cache(self, key = '', default = None):
         return self._get_value(self._cache, key, default)
     
     def arguments(self, key = '', default = None):
+        return self._get_value(self._arguments, key, default)
+    
+    def argument_spec(self, key = '', default = None):
+        key = 'argument_spec' + (f'.{key}' if Validate.filled(key) else '')
         return self._get_value(self._arguments, key, default)
     
     def params(self, key = '', default = None):
@@ -374,7 +427,8 @@ class AnsibleModuleSwagger:
         return self._get_value(self._swagger, key, default)
 
     def operation(self, key = '', default = None):
-        return self._get_value(self._operation, key, default)
+        path = f'paths.{self.path()}.{self.method().lower()}' + (f'.{key}' if Validate.filled(key) else '')
+        return self._get_value(self._swagger, path, default)
 
     def method(self):
         return self.params('request_method', '')
@@ -385,8 +439,8 @@ class AnsibleModuleSwagger:
     def url_base(self):
         return self.params('url_base', '')
     
-    def url_base_stripped(self):
-        return Filter.str_after(Filter.str_after(self.url_base(), 'https://'), 'http://')
+    def url_stripped(self):
+        return Filter.url_strip(self.url_base())
     
     def _get_value(self, container, key = '', default = None):
         return dot.get(container, key, default) if Validate.filled(key) else container
