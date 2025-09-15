@@ -1,3 +1,6 @@
+from pydash import is_dict
+
+
 class Validate:
     @staticmethod
     def is_string(data):
@@ -18,6 +21,10 @@ class Validate:
     @staticmethod
     def is_dict(data):
         return isinstance(data, dict)
+    
+    @staticmethod
+    def is_bool(data):
+        return isinstance(data, bool)
     
     @staticmethod
     def is_omitted(data):
@@ -160,7 +167,7 @@ class Filter:
             case 'int' | 'integer':
                 return 'integer'
             case 'bool' | 'boolean':
-                return 'boolean'
+                return 'bool'
             case 'float' | 'double' | 'number':
                 return 'float'
             case 'list' | 'array' | 'arr':
@@ -221,3 +228,38 @@ class Filter:
     def url_strip(data):
         import re
         return re.sub(r'^https?://', '', data)
+    
+    @staticmethod
+    def urlencode(data, **kwargs):
+        from urllib.parse import urlencode
+        keys = data.keys()
+        for key in keys:
+            if Validate.is_bool(data[key]):
+                data[key] = 'true' if data[key] else 'false'
+        
+        return urlencode(data, **kwargs)
+    
+    @staticmethod
+    def to_querystring(data, keyAttr, valAttr=None, assignChar='=', joinChar='&', recurse=None, recurseIndentSteps=0, recurseIndentChar=' ', repeatJoinCharOnMainLevels=False):
+        if Validate.is_dict(data):
+            data = [data]
+
+        result = []
+
+        def _to_querystring(innerData, level = 0):
+            indent = recurseIndentChar * (level * recurseIndentSteps)
+            for item in innerData:
+                if keyAttr in item:
+                    if repeatJoinCharOnMainLevels and level == 0:
+                        result.append('')
+                    if valAttr and valAttr in item:
+                        result.append(f"{indent}{item[keyAttr]}{assignChar}{item[valAttr]}")
+                    else:
+                        result.append(f"{indent}{item[keyAttr]}")
+
+                    if recurse and recurse in item and item[recurse]:
+                        _to_querystring(item[recurse], level + 1)
+
+        _to_querystring(data)
+
+        return joinChar.join(result).strip(joinChar)

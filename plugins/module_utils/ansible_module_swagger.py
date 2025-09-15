@@ -50,11 +50,11 @@ def ansible_module_swagger_arguments():
             'request_method': {'type': 'str', 'required': True, 'choices': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']},
             'request_path': {'type': 'str', 'required': True},
             'api_key': {'type': 'str', 'required': False},
-            'path': {'type': 'dict', 'required': False, 'default': {}},
-            'query': {'type': 'dict', 'required': False, 'default': {}},
-            'header': {'type': 'dict', 'required': False, 'default': {}},
-            'body': {'type': 'dict', 'required': False, 'default': {}},
-            'form': {'type': 'dict', 'required': False, 'default': {}},
+            'path': {'type': 'dict', 'required': False},
+            'query': {'type': 'dict', 'required': False},
+            'header': {'type': 'dict', 'required': False},
+            'body': {'type': 'dict', 'required': False},
+            'form': {'type': 'dict', 'required': False},
             'validate_certs': {'type': 'bool', 'required': False, 'default': True},
             'use_proxy': {'type': 'bool', 'required': False, 'default': False},
             'url_username': {'type': 'str', 'required': False, 'default': ''},
@@ -91,7 +91,13 @@ class AnsibleModuleSwagger:
     def __init__(self, config = {}):
         config = Filter.combine({
             'default_arguments': {},
-            'default_params': {},
+            'default_params': {
+                'path': {},
+                'query': {},
+                'header': {},
+                'body': {},
+                'form': {},
+            },
             'env_fallbacks': {},
             'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
             'descriptions': False,
@@ -157,6 +163,10 @@ class AnsibleModuleSwagger:
             raise ValueError(f"Method {self.method()} not found for path {self.path()}")
         
         self._build_argument_spec()
+
+        for param_in in ['path', 'query', 'header', 'body', 'form']:
+            if Validate.blank(self.argument_spec(f'{param_in}.options')):
+                dot.unset(self._arguments, f'argument_spec.{param_in}')
     
     def _build_argument_spec(self):
         for param in self.operation('parameters', []):
@@ -261,8 +271,8 @@ class AnsibleModuleSwagger:
             return sub_spec
     
     def _build_security_spec(self):
-        sec_defs = Filter.dict_wo_blank(self.swagger().get('securityDefinitions', {}))
-        sec_op = Filter.list_wo_blank(self.operation().get('security', self.swagger().get('security', [])))
+        sec_defs = Filter.dict_wo_blank(self.swagger('securityDefinitions', {}))
+        sec_op = Filter.list_wo_blank(self.operation('security', self.swagger('security', [])))
         sec_op = list({k for d in sec_op for k in d if k in sec_defs})
         required_one_of = []
 
@@ -320,8 +330,14 @@ class AnsibleModuleSwagger:
         path = self.path()
         for arg, val in self.params('path', {}).items():
             path = path.replace(f'{{{arg}}}', str(val))
+        
+        query = Filter.dict_wo_blank(self.params('query', {}))
+        if Validate.filled(self.argument_spec('query.options', {})) and Validate.filled(query):
+            query = '?' + Filter.urlencode(query)
+        else:
+            query = ''
 
-        url = self.url_base().rstrip('/') + path
+        url = self.url_base().rstrip('/') + path + query
         
         for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
             if Validate.filled(dot.get(params, f'header.{header}')):
@@ -388,6 +404,9 @@ class AnsibleModuleSwagger:
             'result': result
         }
     
+    def arguments_default(self):
+        return ansible_module_swagger_arguments()
+
     def should_send_data(self):
         return self.method().upper() not in ['GET', 'HEAD', 'OPTIONS']
 
