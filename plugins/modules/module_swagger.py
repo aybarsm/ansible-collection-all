@@ -21,11 +21,9 @@ def powerdns_api_swagger_config():
     }
 
 def main():
-    params = _load_params()
     swagger = AnsibleModuleSwagger(powerdns_api_swagger_config())
-    initial_args = swagger.arguments()
-    module = AnsibleModule(**initial_args)
-    module.exit_json(**{'response': params})
+    module = AnsibleModule(**swagger.arguments())
+    module.exit_json(**{'response': 'hah'})
     # swagger.set_operation(_load_params())
     
     # final_args = swagger.arguments()

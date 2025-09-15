@@ -211,3 +211,8 @@ class Filter:
                 del data[i]
         
         return data
+    
+    @staticmethod
+    def url_strip(data):
+        import re
+        return re.sub(r'^https?://', '', data)
