@@ -264,7 +264,6 @@ class AnsibleModuleSwagger:
         sec_defs = Filter.dict_wo_blank(self.swagger().get('securityDefinitions', {}))
         sec_op = Filter.list_wo_blank(self.operation().get('security', self.swagger().get('security', [])))
         sec_op = list({k for d in sec_op for k in d if k in sec_defs})
-        sec_op.append('basicAuth')
         required_one_of = []
 
         if Validate.blank(sec_op):
