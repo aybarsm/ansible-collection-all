@@ -389,18 +389,6 @@ class AnsibleModuleSwagger:
             'result': result
         }
     
-    def raw_params(self):
-        return self._params
-    
-    def arguments_default(self):
-        return ansible_module_swagger_arguments()
-        # arguments = ansible_module_swagger_arguments()
-        # for arg in arguments['argument_spec'].keys():
-        #     if '_meta' in arguments['argument_spec'][arg]:
-        #         del arguments['argument_spec'][arg]['_meta']
-        
-        # return arguments
-    
     def should_send_data(self):
         return self.method().upper() not in ['GET', 'HEAD', 'OPTIONS']
 

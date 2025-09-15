@@ -7,14 +7,15 @@ def powerdns_api_swagger_config():
             'supports_check_mode': False,
             'add_file_common_args': False,
         },
-        # 'env_fallbacks': {
-        #     'url_base': 'PDNS_API_URL_BASE',
-        #     'validate_certs': 'PDNS_API_VALIDATE_CERTS',
-        #     'docs_url': 'PDNS_API_DOCS_URL',
-        #     'docs_file': 'PDNS_API_DOCS_FILE',
-        #     'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
-        #     'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
-        # },
+        'env_fallbacks': {
+            'url_base': 'PDNS_API_URL_BASE',
+            'validate_certs': 'PDNS_API_VALIDATE_CERTS',
+            'docs_url': 'PDNS_API_DOCS_URL',
+            'docs_file': 'PDNS_API_DOCS_FILE',
+            'docs_cache_expires': 'PDNS_API_DOCS_CACHE_EXPIRES',
+            'docs_validate_certs': 'PDNS_API_DOCS_VALIDATE_CERTS',
+            'api_key': 'PDNS_API_API_KEY',
+        },
         # 'default_params': {
         #     # 'docs_url': 'https://gist.githubusercontent.com/aybarsm/9213589f323b4b6d667cacc4c0286f7d/raw/a37ca082951a46f4fd1b9d41911e5589089d89fd/pdns_auth.0.0.15.swagger.json',
         # }
