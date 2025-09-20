@@ -272,7 +272,7 @@ class DataQuery:
         Validate.require('bool', first, 'Config: first')
         
         pluck = self.cfg('pluck', [])
-        Validate.require('iterable', pluck, 'Config: pluck')
+        Validate.require('string', 'iterable_of_strings', pluck, 'Config: pluck')
         default = self.cfg('default', [])
         
         if self._results == None:
@@ -281,7 +281,10 @@ class DataQuery:
         ret = self._results.copy()
         
         if Validate.filled(ret) and Validate.filled(pluck):
-            ret = Data.only_with(*pluck)
+            if Validate.is_string(pluck):
+                ret = Data.pluck(ret, pluck)
+            else:
+                ret = Data.only_with(*pluck)
         
         return default if Validate.blank(ret) else (ret[0] if first else ret)
 
@@ -321,3 +324,22 @@ class DataQuery:
     
     def data(self):
         return self._data
+
+
+# aybarsm\.all\.dq\((.*?)(is\s+truthy)(.*?)\)
+# aybarsm.all.dq($1a.b.truthy$3)
+
+# aybarsm\.all\.dq\((.*?)(is\s+falsy)(.*?)\)
+# aybarsm.all.dq($1a.b.falsy$3)
+
+# aybarsm\.all\.dq\((.*?)(is\s+match)(.*?)\)
+# aybarsm.all.dq($1a.b.match$3)
+
+# aybarsm\.all\.dq\((.*?)(not\s+match)(.*?)\)
+# aybarsm.all.dq($1not a.b.match$3)
+
+# aybarsm\.all\.dq\('(.*?)',(.*?)(first[\s+]?=)(.*?)\)
+# aybarsm.all.dq('$1',$2_first=$4)
+
+# aybarsm\.all\.dq\('(.*?)',(.*?)(default[\s+]?=)(.*?)\)
+# aybarsm.all.dq('$1',$2_default=$4)

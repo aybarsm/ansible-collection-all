@@ -72,6 +72,10 @@ class Data:
         return ret
     
     @staticmethod
+    def pluck(data, key):
+        return dot.pluck(data, key)
+        
+    @staticmethod
     def only_with(data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         meta = Data.get(kwargs, 'meta', False)

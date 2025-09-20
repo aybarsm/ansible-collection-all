@@ -81,7 +81,7 @@
   ansible.builtin.set_fact:
     handler__role: "{{ (handler__role | default([])) + (__fs__handlers_test | default([])) + __fs__handlers_generic }}"
   vars:
-    __fs__handlers_generic: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([])) + (fs__exec_mount.results | default([]))) | aybarsm.all.dq('changed is truthy and item._meta.handler is truthy') | map(attribute='item._role.handler') }}"
+    __fs__handlers_generic: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([])) + (fs__exec_mount.results | default([]))) | aybarsm.all.dq('changed a.b.truthy and item._meta.handler a.b.truthy') | map(attribute='item._role.handler') }}"
 
   tags: always
 

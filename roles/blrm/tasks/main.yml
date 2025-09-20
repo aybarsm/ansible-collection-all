@@ -23,5 +23,5 @@
 # - name: Debug Host BLRM Init Facts
 #   ansible.builtin.debug:
 #     msg:
-#       host_facts: "{{ lookup('template', blrm__template_facts_host) }}"
+#       host_facts: "{{ lookup('template', blrm__template_facts_common) }}"
 #   tags: always
