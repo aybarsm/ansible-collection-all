@@ -346,3 +346,9 @@ class DataQuery:
 
 # aybarsm\.all\.dq\('(.*?)',(.*?)(default[\s+]?=)(.*?)\)
 # aybarsm.all.dq('$1',$2_default=$4)
+
+# aybarsm\.all\.dq\('(.*?)(\s+and\s+)(.*?)'(.*?)\)
+# aybarsm.all.dq('$1 && $3'$4)
+
+# aybarsm\.all\.dq\('(.*?)(\s+or\s+)(.*?)'(.*?)\)
+# aybarsm.all.dq('$1 || $3'$4)

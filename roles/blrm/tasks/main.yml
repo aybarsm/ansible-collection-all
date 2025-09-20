@@ -2,8 +2,6 @@
 - name: Set Facts - Primary
   ansible.builtin.set_fact:
     blrm__facts: "{{ lookup('template', blrm__template_facts_common) }}"
-  # vars:
-  #   blrm__template_facts_common: templates/facts_common.old.j2
   delegate_to: localhost
   run_once: true
   tags: always
