@@ -35,10 +35,10 @@ class DataQuery:
         self.set_data(data)
         
     def set_data(self, data):
-        Validate.require('iterable_of_dicts', data, 'data')
+        # Validate.require('iterable_of_dicts', data, 'data')
         
-        if Validate.blank(data):
-            raise ValueError('Data cannot be blank')
+        # if Validate.blank(data):
+        #     raise ValueError('Data cannot be blank')
         
         self._data = Filter.to_iterable(data)
         self._results = None
@@ -268,12 +268,15 @@ class DataQuery:
         return ret
     
     def results(self):
+        default = self.cfg('default', [])
+        if Validate.blank(self._data):
+            return default
+        
         first = self.cfg('first', False)
         Validate.require('bool', first, 'Config: first')
         
         pluck = self.cfg('pluck', [])
         Validate.require('string', 'iterable_of_strings', pluck, 'Config: pluck')
-        default = self.cfg('default', [])
         
         if self._results == None:
             self._results = self._exec(first)

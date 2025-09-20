@@ -1,9 +1,11 @@
 {% set ret = {
     'h_vars': {},
+    'h_vars_built': [],
     '__blrm__init': true,
 } %}
 {% for blrm_var in blrm__vars | default([] ) %}
 {%  for var_name in blrm_var.name | aybarsm.all.to_iterable %}
+{%      set h_var_ret = blrm_var.default | default([]) %}
 {%      if blrm_var.cli | default(false) %}
 {%          set h_var = lookup('ansible.builtin.vars', var_name, default='') | aybarsm.all.str_cli(stripped=true, iterable=true) %}
 {%      else %}
@@ -18,6 +20,7 @@
 {%          set h_var_ret = h_var | reject('aybarsm.all.blank') | unique %}
 {%      endif %}
 {%      set _ = ret.h_vars.update({var_name: h_var_ret}) %}
+{%      set _ = ret.h_vars_built.append({var_name: h_var_ret}) %}
 {%  endfor %}
 {% endfor %}
 {{ ret }}

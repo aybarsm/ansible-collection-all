@@ -70,6 +70,7 @@ module_map = {
     "AnsibleUtilsFilterValidate": {"path": "ansible_collections.ansible.utils.plugins.filter.validate", "class": "FilterModule"},
     "AybarsmAllFilterData": {"path": "ansible_collections.aybarsm.all.plugins.filter.data", "class": "FilterModule"},
     "AybarsmAllFilterStr": {"path": "ansible_collections.aybarsm.all.plugins.filter.str", "class": "FilterModule"},
+    "AybarsmAllFilterHelper": {"path": "ansible_collections.aybarsm.all.plugins.filter.helper", "class": "FilterModule"},
     "AybarsmAllTestValidate": {"path": "ansible_collections.aybarsm.all.plugins.test.validate", "class": "TestModule"},
 }
 
@@ -145,7 +146,7 @@ class Jinja:
         
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         
-        return Helper.callback(self.e.tests[op_name], *args, **kwargs)
+        return Helper.callback(self.e.filters[op_name], *args, **kwargs)
     
     def test_dynamic(self, *args, **kwargs):
         test = None

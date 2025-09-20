@@ -1,20 +1,39 @@
 ---
 - name: Set Facts - Primary
-  aybarsm.all.set_facts_multiple:
-    facts: "{{ lookup('template', blrm__template_facts_common) }}"
+  ansible.builtin.set_fact:
+    blrm__facts: "{{ lookup('template', blrm__template_facts_common) }}"
+  # vars:
+  #   blrm__template_facts_common: templates/facts_common.old.j2
   delegate_to: localhost
   run_once: true
   tags: always
 
-- name: Set Facts - Host (Base)
-  aybarsm.all.set_facts_multiple:
-    facts: "{{ lookup('template', blrm__template_facts_host) }}"
-  tags: always
+# - name: Init Play
+#   ansible.builtin.set_fact:
+#     blrm__play_hash: "{{ play_hash }}"
+#   vars:
+#     play_hash: "{{ lookup('aybarsm.all.blrm_play_init') }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
 
-- name: Set Facts - Host (Dependent)
-  aybarsm.all.set_facts_multiple:
-    facts: "{{ lookup('template', blrm__template_facts_host_dependent) }}"
-  tags: always
+
+# - name: Set Facts - Primary
+#   aybarsm.all.set_facts_multiple:
+#     facts: "{{ lookup('template', blrm__template_facts_common) }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
+
+# - name: Set Facts - Host (Base)
+#   aybarsm.all.set_facts_multiple:
+#     facts: "{{ lookup('template', blrm__template_facts_host) }}"
+#   tags: always
+
+# - name: Set Facts - Host (Dependent)
+#   aybarsm.all.set_facts_multiple:
+#     facts: "{{ lookup('template', blrm__template_facts_host_dependent) }}"
+#   tags: always
 
 # - name: Set Host BLRM Init Facts
 #   ansible.builtin.set_fact: "{{ lookup('template', blrm__template_facts_host) }}"

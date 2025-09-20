@@ -126,30 +126,42 @@ class Filter:
     
     @staticmethod
     def combine_reverse(data, *args, **kwargs):
-        args = reversed(Filter.to_iterable(args))
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        args = list(args)
+        args.reverse()
+        args.append(data)
+        args = [Filter.to_safe_json(item) if Validate.is_ansible_mapping(item) else item for item in args]
+
         return Filter.ansible('ansible.builtin.combine', *args, **kwargs)
     
     @staticmethod
     def ansible(filter_name, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.jinja import Jinja
         jinja = Jinja()
-        return jinja.filter(filter_name, *args, *kwargs)
+        return jinja.filter(filter_name, *args, **kwargs)
     
     @staticmethod
-    def hostvars_to_dict(hostvars_obj):
+    def hostvars_to_dict(obj):
         result = {}
-        for host in hostvars_obj:
+        for host in obj:
             try:
-                raw_vars = hostvars_obj.raw_get(host)
+                raw_vars = obj.raw_get(host)
                 result[host] = Filter.to_safe_json(raw_vars)
             except Exception as e:
                 result[host] = f"<error extracting hostvars for {host}: {e}>"
         return result
     
     @staticmethod
-    def hostvarsvars_to_dict(hvv_obj):
+    def hostvarsvars_to_dict(obj):
         try:
-            return Filter.to_safe_json(hvv_obj._vars)
+            return Filter.to_safe_json(obj._vars)
+        except Exception as e:
+            return f"<error extracting HostVarsVars: {e}>"
+    
+    @staticmethod
+    def lazytemplatedict_to_dict(obj):
+        try:
+            return Filter.to_safe_json(dict(obj.items()))
         except Exception as e:
             return f"<error extracting HostVarsVars: {e}>"
     
@@ -163,6 +175,8 @@ class Filter:
             return Filter.hostvars_to_dict(data)
         elif Validate.is_hostvarsvars(data):
             return Filter.hostvarsvars_to_dict(data)
+        elif Validate.is_lazytemplatedict(data):
+            return Filter.lazytemplatedict_to_dict(data)
         elif isinstance(data, dict):
             return {str(k): Filter.to_safe_json(v) for k, v in data.items()}
         elif isinstance(data, (list, tuple)):
@@ -175,3 +189,19 @@ class Filter:
 
         # Fallback
         return f"<unsupported type: {type(data)}>"
+    
+    @staticmethod
+    def top_level_dirs(paths, *args, **kwargs):
+        import os
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        if Validate.blank(paths):
+            return []
+
+        ret = []
+
+        norm_paths = sorted(set(os.path.normpath(p) for p in paths), key=lambda p: p.count(os.sep), reverse=True)
+        for path in norm_paths:
+            if not any(os.path.commonpath([path, existing]) == path for existing in ret):
+                ret.append(path)
+
+        return ret

@@ -6,6 +6,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import 
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+from datetime import datetime, timezone
 
 DOCUMENTATION = """
     name: blrm_vars
@@ -15,9 +16,10 @@ DOCUMENTATION = """
     description:
       -  BLRM Vars
     options:
-        _terms:
-            description: Selective data payload
-            required: False
+        play_hash:
+            description: Play hash to load
+            required: True
+            type: string
 """
 
 RETURN = """
@@ -30,6 +32,8 @@ RETURN = """
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
         variables = Filter.to_safe_json(variables)
+        play_hash = variables.get('ansible_play_name') + (','.join(variables.get('ansible_play_name'))) + datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S.%f')
+        # ansible_play_batch
         # Helper.dump(variables, expand_all = True)
         # if Validate.blank(variables):
         #     variables = getattr(self._templar, '_available_variables', {})

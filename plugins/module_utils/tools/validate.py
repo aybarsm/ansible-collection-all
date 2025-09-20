@@ -48,8 +48,12 @@ class Validate:
         return Validate.is_object(data) and type(data).__name__ == 'HostVarsVars'
     
     @staticmethod
+    def is_lazytemplatedict(data):
+        return Validate.is_object(data) and type(data).__name__ == '_AnsibleLazyTemplateDict'
+    
+    @staticmethod
     def is_ansible_mapping(data):
-        return Validate.is_hostvars(data) or Validate.is_hostvarsvars(data)
+        return Validate.is_hostvars(data) or Validate.is_hostvarsvars(data) or Validate.is_lazytemplatedict(data)
     
     @staticmethod
     def is_int(data):
@@ -315,3 +319,35 @@ class Validate:
         Validate.require('callable', data, 'callable')
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         return Helper.callable_kwargs_name(data) != None
+    
+    @staticmethod
+    def str_is_regex(haystack, patterns, *args, **kwargs):
+        import re
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        is_cli = kwargs.get('cli', False)
+        is_all = kwargs.get('all', False)
+        is_escape = kwargs.get('escape', False)
+        is_prepare = kwargs.get('prepare', False)
+
+        if is_cli and Validate.is_string(patterns):
+            patterns = Str.to_cli(patterns)
+        
+        if Validate.is_blank(patterns):
+            return True
+
+        for pattern in Filter.to_iterable(patterns):
+            if is_escape:
+                pattern = re.escape(pattern)
+            
+            if is_prepare:
+                pattern = Str.wrap(pattern, '^', '$')
+            
+            res = re.match(rf"{pattern}", haystack)
+
+            if not is_all and res:
+                return True
+            elif is_all and not res:
+                return False
+        
+        return is_all

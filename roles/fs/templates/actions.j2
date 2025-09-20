@@ -61,7 +61,7 @@
 {%      endif %}
 {%  endif %}
 {% endfor %}
-{% set fs_req_dirs_top = __meta.req_dirs | map(attribute='path') | aybarsm.all.req_dirs | unique %}
+{% set fs_req_dirs_top = __meta.req_dirs | map(attribute='path') | aybarsm.all.top_level_dirs | unique %}
 {% set fs_req_dirs = __meta.req_dirs | selectattr('path', 'in', fs_req_dirs_top) | unique(attribute='path') if fs_req_dirs_top is aybarsm.all.filled else [] %}
 {% if fs_req_dirs is aybarsm.all.filled %}
 {%  set _ = ret.extend(fs_req_dirs) %}

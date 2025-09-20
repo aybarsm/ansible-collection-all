@@ -47,8 +47,10 @@ class Helper:
     
     @staticmethod
     def callback(callback, *args, **kwargs):
-        take = int(min([len(list(args)), Helper.positional_argument_count(callback)]))
-        args = list(list(args)[:take])
+        if Helper.callable_args_name(callback) == None:
+            take = int(min([len(list(args)), Helper.positional_argument_count(callback)]))
+            args = list(list(args)[:take])
+
         return callback(*args, **kwargs) if Helper.callable_kwargs_name(callback) != None else callback(*args)
     
     @staticmethod
@@ -63,13 +65,15 @@ class Helper:
         return path
     
     @staticmethod
-    def dump(obj, **kwargs):
+    def dump(*args, **kwargs):
         from ansible.utils.display import Display
         from rich.console import Console
         from rich.pretty import Pretty
         import io
         buffer = io.StringIO()
         console = Console(file=buffer, force_terminal=False)
-        console.print(Pretty(obj, **kwargs))
+        for arg in args:
+            console.print(Pretty(arg, **kwargs))
+
         display = Display()
         display.display(buffer.getvalue())
