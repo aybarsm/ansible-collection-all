@@ -1,38 +1,16 @@
 from __future__ import annotations
-import ansible_collections.aybarsm.all.plugins.common.data as dot
-
-def data_set(data, *args):    
-    return dot.manipulate(data, lambda item, idx: dot.set_ret(item, *args))
-
-def data_forget(data, *args):    
-    return dot.manipulate(data, lambda item, idx: dot.forget_ret(item, *args))
-
-def data_append(data, *args):    
-    return dot.manipulate(data, lambda item, idx: dot.append_ret(item, *args))
-
-def data_prepend(data, *args):
-    return dot.manipulate(data, lambda item, idx: dot.prepend_ret(item, *args))
-
-def only_with(data, *args):
-    return dot.manipulate(data, lambda item, idx: dot.only_with(item, *args))
-
-def all_except(data, *args):
-    return dot.manipulate(data, lambda item, idx: dot.all_except(item, *args))
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
 
 class FilterModule(object):
-    def filters(self):
+    def filters(self):        
         return {
-            'data_get': dot.get,
-            'dg': dot.get,
-            'data_set': data_set,
-            'data_forget': data_forget,
-            'data_append': data_append,
-            'data_prepend': data_prepend,
-            'only_with': only_with,
-            'only': only_with,
-            'all_except': all_except,
-            'without': all_except,
-            'data_query': dot.query,
-            'dq': dot.query,
-            'combine_reverse': dot.combineReverse,
+            'only_with': Data.only_with,
+            'all_except': Data.all_except,
+            'combine_match': Filter.combine_match,
+            'combine_reverse': Filter.combine_reverse,
+            'dq': Data.query,
+            'to_querystring': Filter.to_querystring,
+            'to_iterable': Filter.to_iterable,
+            'to_safe_json': Filter.to_safe_json,
         }

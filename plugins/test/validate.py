@@ -1,23 +1,13 @@
 from __future__ import annotations
-from ansible_collections.aybarsm.all.plugins.common import validate as validator
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
 
 class TestModule(object):
     def tests(self):
         return {
-            'numeric': validator.strIsNumeric,
-            'int': validator.strIsInt,
-            'unsigned_int': validator.strIsUnsignedInt,
-            'positive_int': validator.strIsUnsignedInt,
-            'blank': validator.blank,
-            'filled': validator.filled,
-            'json': validator.strIsJson,
-            'omitted': validator.isOmitted,
-            'iterable': lambda data: validator.isIterable(data) or validator.isDict(data),
-            'path_exists': validator.path_exists,
-            'file_exists': validator.file_exists,
-            'dir_exists': validator.dir_exists,
-            'dict': validator.isDict,
-            'type_of': validator.type_of,
-            'blank_type': lambda data, type: validator.blank(data) and validator.type_of(data, type),
-            'filled_type': lambda data, type: validator.filled(data) and validator.type_of(data, type),
+            'blank': Validate.blank,
+            'filled': Validate.filled,
+            'path_exists': Validate.path_exists,
+            'file_exists': Validate.file_exists,
+            'dir_exists': Validate.dir_exists,
+            'filled_type': lambda data, type: Validate.filled(data) and Validate.is_type_of(data, type),
         }

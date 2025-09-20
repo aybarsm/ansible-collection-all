@@ -1,0 +1,156 @@
+import pydash as dot
+
+class Data:
+    @staticmethod
+    def dot():
+        return dot
+    
+    @staticmethod
+    def get(data, key, default = None):
+        return dot.get(data, key, default)
+    
+    @staticmethod
+    def set(data, key, value):
+        return dot.set_(data, key, value)
+    
+    @staticmethod
+    def has(data, key):
+        return dot.has(data, key)
+
+    @staticmethod
+    def forget(data, key):
+        return dot.unset(data, key)
+
+    @staticmethod
+    def iterate(data, callback, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
+        Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
+        Validate.require(['callable'], callback, 'callback')
+        if Validate.blank(data):
+            return data
+        
+        mode = Data.get(kwargs, 'mode', 'filter')
+        if mode not in ['filter', 'map']:
+            raise ValueError("Data._iterate: Accepted modes are filter, map")
+        
+        is_map = mode == 'map'
+        is_negate = Data.get(kwargs, 'negate', False)
+        if is_map and is_negate:
+            raise ValueError("Data._iterate: Negate available only for filter mode")
+        
+        is_dict = Validate.is_dict(data)
+        is_keys = Data.get(kwargs, 'keys', False)
+        if not is_dict and is_keys:
+            raise ValueError("Data._iterate: Keys available only for dicts")
+        
+        if is_dict and not is_keys:
+            return Helper.callback(callback, data)
+
+        ret = {} if is_dict else data
+
+        if is_dict:
+            for key, value in data.items():
+                res = Helper.callback(callback, value, key)
+                if is_map:
+                    ret[key] = res
+                else:
+                    res = not res if is_negate else res
+                    if res:
+                        ret[key] = value
+        else:
+            for idx in (range(0, len(data))):
+                res = Helper.callback(callback, data[idx], idx)
+                if is_map:
+                    ret[idx] = res
+                else:
+                    res = not res if is_negate else res
+                    if not res:
+                        del ret[idx]
+        
+        return ret
+    
+    @staticmethod
+    def only_with(data, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        meta = Data.get(kwargs, 'meta', False)
+        meta_fix = Data.get(kwargs, 'meta_fix', False)
+        
+        ret = Data.iterate(
+            data, 
+            lambda value, key = None: dot.pick_by(value, lambda value, key: 
+                                                  (Validate.filled(args) and key in args) 
+                                                  or (meta and str(key).startswith('_')))
+                                                  )
+        if meta and meta_fix:
+            ret = Data.iterate(data, lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')))
+        
+        return ret
+    
+    @staticmethod
+    def all_except(data, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        omitted = Data.get(kwargs, 'omitted', False)
+        meta = Data.get(kwargs, 'meta', False)
+
+        return Data.iterate(
+            data, 
+            lambda value, key = None: dot.omit_by(value, lambda value, key: 
+                                                  (Validate.filled(args) and key in args) 
+                                                  or (omitted and Validate.is_omitted(key)) 
+                                                  or (meta and str(key).startswith('_')))
+                                                  )
+    
+    @staticmethod
+    def merge_dicts(d1, d2, **kwargs):
+        recursive = kwargs.get('recursive', False)
+        list_merge = kwargs.get('list_merge', 'replace')
+
+        result = dict(d1)
+        for k, v in d2.items():
+            if (
+                recursive
+                and k in result
+                and isinstance(result[k], dict)
+                and isinstance(v, dict)
+            ):
+                result[k] = Data.merge_dicts(result[k], v, **kwargs)
+
+            elif isinstance(result.get(k), list) and isinstance(v, list):
+                if list_merge == "replace":
+                    result[k] = v
+                elif list_merge == "append":
+                    result[k] = result[k] + v
+                elif list_merge == "append_rp":
+                    result[k] = result[k] + [x for x in v if x not in result[k]]
+                elif list_merge == "prepend":
+                    result[k] = v + result[k]
+                elif list_merge == "prepend_rp":
+                    result[k] = v + [x for x in result[k] if x not in v]
+                elif list_merge == "keep":
+                    pass
+                else:
+                    raise ValueError(f"Unknown list_merge mode: {list_merge}")
+            else:
+                result[k] = v
+        return result
+    
+    @staticmethod
+    def combine(*args, **kwargs):
+        if not args:
+            return {}
+        
+        result = args[0]
+
+        for d in args[1:]:
+            result = Data.merge_dicts(result, d, **kwargs)
+
+        return result
+
+    @staticmethod
+    def query(data, query, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data_query import DataQuery
+        dq = DataQuery(query, data, *args, **kwargs)
+
+        return dq.results()

@@ -3,7 +3,8 @@ from datetime import datetime, timezone
 from urllib.parse import urlencode
 from ansible.module_utils.urls import open_url, fetch_url
 from ansible.module_utils.basic import env_fallback
-from ansible_collections.aybarsm.all.plugins.module_utils.tools import Validate, Filter
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
 from ansible.module_utils.basic import _load_params
 import pydash as dot
 from cerberus import Validator
@@ -102,6 +103,7 @@ class Swagger:
             'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
             'descriptions': False,
             'mapping': {},
+            'ignore': [],
         }, config, recursive = True, list_merge = 'append_rp')
         
         self._meta = swagger_arguments_meta()
@@ -115,10 +117,11 @@ class Swagger:
         self._env_fallbacks = config['env_fallbacks']
         self._cache_file = config['cache_file']
         self._cache = self._retrieve_cache()
-        self._swagger = {}
         self._mapping = config['mapping']
+        self._ignore = config['ignore']
         self._ts = int(datetime.now(timezone.utc).timestamp())
         self._expires = self.params('docs_cache_expires', 0)
+        self._swagger = {}
         self._initalise()
 
     def _initalise(self):
@@ -168,22 +171,41 @@ class Swagger:
             raise ValueError(f"Method {self.method()} not found for path {self.path()}")
         
         self._build_argument_spec()
-        
-        arg_specs = self.argument_spec().copy()
-        for arg, entry in arg_specs.items():
-            if arg in ['path', 'query', 'header', 'body', 'form']:
-                if Validate.blank(dot.get(entry, 'options', {})):
-                    dot.unset(self._arguments, f'argument_spec.{arg}')
-                    continue
-            
-            if dot.get(entry, 'type') == 'dict':
-                for key in dot.get(entry, 'options', {}).keys():
-                    if dot.has(self._default, f'params.{arg}.{key}'):
-                        dot.unset(self._arguments, f'argument_spec.{arg}.{key}')
-            elif dot.has(self._default, f'params.{arg}'):
-                dot.unset(self._arguments, f'argument_spec.{arg}')
-            
+        self._finalise_argument_spec()
     
+    def _finalise_argument_spec(self):
+        arg_specs = self.argument_spec().copy()
+
+
+
+
+        # for arg, entry in self.argument_spec().items():
+        #     if arg in ['path', 'query', 'header', 'body', 'form']:
+        #         if Validate.blank(dot.get(entry, 'options', {})):
+        #             dot.unset(arg_specs, arg)
+        #             continue
+            
+        #     if dot.get(entry, 'type') == 'dict':
+        #         for key in dot.get(entry, 'options', {}).keys():
+        #             if dot.has(self._default, f'params.{arg}.{key}'):
+        #                 dot.unset(arg_specs, f'{arg}.{key}')
+        #     elif dot.has(self._default, f'params.{arg}'):
+        #         dot.unset(arg_specs, arg)
+        
+        # for src, dst in self.mapping().items():
+        #     dot.set_(arg_specs, dst, self.arguments(f'argument_spec.{src}'))
+        #     dot.unset(arg_specs, src)
+            # if Filter.str_find(src, '.') != src:
+            #     trg = []
+            #     key = []
+            #     for segment in '.'.split(src):
+            #         key.append(segment)
+            #         if self.argument_spec('.'.join(key + ['type'])) == 'dict':
+            #             trg.extend(key + ['options'])
+            # else:
+            #     dot.set_(self._arguments, f'argument_spec.{dst}', self.arguments(f'argument_spec.{src}'))
+            #     dot.unset(self._arguments, f'argument_spec.{src}')
+
     def _build_argument_spec(self):
         for param in self.operation('parameters', []):
             if '$ref' in param:
@@ -311,7 +333,7 @@ class Swagger:
                     spec['description'] = 'API key for authentication'
                 
                 self._mapping[f'{sec_in}.{sec_key}'] = 'api_key'
-                dot.set_(self._arguments, f'argument_spec.api_key', spec)
+                dot.set_(self._arguments, f'{sec_in}.{sec_key}', spec)
                 
                 if len(sec_op) > 1:
                     required_one_of.append('api_key')
@@ -339,8 +361,8 @@ class Swagger:
         params = self._params.copy()
         
         if Validate.filled(self.mapping()):
-            for key, src in self.mapping().items():
-                dot.set_(params, key, self.params(src))
+            for dst, src in self.mapping().items():
+                dot.set_(params, dst, self.params(src))
 
         path = self.path()
         for arg, val in self.params('path', {}).items():
@@ -425,6 +447,9 @@ class Swagger:
             'result': result
         }
     
+    # def _set_argument_spec(self, trg, val):
+
+
     def mapping(self):
         return self._mapping
 

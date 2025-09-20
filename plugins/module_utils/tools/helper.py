@@ -1,0 +1,75 @@
+class Helper:
+    @staticmethod
+    def callable_signature(callback):
+        import inspect
+        return inspect.signature(callback)
+    
+    @staticmethod
+    def positional_argument_count(callback):
+        import inspect
+        sig = inspect.signature(callback)
+        return int(sum(
+            1 for param in sig.parameters.values()
+            if param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ))
+    
+    @staticmethod
+    def required_positional_argument_count(callback):
+        import inspect
+        sig = inspect.signature(callback)
+        return int(sum(
+            1 for param in sig.parameters.values()
+            if param.default == inspect.Parameter.empty and
+            param.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ))
+        
+    @staticmethod
+    def callable_args_name(data):
+        import inspect
+        
+        sig = inspect.signature(data)
+        for name, param in sig.parameters.items():
+            if param.kind == inspect.Parameter.VAR_POSITIONAL:
+                return name
+        
+        return None
+
+    @staticmethod
+    def callable_kwargs_name(data):
+        import inspect
+        
+        sig = inspect.signature(data)
+        for name, param in sig.parameters.items():
+            if param.kind == inspect.Parameter.VAR_KEYWORD:
+                return name
+        
+        return None
+    
+    @staticmethod
+    def callback(callback, *args, **kwargs):
+        take = int(min([len(list(args)), Helper.positional_argument_count(callback)]))
+        args = list(list(args)[:take])
+        return callback(*args, **kwargs) if Helper.callable_kwargs_name(callback) != None else callback(*args)
+    
+    @staticmethod
+    def realpath(path):
+        import os
+        return os.path.realpath(path)
+    
+    @staticmethod
+    def resolve_path(path, **kwargs):
+        if kwargs.get('realpath', False):
+            path = Helper.realpath(path)
+        return path
+    
+    @staticmethod
+    def dump(obj, **kwargs):
+        from ansible.utils.display import Display
+        from rich.console import Console
+        from rich.pretty import Pretty
+        import io
+        buffer = io.StringIO()
+        console = Console(file=buffer, force_terminal=False)
+        console.print(Pretty(obj, **kwargs))
+        display = Display()
+        display.display(buffer.getvalue())

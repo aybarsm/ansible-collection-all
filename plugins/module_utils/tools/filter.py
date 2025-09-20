@@ -1,0 +1,177 @@
+class Filter:
+    @staticmethod
+    def to_ansible_type(data):
+        match data:
+            case 'str' | 'string':
+                return 'str'
+            case 'int' | 'integer':
+                return 'integer'
+            case 'bool' | 'boolean':
+                return 'bool'
+            case 'float' | 'double' | 'number':
+                return 'float'
+            case 'list' | 'array' | 'arr':
+                return 'list'
+            case 'dict' | 'object':
+                return 'dict'
+            case 'path' | 'file':
+                return 'path'
+            case _:
+                raise ValueError(f"Undefined to_ansible_type: {data}")
+    
+    @staticmethod
+    def to_iterable(data):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        return data if Validate.is_list(data) else (list(data) if Validate.is_tuple(data) else [data])
+    
+    @staticmethod
+    def to_querystring(data, keyAttr, valAttr=None, assignChar='=', joinChar='&', recurse=None, recurseIndentSteps=0, recurseIndentChar=' ', repeatJoinCharOnMainLevels=False):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        if Validate.is_dict(data):
+            data = [data]
+
+        result = []
+
+        def _to_querystring(innerData, level = 0):
+            indent = recurseIndentChar * (level * recurseIndentSteps)
+            for item in innerData:
+                if keyAttr in item:
+                    if repeatJoinCharOnMainLevels and level == 0:
+                        result.append('')
+                    if valAttr and valAttr in item:
+                        result.append(f"{indent}{item[keyAttr]}{assignChar}{item[valAttr]}")
+                    else:
+                        result.append(f"{indent}{item[keyAttr]}")
+
+                    if recurse and recurse in item and item[recurse]:
+                        _to_querystring(item[recurse], level + 1)
+
+        _to_querystring(data)
+
+        return joinChar.join(result).strip(joinChar)
+
+    @staticmethod
+    def combine_match(data, items, attribute, *args, **kwargs):
+        import re
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        Validate.require('string', data, 'data')
+        Validate.require('string', attribute, 'attribute')
+        Validate.require(['dict', 'iterable_of_dicts'], items, 'items')        
+
+        is_prepare = Data.get(kwargs, 'reverse_args', False)
+        filter_args = Data.only_with(kwargs, 'recursive', 'list_merge')
+        items = Filter.to_iterable(items)
+
+        for idx in list(range(0, (len(items) - 1))):
+            pattern = Data.get(items[idx], attribute)
+            if not Validate.is_string(pattern) or Validate.blank(pattern):
+                del items[idx]
+                continue
+                
+            if is_prepare:
+                pattern = Str.wrap(pattern, '^', '$')
+                
+            if not re.match(rf"{pattern}", data):
+                del items[idx]
+        
+        if Validate.filled(args):
+            items.extend(list(args))
+
+        return Filter.ansible('ansible.builtin.combine', *items, **dict(filter_args))
+    
+    # @staticmethod
+    # def combine_match(data, patterns, *args, **kwargs):
+    #     import re
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+    #     Validate.require('string', data, 'data')
+    #     Validate.require(['iterable_of_strings', 'dict', 'iterable_of_dicts'], patterns, 'patterns')
+        
+    #     if Validate.is_dict(patterns) or Validate.is_iterable_of_dicts(patterns):
+    #         if not Data.has(kwargs, 'attribute'):
+    #             raise ValueError(f"Kwargs must contain attribute when patterns are dict or iterable of dicts")
+    #         elif Validate.is_dict(patterns) and Validate.blank(args):
+    #             raise ValueError(f"Args cannot be blank when patterns is a dict")
+    #     elif Validate.blank(args):
+    #         raise ValueError(f"Args cannot be blank when patterns is an iterable")
+                
+            
+    #     filter_args = Data.only_with(kwargs, 'recursive', 'list_merge')
+
+    #     is_prepare = Data.get(kwargs, 'reverse_args', False)
+    #     is_reverse_args = Data.get(kwargs, 'reverse_args', False)
+    #     is_reverse_ = Data.get(kwargs, 'reverse_args', False)
+            
+            
+        
+        
+    #     kwargs = dict(Data.all_except(dict(kwargs), 'prepare'))
+
+    #     ret = {}
+    #     for item in patterns:
+    #         pattern = item.get(attribute)
+    #         if not pattern:
+    #             continue
+                
+    #         if is_prepare:
+    #             pattern = Str.wrap(pattern, '^', '$')
+                
+    #         if re.match(rf"{pattern}", data):
+    #             ret = Filter.ansible('ansible.builtin.combine', ret, item, **kwargs)
+            
+    #     return ret
+    
+    @staticmethod
+    def combine_reverse(data, *args, **kwargs):
+        args = reversed(Filter.to_iterable(args))
+        return Filter.ansible('ansible.builtin.combine', *args, **kwargs)
+    
+    @staticmethod
+    def ansible(filter_name, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.jinja import Jinja
+        jinja = Jinja()
+        return jinja.filter(filter_name, *args, *kwargs)
+    
+    @staticmethod
+    def hostvars_to_dict(hostvars_obj):
+        result = {}
+        for host in hostvars_obj:
+            try:
+                raw_vars = hostvars_obj.raw_get(host)
+                result[host] = Filter.to_safe_json(raw_vars)
+            except Exception as e:
+                result[host] = f"<error extracting hostvars for {host}: {e}>"
+        return result
+    
+    @staticmethod
+    def hostvarsvars_to_dict(hvv_obj):
+        try:
+            return Filter.to_safe_json(hvv_obj._vars)
+        except Exception as e:
+            return f"<error extracting HostVarsVars: {e}>"
+    
+    @staticmethod
+    def to_safe_json(data):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        if isinstance(data, (str, int, float, bool)) or data is None:
+            return data
+
+        elif Validate.is_hostvars(data):
+            return Filter.hostvars_to_dict(data)
+        elif Validate.is_hostvarsvars(data):
+            return Filter.hostvarsvars_to_dict(data)
+        elif isinstance(data, dict):
+            return {str(k): Filter.to_safe_json(v) for k, v in data.items()}
+        elif isinstance(data, (list, tuple)):
+            return [Filter.to_safe_json(item) for item in data]
+        elif hasattr(data, '__str__'):
+            try:
+                return str(data)
+            except Exception:
+                return "<unserializable object>"
+
+        # Fallback
+        return f"<unsupported type: {type(data)}>"

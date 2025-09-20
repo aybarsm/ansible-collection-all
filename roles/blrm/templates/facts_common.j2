@@ -3,7 +3,6 @@
     'service_type_regex': ('^([' + (groups.keys() | map('regex_escape') | join('|')) + ']+' + ('-' | regex_escape) + ')'),
 } %}
 {% set ret = {
-    'b_p_tree': lookup('config', 'directory', on_missing='skip', plugin_name='aybarsm.all.tree', plugin_type='callback'),
     '_data': (lookup('file', _p_data) | from_json if _p_data is aybarsm.all.file_exists else {}),
     'b_hosts': {},
     'b_ip': [],
@@ -18,7 +17,7 @@
 {%  set h_plays = host in ansible_play_hosts %}
 {%  set h_values = {'ip': {'all': []}, 'iface': {}} %}
 {%  set h_idx_ip_map = (range(-1, (((ret._data[host].ip.map | default([])) | length) - 1)) | list) %}
-{%  set h_vars = dict(hostvars)[host] | aybarsm.all.to_json_safe if h_plays else none %}
+{%  set h_vars = dict(hostvars)[host] | aybarsm.all.to_safe_json if h_plays else none %}
 {%  set h_ethers = h_vars['ansible_facts'] | dict2items | selectattr('key', 'in', h_vars['ansible_interfaces']) | selectattr('value.pciid', 'defined') | selectattr('value.type', 'defined') | selectattr('value.type', 'eq', 'ether') | map(attribute='value') | map('aybarsm.all.all_except', 'features') if h_vars else [] %}
 {# END: Set primary host variables #}
 {# BEGIN: Configure the host related ip mappings #}
@@ -73,7 +72,7 @@
         'fqdn': ((service_id + '.' + _domain) if service.fqdn | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.fqdn | default(omit))),
         'zone': ((_domain + '.') if service.zone | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.zone | default(omit))),
         'record': ((service_id + '.' + _domain + '.') if service.record | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.record | default(omit))),
-} | aybarsm.all.wo_omitted), recursive=true) %}
+} | aybarsm.all.all_except(omitted=true)), recursive=true) %}
 {%  set _ = ret.b_services.mapped.update({service_final.id: service_final}) %}
 {%  set _ = ret.b_services.listed.append(service_final) %}
 {% endfor %}

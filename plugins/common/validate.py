@@ -393,6 +393,7 @@ def strIsYaml(data, type='any'):
         return False
 
     try:
+        import yaml
         parsedData = yaml.load(data)
         if type == 'object':
             return isDict(parsedData)

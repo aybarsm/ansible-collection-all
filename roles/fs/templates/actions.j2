@@ -22,7 +22,7 @@
         'handler': (item_base._role.handler._module.name | default('') is aybarsm.all.filled),
     },
 } -%}
-{{ item_base | combine((item_final | aybarsm.all.wo_omitted), recursive=true) }}
+{{ item_base | combine((item_final | aybarsm.all.all_except(omitted=true)), recursive=true) }}
 {%- endmacro -%}
 {%- macro __fs_resolve_req_dir(__item) -%}
 {%-     set __dest = __fs_get_dest(__item) -%}

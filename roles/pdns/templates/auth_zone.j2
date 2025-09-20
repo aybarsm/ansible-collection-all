@@ -51,4 +51,4 @@
 {%  endfor %}
 {%  set _ = _pdns_zone_cfg.properties.update({'rrsets': []}) %}
 {% endif %}
-{{ _pdns_zone_cfg | aybarsm.all.wo_omitted }}
+{{ _pdns_zone_cfg | aybarsm.all.all_except(omitted=true) }}
