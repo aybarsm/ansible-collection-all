@@ -38,7 +38,7 @@
 {# END: Configure the host bound ips and subnets #}
 {# BEGIN: Configure the host ifaces #}
 {%      if ip_map.bind | default('') is aybarsm.all.filled %}
-{%          set iface_defaults = h_ethers | aybarsm.all.dq('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.all.dq('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays && ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.all.filled else {} %}
+{%          set iface_defaults = h_ethers | aybarsm.all.dq('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.all.dq('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays and ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.all.filled else {} %}
 {%          set _ = h_values.iface.update({ip_map.bind: ({'device': ip_map.bind} | combine(iface_defaults, ip_map, recursive=true))}) %}
 {%      endif %}
 {# END: Configure the host ifaces #}

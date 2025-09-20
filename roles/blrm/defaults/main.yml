@@ -1,4 +1,13 @@
 ---
+blrm__vars: []
+blrm__var_suffixes: ['cli', 'host', 'group', 'all']
+
 blrm__template_facts_common: templates/facts_common.j2
 blrm__template_facts_host: templates/facts_host.j2
 blrm__template_facts_host_dependent: templates/facts_host_dependent.j2
+
+blrm__email_default_sender_mail: ~
+blrm__email_host: ~
+blrm__email_port: ~
+blrm__email_username: ~
+blrm__email_password: ~

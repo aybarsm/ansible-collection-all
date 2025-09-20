@@ -1,13 +1,26 @@
 {% set ret = {
-    'h_hn': inventory_hostname,
-    'h_hns': inventory_hostname_short,
-    'h_data': _data[inventory_hostname_short] | default({}),
-    'h_services': {'grouped': {}, 'listed': []},
-    'h_ip': b_hosts[inventory_hostname].ip | default({}),
-    'h_iface': b_hosts[inventory_hostname].iface | default({}),
+    'vars': {},
+    '_meta': [],
 } %}
-{% for h_service in b_services.listed | default([]) | selectattr('host', 'eq', ret.h_hns) if ret.h_services.grouped[h_service.type] is undefined %}
-{%  set _ = ret.h_services.grouped.update({h_service.type: h_service}) %}
-{%  set _ = ret.h_services.listed.append(h_service) %}
+{% for blrm_var in blrm__vars | default([]) %}
+{%  for var_name in blrm_var.name | aybarsm.all.to_iterable %}
+{%      set h_var = [] %}
+{%      for var_suffix in blrm__var_suffixes | default([]) %}
+{%          set var_name_full = var_name + '_' + var_suffix %}
+{%          if blrm_var.cli | default(false) %}
+{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default='') | aybarsm.all.str_cli(stripped=true, iterable=true) %}
+{%          else %}
+{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default=[]) %}
+{%          endif %}
+{%          if h_var_suffix is aybarsm.all.filled %}
+{%              set _ = h_var.extend(h_var_suffix) %}
+{%          endif %}
+{%      endfor %}
+{%      if blrm_var.unique_attr | default('') is aybarsm.all.filled %}
+{%          set _ = ret['vars'].update({var_name: (h_var | unique(attribute=blrm_var.unique_attr))}) %}
+{%      else %}
+{%          set _ = ret['vars'].update({var_name: (h_var | unique)}) %}
+{%      endif %}
+{%  endfor %}
 {% endfor %}
 {{ ret }}

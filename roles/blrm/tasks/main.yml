@@ -6,6 +6,11 @@
   run_once: true
   tags: always
 
+- name: Set Facts - Host
+  ansible.builtin.set_fact:
+    blrm__host: "{{ lookup('template', blrm__template_facts_host) }}"
+  tags: always
+
 # - name: Init Play
 #   ansible.builtin.set_fact:
 #     blrm__play_hash: "{{ play_hash }}"

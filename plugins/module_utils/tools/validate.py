@@ -321,6 +321,13 @@ class Validate:
         return Helper.callable_kwargs_name(data) != None
     
     @staticmethod
+    def str_is_match(haystack, patterns, *args, **kwargs):
+        kwargs = dict(kwargs)
+        kwargs['prepare'] = True
+
+        return Validate.str_is_regex(haystack, patterns, *args, **kwargs)
+
+    @staticmethod
     def str_is_regex(haystack, patterns, *args, **kwargs):
         import re
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
