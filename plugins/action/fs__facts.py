@@ -9,7 +9,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Fi
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
 from pathlib import Path
 
-def action_module_fs__facts_validation(data, inventory, stage = 0):
+def fs__facts_validate(data, inventory, stage = 0):
     schema = {
         'path_root': {'required': True, 'type': 'string', 'dir_exists': True},
         'common_name': {'required': False, 'type': 'string', 'default': 'common'},
@@ -39,48 +39,10 @@ def action_module_fs__facts_validation(data, inventory, stage = 0):
                             '_module': {'required': True, 'type': 'string', 'allowed': ['command', 'shell']},
                         }
                     },
-                    # '_role': {
-                    #     'required': False, 
-                    #     'type': 'dict', 
-                    #     'schema': {
-                    #         'handler': {
-                    #             'required': False,
-                    #             'type': 'dict',
-                    #             'schema': {
-                    #                 'module': {
-                    #                     'required': True,
-                    #                     'type': 'dict',
-                    #                     'schema': {
-                    #                         'name': {
-                    #                             'required': True,
-                    #                             'type': 'string',
-                    #                         }
-                    #                     }
-                    #                 }
-                    #             }
-                    #         },
-                    #         'test': {
-                    #             'required': False,
-                    #             'type': 'dict',
-                    #             'schema': {
-                    #                 'module': {
-                    #                     'required': True,
-                    #                     'type': 'dict',
-                    #                     'schema': {
-                    #                         'name': {
-                    #                             'required': True,
-                    #                             'type': 'string',
-                    #                         }
-                    #                     }
-                    #                 }
-                    #             }
-                    #         }
-                    #     }
-                    # }
                 }
             }
         },
-        'files': {
+        'common': {
             'required': True,
             'type': 'list',
             'schema': {
@@ -104,47 +66,90 @@ def action_module_fs__facts_validation(data, inventory, stage = 0):
                     },
                 }
             }
-        }
+        },
+        'vars': {
+            'required': False,
+            'type': 'dict',
+            'default': {},
+            'schema': {
+                'file': {'required': False, 'type': 'string', 'default': 'fs__file'},
+                'copy': {'required': False, 'type': 'string', 'default': 'fs__copy'},
+                'template': {'required': False, 'type': 'string', 'default': 'fs__template'},
+                'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
+                'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
+            }
+        },
     }
 
     v = Validator(schema)
     if v.validate(data) == True:
-        return True
+        return v.normalized(data)
     else:
-        return v.errors
+        raise AnsibleActionFail(v.errors) # type: ignore
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
         super(ActionModule, self).run(tmp, task_vars)
-        data = dict(self._task.args.copy())
         
         inventory = Data.get(task_vars, 'groups.all', [])
-        is_valid = action_module_fs__facts_validation(data, inventory)
-        if is_valid != True:
-            raise AnsibleActionFail(is_valid)
+        data = fs__facts_validate(self._task.args.copy(), inventory) # type: dict # type: ignore
         
         path_root = Data.get(data, 'path_root', '')
-        common_dir = Helper.join_paths(path_root, Data.get(data, 'common_name', 'common'))
+        common_name = Data.get(data, 'common_name', 'common')
+        common_dir = Helper.join_paths(path_root, common_name)
         play_batch = Data.get(task_vars, 'ansible_play_batch', [])
         files = []
 
-        # for idx in range(0, len(data['files'])):
-        #     hosts = Filter.to_iterable(data['files'][idx]['h'])
+        for common in data['common']:
+            hosts = list(set(Filter.to_iterable(common['h'])).intersection(play_batch))
+            if Validate.blank(hosts):
+                continue
+            for src_base in common['p']:
+                if Validate.is_dict(src_base):
+                    for src_inner, dst_inner in src_base.items():
+                        src = Helper.join_paths(common_dir, src_inner)
+                        if not Validate.path_exists(src):
+                            raise AnsibleActionFail(f"Source file [{src}] does not exist")
+                        is_dir = Validate.is_dir(src)
+                        files.append({'src': src, 'dst': (Str.start(str(dst_inner).strip(), '/')), 'dir': is_dir, 'hosts': hosts})
+                        if is_dir:
+                            for f in Path(src).rglob("*"):
+                                files.append({'src': str(f.resolve()), 'dst': (Str.start(str(f.relative_to(src)).strip(), '/')), 'dir': f.is_dir(), 'hosts': hosts})
+                else:
+                    src = Helper.join_paths(common_dir, src_base)
+                    if not Validate.path_exists(src):
+                        raise AnsibleActionFail(f"Source file [{src}] does not exist")
+                    is_dir = Validate.is_dir(src)
+                    files.append({'src': src, 'dst': (Str.start(str(src_base).strip(), '/')), 'dir': is_dir, 'hosts': hosts})
+                    if is_dir:
+                        for f in Path(src).rglob("*"):
+                            files.append({'src': str(f.resolve()), 'dst': (Str.start(str(f.relative_to(src)).strip(), '/')), 'dir': f.is_dir(), 'hosts': hosts})
+
+        # for idx in range(0, len(data['common'])):
+        #     hosts = Filter.to_iterable(data['common'][idx]['h'])
         #     hosts = list(set(hosts).intersection(play_batch))
+        #     if Validate.blank(hosts):
+        #         continue
         #     for src_base in data['files'][idx]['p']:
         #         if Validate.is_dict(src_base):
         #             for src_inner, dst_inner in src_base.items():
         #                 src = Helper.join_paths(common_dir, src_inner)
         #                 if not Validate.path_exists(src):
         #                     raise AnsibleActionFail(f"Source file [{src}] does not exist")
-        #                 files.append({'src': src, 'dst': (Str.start(str(dst_inner).strip(), '/')), 'hosts': hosts})
+        #                 is_dir = Validate.is_dir(src)
+        #                 files.append({'src': src, 'dst': (Str.start(str(dst_inner).strip(), '/')), 'dir': is_dir, 'hosts': hosts})
+        #                 if is_dir:
+        #                     for f in Path(src).rglob("*"):
+        #                         files.append({'src': str(f.resolve()), 'dst': (Str.start(str(f.relative_to(src)).strip(), '/')), 'dir': f.is_dir(), 'hosts': hosts})
         #         else:
         #             src = Helper.join_paths(common_dir, src_base)
         #             if not Validate.path_exists(src):
         #                 raise AnsibleActionFail(f"Source file [{src}] does not exist")
-        #             files.append({'src': src, 'dst': (Str.start(str(src_base).strip(), '/')), 'hosts': hosts})
-        
-        # exempts = Data.get(data, 'exempts', [])
+        #             is_dir = Validate.is_dir(src)
+        #             files.append({'src': src, 'dst': (Str.start(str(src_base).strip(), '/')), 'dir': is_dir, 'hosts': hosts})
+        #             if is_dir:
+        #                 for f in Path(src).rglob("*"):
+        #                     files.append({'src': str(f.resolve()), 'dst': (Str.start(str(f.relative_to(src)).strip(), '/')), 'dir': f.is_dir(), 'hosts': hosts})
         
         # for host in play_batch:
         #     dir = Helper.join_paths(path_root, host)
@@ -152,24 +157,21 @@ class ActionModule(ActionBase):
         #         continue
             
         #     for f in Path(dir).rglob("*"):
-        #         files.append({'src': f.resolve(), 'dst': (Str.start(str(f.relative_to(dir)).strip(), '/')), 'hosts': [host]})
+        #         files.append({'src': str(f.resolve()), 'dst': (Str.start(str(f.relative_to(dir)).strip(), '/')), 'dir': f.is_dir(), 'hosts': [host]})
 
+        # exempts = Data.get(data, 'exempts', [])
         # filters = Data.get(data, 'filters', [])
         # defaults = Data.get(data, 'defaults', [])
-
-        # for idx in range(0, len(files)):
-        #     src = files[idx]['src']
-        #     dst = files[idx]['dst']
+        
+        # for file in files:
+        #     is_template = not file.dir and (str(file.dst).endswith('.j2') or str(file.src).endswith('.j2'))
+        #     dst = Str.before_last(file.dst, '.j2') if is_template else file.dst
             
-        #     is_dir = Validate.is_dir(src)
-        #     dst = Str.start(str(dst).strip(), '/')
-        #     is_template = str(dst).endswith('.j2') or str(src).endswith('.j2')
-        #     dst = Str.before_last(dst, '.j2')
         #     filtered = Validate.filled(filters) and not Validate.str_is_regex(dst, filters, prepare = True)
-        #     exempt = not filtered and Validate.filled(exempts) and not Validate.str_is_regex(dst, exempts, prepare = True)
+        #     exempt = not filtered and Validate.filled(exempts) and Validate.str_is_regex(dst, exempts, prepare = True)
             
         #     if filtered or exempt:
-        #         del files[idx]
         #         continue
 
-        return {'response': {'files': files}}
+        # fs__file = task_vars.get('hostvars', {}).get('localhost', {}).get('fs__file', [])
+        return {'response': {'common_name': Data.get(data, 'common_name', 'ZORT')}}
