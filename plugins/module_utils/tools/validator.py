@@ -3,18 +3,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import 
 from typing import Any, Optional, Dict
 
 class Validator(BaseValidator):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-    
-    def validate(self, document, schema=None, update=False, normalize=True):
-        ...
-    
-    def normalized(self, document, schema=None, always_return_document=False):
-        ...
-
-    errors: list
-    _error: Any
-
     def _validate_path_exists(self, constraint, field, value):
         """{'type': 'boolean'}"""
         if constraint is True and not Validate.path_exists(value):
