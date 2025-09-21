@@ -13,4 +13,5 @@ class FilterModule(object):
             'to_querystring': Filter.to_querystring,
             'to_iterable': Filter.to_iterable,
             'to_safe_json': Filter.to_safe_json,
+            'to_lofs': Filter.to_list_dicts,
         }

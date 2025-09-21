@@ -93,3 +93,16 @@ class Helper:
 
         display = Display()
         display.display(buffer.getvalue())
+    
+    @staticmethod
+    def ts(**kwargs):
+        from datetime import datetime, timezone
+        ts = datetime.now(timezone.utc)
+        mod = kwargs.get('mod', '')
+        
+        if mod in ['str', 'string']:
+            return str(ts.strftime("%Y-%m-%dT%H:%M:%SZ"))
+        elif mod == 'safe':
+            return str(ts.strftime("%Y%m%dT%H%M%SZ"))
+        else:
+            return ts

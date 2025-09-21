@@ -62,26 +62,25 @@ class Filter:
 
         is_prepare = Data.get(kwargs, 'reverse_args', False)
         filter_args = Data.only_with(kwargs, 'recursive', 'list_merge')
-        items = Filter.to_iterable(items)
+        ret = []
 
-        for idx in list(range(0, (len(items) - 1))):
-            pattern = Data.get(items[idx], attribute)
+        for item in Filter.to_iterable(items):
+            pattern = Data.get(item, attribute)
             if not Validate.is_string(pattern) or Validate.blank(pattern):
-                del items[idx]
                 continue
                 
             if is_prepare:
                 pattern = Str.wrap(pattern, '^', '$')
                 
-            if not re.match(rf"{pattern}", data):
-                del items[idx]
+            if re.match(rf"{pattern}", data):
+                ret.append(item)
         
         if Validate.filled(args):
-            items.extend(list(args))
+            ret.extend(list(args))
         
-        items = [Filter.to_safe_json(item) if Validate.is_ansible_mapping(item) else item for item in items]
+        ret = [Filter.to_safe_json(item) if Validate.is_ansible_mapping(item) else item for item in ret]
 
-        return Filter.ansible('ansible.builtin.combine', *items, **dict(filter_args))
+        return Filter.ansible('ansible.builtin.combine', *ret, **dict(filter_args))
     
     # @staticmethod
     # def combine_match(data, patterns, *args, **kwargs):
@@ -205,5 +204,25 @@ class Filter:
         for path in norm_paths:
             if not any(os.path.commonpath([path, existing]) == path for existing in ret):
                 ret.append(path)
+
+        return ret
+    
+    @staticmethod
+    def to_list_dicts(data, defaults={}, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+
+        no_dot = kwargs.get('no_dot', False)
+        ret = []
+
+        for keyIndex in range(0, len(data[list(data.keys())[0]])):
+            new_item = defaults.copy()
+
+            for dataKey in data.keys():
+                if no_dot:
+                    new_item[dataKey] = data[dataKey][keyIndex]
+                else:
+                    Data.set(new_item, dataKey, data[dataKey][keyIndex])
+
+            ret.append(new_item)
 
         return ret
