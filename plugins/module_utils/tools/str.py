@@ -26,6 +26,8 @@ class Str:
             return yaml.safe_load(ret)
         elif as_iterable and Validate.contains(ret, ','):
             return [x for x in ','.split((ret if as_stripped else data)) if x]
+        elif as_iterable:
+            return Filter.to_iterable((ret if as_stripped else data))
         else:
             return Filter.to_iterable(ret if as_stripped else data) if as_iterable else (ret if as_stripped else data)
     

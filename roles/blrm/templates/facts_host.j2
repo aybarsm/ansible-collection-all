@@ -12,8 +12,8 @@
 {%          else %}
 {%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default=[]) %}
 {%          endif %}
-{%          if h_var_suffix is aybarsm.all.filled %}
-{%              set _ = h_var.extend(h_var_suffix) %}
+{%          if h_var_suffix | reject('aybarsm.all.blank') is aybarsm.all.filled %}
+{%              set _ = h_var.extend(h_var_suffix | reject('aybarsm.all.blank')) %}
 {%          endif %}
 {%      endfor %}
 {%      if blrm_var.unique_attr | default('') is aybarsm.all.filled %}

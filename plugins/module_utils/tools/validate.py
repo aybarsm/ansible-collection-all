@@ -303,7 +303,7 @@ class Validate:
                 return Validate.is_dict(parsedData)
             elif type == 'array':
                 return Validate.is_iterable(parsedData)
-            return True
+            return Validate.is_dict(parsedData) or Validate.is_iterable(parsedData)
         except (Exception):
             return False
     

@@ -78,6 +78,8 @@ class Filter:
         
         if Validate.filled(args):
             items.extend(list(args))
+        
+        items = [Filter.to_safe_json(item) if Validate.is_ansible_mapping(item) else item for item in items]
 
         return Filter.ansible('ansible.builtin.combine', *items, **dict(filter_args))
     

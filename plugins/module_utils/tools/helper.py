@@ -54,6 +54,22 @@ class Helper:
         return callback(*args, **kwargs) if Helper.callable_kwargs_name(callback) != None else callback(*args)
     
     @staticmethod
+    def join_paths(*args, **kwargs):
+        import os
+
+        normalize = kwargs.get('normalize', True)
+        
+        args = list(args)
+        for idx in range(0, len(args)):
+            args[idx] = str(args[idx]).strip().rstrip(os.sep).strip()
+
+        ret = os.path.join(*args)
+        if normalize:
+            ret = os.path.normpath(ret)
+
+        return ret
+    
+    @staticmethod
     def realpath(path):
         import os
         return os.path.realpath(path)
