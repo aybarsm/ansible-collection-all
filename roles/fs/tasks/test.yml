@@ -1,9 +1,0 @@
-- name: Run aybarsm.all.fs__test Action
-  become: "{{ item._module.become | default(omit, true) }}"
-  aybarsm.all.fs__test:
-
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  register: fs__exec_test
-  tags: always
-  loop: "{{ fs__copy_test + fs__template_test }}"
-  when: (fs__copy_test | default([]) + fs__template_test | default([])) is aybarsm.all.filled

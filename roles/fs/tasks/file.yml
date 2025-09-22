@@ -1,3 +1,4 @@
+---
 - name: Run ansible.builtin.file Module
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.file:

@@ -159,8 +159,9 @@ class Fs(PluginAction):
         self.reset()
         return actions
 
-    def template(self): 
-        result = self.exec_module('ansible.builtin.template', module_args = self.args('entry'), ignore_unknown_opts = True)
+    def post_test(self):
+        entry = self.args('entry')
+        # result = self.exec_module('ansible.builtin.template', module_args = self.args('entry'), ignore_unknown_opts = True)
         # entry = self.args('entry')
         # module_args = Data.all_except(entry, meta=True, omitted = True)
         # self._action
@@ -247,7 +248,7 @@ class Fs(PluginAction):
                     }
                 },
             }
-        elif op in ['template', 'copy']:
+        elif op in ['post_test']:
             related = {'entry': {'required': True, 'type': 'dict'}}
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')

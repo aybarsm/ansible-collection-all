@@ -1,3 +1,4 @@
+---
 - name: Run ansible.builtin.copy Module
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.copy:

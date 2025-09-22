@@ -1,3 +1,4 @@
+---
 - name: Run ansible.posix.mount Module
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.posix.mount:

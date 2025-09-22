@@ -19,8 +19,8 @@ class ActionModule(ActionBase):
         
         if fs.is_op('actions'):
             ret = {'actions': fs.actions()}
-        elif fs.is_op('template'):
-            ret = {'entry': fs.template()}
+        elif fs.is_op('post_test'):
+            ret = {'entry': fs.post_test()}
         # else:
         #     ret = {'host': fs.host()}
         

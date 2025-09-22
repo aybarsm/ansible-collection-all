@@ -1,3 +1,4 @@
+---
 - name: Run community.general.capabilities Module
   become: "{{ item._module.become | default(omit, true) }}"
   community.general.capabilities:
