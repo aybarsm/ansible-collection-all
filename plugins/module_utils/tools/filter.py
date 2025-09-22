@@ -236,3 +236,41 @@ class Filter:
     def basename(path):
         import os
         return os.path.basename(path)
+
+    @staticmethod
+    def ansible_combine(*args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible.plugins.filter.core import combine
+
+        is_reverse = kwargs.get('reverse', False)
+
+        args = list(args)
+        if is_reverse:
+            args.reverse()
+        
+        args = [Filter.to_safe_json(item) if Validate.is_ansible_mapping(item) else item for item in args]
+        kwargs = Data.all_except(dict(kwargs), 'reverse')
+
+        return combine(*args, **kwargs)
+
+    # @staticmethod
+    # def flatten(data, levels=None, skip_nulls=True):
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+    #     ret = []
+    #     for element in data:
+    #         if skip_nulls and element in (None, 'None', 'null'):
+    #             # ignore null items
+    #             continue
+    #         elif Validate.is_sequence(element):
+    #             if levels is None:
+    #                 ret.extend(Filter.flatten(element, skip_nulls=skip_nulls))
+    #             elif levels >= 1:
+    #                 # decrement as we go down the stack
+    #                 ret.extend(Filter.flatten(element, levels=(int(levels) - 1), skip_nulls=skip_nulls))
+    #             else:
+    #                 ret.append(element)
+    #         else:
+    #             ret.append(element)
+
+    #     return ret

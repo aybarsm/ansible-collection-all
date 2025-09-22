@@ -5,37 +5,21 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.validator import
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.plugin_action import PluginAction
 
-class Fs:
+class Fs(PluginAction):
     _CONF = {
         'req_dirs': {
             'skip': ['/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64', '/mnt', '/media', '/opt', '/proc', '/root', '/run', '/sbin', '/srv', '/sys', '/tmp', '/usr', '/var']
         }
     }
+
     def __init__(self, args, vars):
-        self._vars = vars
-
-        schema = fs__facts_validator_schema(self.vars('groups.all', []))
-        v = Validator(schema) # type: ignore
-        if not v.validate(args) == True: # type: ignore
-            raise AnsibleActionFail(v.errors) # type: ignore
+        super().__init__(args, vars)
         
-        self._args = v.normalized(args) # type: ignore
-        self._entries = []
-        self._meta = {
-            'req_dirs': {},
-            'ph': Helper.placeholder(mod='hash')
-        }
-
-        self._resolve_common()
-        self._resolve_shared('copy')
-        self._resolve_shared('template')
-        self._resolve_shared('file')
-        self._resolve_shared('mount')
-        self._resolve_shared('capabilities')
-        self._resolve_required_directories()
+        self._set_meta('req_dirs', {})
     
-    def _resolve_common(self):
+    def _resolve_common_actions(self):
         for common in self.common():
             hosts = list(set(Filter.to_iterable(common['h'])).intersection(self.play_batch()))
             if Validate.blank(hosts):
@@ -48,32 +32,29 @@ class Fs:
                         raise AnsibleActionFail(f"Source path [{src}] does not exist")
                     is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
                     mod = 'template' if is_template else 'copy'
-                    self._fs_entry('auto', mod, hosts, {'src': src, 'dest': dst})
+                    self._fs_action('auto', mod, hosts, {'src': src, 'dest': dst})
 
-    def _resolve_shared(self, mod):
+    def _resolve_shared_actions(self, mod):
         if not self.mod_eligible(mod):
             return
         
         for host in self.play_batch():
             for item in self.host_role_vars(host, mod, []): # type: ignore
-                self._fs_entry('manual', mod, host, item)
+                self._fs_action('manual', mod, host, item)
     
     def _require_dir(self, path, hosts):
         hosts = Filter.to_iterable(hosts)
         for host in hosts:
-            if host not in self._meta['req_dirs']:
-                self._meta['req_dirs'][host] = []
-            
-            self._meta['req_dirs'][host].append(path)
+            self._append_meta(f'req_dirs.{host}', path)
     
-    def _fs_entry(self, discovery, mod, hosts, item):
+    def _fs_action(self, discovery, mod, hosts, item):
         if mod not in ['copy', 'template', 'file', 'mount', 'capabilities']:
             raise ValueError(f'Invalid [{mod}] mod')
 
         if not self.mod_eligible(mod):
             return
         
-        v = Validator(fs__facts_entry_validator_schema(mod, item), allow_unknown=True) # type: ignore
+        v = Validator(self._get_validation_schema_entry(mod, item), allow_unknown=True) # type: ignore
         if v.validate(item) != True: # type: ignore
             raise AnsibleActionFail(v.errors) # type: ignore
 
@@ -130,14 +111,14 @@ class Fs:
                 if 'test' in entry['_meta']:
                     del entry['_meta']['test']
             
-            self._entries.append(entry)
+            self._append_meta('actions', entry)
 
             if mod in ['copy', 'template', 'mount']:
                 req_dir = dest if mod == 'mount' else Filter.dirname(dest)
                 req_dir = str(req_dir).rstrip('/')
                 self._require_dir(req_dir, host)
     
-    def _resolve_required_directories(self):
+    def _resolve_required_directory_actions(self):
         for host, paths in self.meta('req_dirs', {}).items():
             paths = Filter.top_level_dirs(list(set(paths)))
             if Validate.blank(paths):
@@ -145,42 +126,10 @@ class Fs:
             for path in paths:
                 if path in self.conf('req_dirs.skip', []):
                     continue
-                self._fs_entry('req', 'file', host, {'path': path})
-
-    def _get_value(self, container, key = '', default = None):
-        return Data.get(container, key, default) if Validate.filled(key) else container
-    
-    def host_vars(self, host, key = '', default = None):
-        key = str(Str.start(key, 'hostvars.' + host + '.')).rstrip('.')
-        return self.vars(key, default)
-    
-    def vars(self, key = '', default = None):
-        return self._get_value(self._vars, key, default)
-    
-    def args(self, key = '', default = None):
-        return self._get_value(self._args, key, default)
-    
-    def meta(self, key = '', default = None):
-        return self._get_value(self._meta, key, default)
+                self._fs_action('req', 'file', host, {'path': path})
     
     def conf(self, key = '', default = None):
         return self._get_value(self._CONF, key, default)
-    
-    def host_role_vars(self, host, key, default = None):
-        meta_key = f'hosts.{host}.{key}'
-        if Data.has(self._meta, meta_key):
-            return self.meta(meta_key, default)
-        
-        key = Str.start(key, 'vars.')
-        key = self.args(key, None)
-        if key == None:
-            return default
-        
-        ret = self.host_vars(host, key, default)
-        
-        Data.set(self._meta, meta_key, ret)
-
-        return ret
     
     def path_root(self):
         return self.args('path_root')
@@ -194,11 +143,18 @@ class Fs:
     def common(self):
         return self.args('common', [])
     
-    def play_batch(self):
-        return self.vars('ansible_play_batch')
-    
-    def entries(self):
-        return self._entries
+    def actions(self):
+        if not self._has_meta('actions'):
+            self._resolve_common_actions()
+            self._resolve_shared_actions('copy')
+            self._resolve_shared_actions('template')
+            self._resolve_shared_actions('file')
+            self._resolve_shared_actions('mount')
+            self._resolve_shared_actions('capabilities')
+            self._resolve_required_directory_actions()
+
+        self.reset()
+        return self.meta('actions')
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
@@ -211,12 +167,12 @@ class Fs:
     def mod_eligible(self, mod):
         if Validate.blank(self.meta('tags', [])):
             ansible_tags = list(self.vars('ansible_run_tags', []))
-            fs_tags = list(self.vars(self.args('tags', 'fs__tags'), []))
+            fs_tags = list(self.vars(self.args('tags', 'fs__tags'), [])) #type: ignore
             Data.set(self._meta, 'tags', list(set(ansible_tags + fs_tags)))
 
         if Validate.blank(self.meta('skip_tags', [])):
             ansible_skip_tags = list(self.vars('ansible_skip_tags', []))
-            fs_skip_tags = list(self.vars(self.args('skip_tags', 'fs__skip_tags'), []))
+            fs_skip_tags = list(self.vars(self.args('skip_tags', 'fs__skip_tags'), [])) #type: ignore
             Data.set(self._meta, 'skip_tags', list(set(ansible_skip_tags + fs_skip_tags)))
         
         if 'all' in self.meta('tags', []):
@@ -226,74 +182,86 @@ class Fs:
             return False
             
         return mod in self.meta('tags', [])
-
-def fs__facts_validator_schema(inventory):
-    return {
-        'path_root': {'required': True, 'type': 'string', 'dir_exists': True},
-        'common_name': {'required': False, 'type': 'string', 'default': 'common'},
-        'common': {
-            'required': False,
-            'type': 'list',
-            'schema': {
-                'type': 'dict',
-                'schema': {
-                    'h': {
-                        'required': True,
-                        'anyof': [
-                            {'type': 'string', 'allowed': inventory},
-                            {'type': 'list', 'schema': {'type': 'string', 'allowed': inventory}},
-                        ]
-                    },
-                    'p': {
-                        'type': 'list',
+    
+    def _get_validation_schema_operation(self, args, vars):
+        op = args.get('op', '')
+        ret = {'op': {'required': True, 'type': 'string', 'allowed': [op]}}
+        
+        if op == 'actions':
+            inventory = Data.get(vars, 'groups.all')
+            related = {
+                'path_root': {'required': True, 'type': 'string', 'dir_exists': True},
+                'common_name': {'required': False, 'type': 'string', 'default': 'common'},
+                'common': {
+                    'required': False,
+                    'type': 'list',
+                    'schema': {
+                        'type': 'dict',
                         'schema': {
-                            'anyof': [
-                                {'type': 'string'},
-                                {'type': 'dict'},
-                            ]
+                            'h': {
+                                'required': True,
+                                'anyof': [
+                                    {'type': 'string', 'allowed': inventory},
+                                    {'type': 'list', 'schema': {'type': 'string', 'allowed': inventory}},
+                                ]
+                            },
+                            'p': {
+                                'type': 'list',
+                                'schema': {
+                                    'anyof': [
+                                        {'type': 'string'},
+                                        {'type': 'dict'},
+                                    ]
+                                }
+                            },
                         }
-                    },
-                }
+                    }
+                },
+                'vars': {
+                    'required': False,
+                    'type': 'dict',
+                    'default': {},
+                    'schema': {
+                        'filter': {'required': False, 'type': 'string', 'default': 'fs__filter'},
+                        'exempt': {'required': False, 'type': 'string', 'default': 'fs__exempt'},
+                        'defaults': {'required': False, 'type': 'string', 'default': 'fs__defaults'},
+                        'file': {'required': False, 'type': 'string', 'default': 'fs__file'},
+                        'copy': {'required': False, 'type': 'string', 'default': 'fs__copy'},
+                        'template': {'required': False, 'type': 'string', 'default': 'fs__template'},
+                        'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
+                        'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
+                        'tags': {'required': False, 'type': 'string', 'default': 'fs__tags'},
+                        'skip_tags': {'required': False, 'type': 'string', 'default': 'fs__skip_tags'},
+                    }
+                },
             }
-        },
-        'vars': {
-            'required': False,
-            'type': 'dict',
-            'default': {},
-            'schema': {
-                'filter': {'required': False, 'type': 'string', 'default': 'fs__filter'},
-                'exempt': {'required': False, 'type': 'string', 'default': 'fs__exempt'},
-                'defaults': {'required': False, 'type': 'string', 'default': 'fs__defaults'},
-                'file': {'required': False, 'type': 'string', 'default': 'fs__file'},
-                'copy': {'required': False, 'type': 'string', 'default': 'fs__copy'},
-                'template': {'required': False, 'type': 'string', 'default': 'fs__template'},
-                'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
-                'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
-                'tags': {'required': False, 'type': 'string', 'default': 'fs__tags'},
-                'skip_tags': {'required': False, 'type': 'string', 'default': 'fs__skip_tags'},
-            }
-        },
-    }
-
-def fs__facts_entry_validator_schema(mod, item):
-    if mod == 'copy':
-        schema = {
-            'dest': {'type': 'string', 'required': True},
-        }
-        if not Data.has(item, 'src'):
-            schema['content'] = {'type': 'string', 'required': True}
+        elif op in ['template', 'copy']:
+            related = {}
         else:
-            schema['src'] = {'type': 'string', 'required': True}
-            if not Data.get(item, 'remote_src', False):
-                schema['src']['path exists'] = True
-    elif mod == 'template':
-        schema = {
-            'dest': {'type': 'string', 'required': True},
-            'src': {'type': 'string', 'required': True, 'file exists': True},
-        }
-    else:
-        schema = {
-            'path': {'type': 'string', 'required': True},
-        }
+            raise AnsibleActionFail(f'Unknown operation: {op}')
+        
+        return Filter.ansible_combine(related, ret, recursive = True)
+    
+    @staticmethod
+    def _get_validation_schema_entry(mod, item):
+        if mod == 'copy':
+            schema = {
+                'dest': {'type': 'string', 'required': True},
+            }
+            if not Data.has(item, 'src'):
+                schema['content'] = {'type': 'string', 'required': True}
+            else:
+                schema['src'] = {'type': 'string', 'required': True}
+                if not Data.get(item, 'remote_src', False):
+                    schema['src']['path exists'] = True
+        elif mod == 'template':
+            schema = {
+                'dest': {'type': 'string', 'required': True},
+                'src': {'type': 'string', 'required': True, 'file exists': True},
+            }
+        else:
+            schema = {
+                'path': {'type': 'string', 'required': True},
+            }
 
-    return schema
+        return schema

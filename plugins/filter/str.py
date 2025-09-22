@@ -6,4 +6,5 @@ class FilterModule(object):
         return {
             'str_cli': Str.to_cli,
             'str_tokenize': Str.to_tokens,
+            'str_wrap': Str.wrap,
         }

@@ -29,7 +29,7 @@ class Validate:
     
     @staticmethod
     def is_omitted(data):
-        return Validate.is_string(data) and data.startswith('__omit_place_holder__')
+        return Validate.is_string(data) and str(data).startswith('__omit_place_holder__')
     
     @staticmethod
     def is_defined(data):
@@ -70,6 +70,10 @@ class Validate:
     @staticmethod
     def is_callable(data):
         return callable(data)
+    
+    # @staticmethod
+    # def is_sequence(data, include_strings=False):
+    #     from ansible.module_utils.
     
     @staticmethod
     def is_list_of_dicts(data):
