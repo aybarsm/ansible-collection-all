@@ -15,9 +15,15 @@ class ActionModule(ActionBase):
             fs = self._shared_cache['fs']
             fs.set_op(self, task_vars)
 
+        ret = {}
+        
         if fs.is_op('actions'):
             ret = {'actions': fs.actions()}
-        else:
-            ret = {'host': fs.host()}
+        elif fs.is_op('template'):
+            ret = {'entry': fs.template()}
+        # else:
+        #     ret = {'host': fs.host()}
+        
+        # ret = {}
 
         return {'response': ret}

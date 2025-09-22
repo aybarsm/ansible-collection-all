@@ -14,8 +14,8 @@ class Fs(PluginAction):
         }
     }
 
-    def __init__(self, args, vars):
-        super().__init__(args, vars)
+    def __init__(self, action, vars):
+        super().__init__(action, vars)
         
         self._set_meta('req_dirs', {})
     
@@ -86,7 +86,7 @@ class Fs(PluginAction):
 
             defaults = self.host_role_vars(host, 'defaults', {})
             if Validate.filled(defaults):
-                entry = Filter.combine_match(dest, defaults, '_p', recursive=True).copy()
+                entry = Filter.combine_match(dest, defaults, '_p', recursive=True)
             else:
                 entry = {}
             
@@ -145,6 +145,7 @@ class Fs(PluginAction):
     
     def actions(self):
         if not self._has_meta('actions'):
+            self._set_meta('actions', [])
             self._resolve_common_actions()
             self._resolve_shared_actions('copy')
             self._resolve_shared_actions('template')
@@ -154,9 +155,18 @@ class Fs(PluginAction):
             self._resolve_required_directory_actions()
         
         actions = self.meta('actions').copy()
-        self._set_meta('actions', [])
+        self._forget_meta('actions')
         self.reset()
         return actions
+
+    def template(self): 
+        result = self.exec_module('ansible.builtin.template', module_args = self.args('entry'), ignore_unknown_opts = True)
+        # entry = self.args('entry')
+        # module_args = Data.all_except(entry, meta=True, omitted = True)
+        # self._action
+
+        self.reset()
+        return result
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
@@ -238,7 +248,7 @@ class Fs(PluginAction):
                 },
             }
         elif op in ['template', 'copy']:
-            related = {}
+            related = {'entry': {'required': True, 'type': 'dict'}}
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
         

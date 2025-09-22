@@ -52,8 +52,11 @@ class PluginAction(ABC):
     def _set_meta(self, key, value):
         Data.set(self._meta, key, value)
     
+    def _forget_meta(self, key):
+        Data.forget(self._meta, key)
+    
     def _append_meta(self, key, value):
-        current = self.meta('key', [])
+        current = self.meta(key, [])
         current.append(value) #type: ignore
         Data.set(self._meta, key, current)
     
@@ -77,6 +80,13 @@ class PluginAction(ABC):
             self._set_meta('play.hash', Str.to_md5('|'.join(self._play_hash_parts())))
                            
         return str(self.meta('play.hash'))
+
+    def exec_module(self, module_name, **kwargs):
+        kwargs['module_name'] = module_name
+        kwargs['tmp'] = None
+        kwargs['delete_remote_tmp'] = None
+        kwargs['task_vars'] = self._vars.copy()
+        return self._action._execute_module(**kwargs)
     
     def _play_hash_parts(self):
         if Validate.blank(self.meta('play.hash_parts')):
