@@ -9,89 +9,32 @@
   run_once: true
   tags: always
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       fs__actions: "{{ fs__actions }}"
-#   tags: always
-
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-    fs__copy: "{{ fs__host | selectattr('_meta.mod', 'eq', 'copy') }}"
-    fs__template: "{{ fs__host | selectattr('_meta.mod', 'eq', 'template') }}"
+    fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.blank') }}"
+    fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.filled') }}"
+    fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.blank') }}"
+    fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.filled') }}"
     fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
     fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
   vars:
     fs__host: "{{ fs__actions.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
   tags: always
 
-# - name: Set Host Filesystem Action Facts
-#   ansible.builtin.set_fact:
-#     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-#     fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.blank') }}"
-#     fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.filled') }}"
-#     fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.blank') }}"
-#     fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.filled') }}"
-#     fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
-#     fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
-#   vars:
-#     fs__host: "{{ fs__actions.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
-#   tags: always
+- name: Include File Tasks
+  ansible.builtin.include_tasks:
+    file: file.yml
+    apply:
+      tags: always
+  tags: file, cleanup
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       # fs__exec_template: "{{ fs__exec_template }}"
-#       # fs__facts: "{{ fs__facts }}"
-#       # fs__file: "{{ fs__file }}"
-#       # fs__copy: "{{ fs__copy }}"
-#       # fs__copy_test: "{{ fs__copy_test }}"
-#       # fs__template: "{{ fs__template }}"
-#       fs__actions: "{{ fs__actions }}"
-#       # fs__template_test: "{{ fs__template_test }}"
-#       # fs__mount: "{{ fs__mount }}"
-#       # fs__capabilities: "{{ fs__capabilities }}"
-#       # h_vars.fs__mount: "{{ h_vars.fs__mount }}"
-#   tags: always
-
-# - name: Init Fs Template
-#   aybarsm.all.role_fs:
-#     op: file
-
-#   loop: "{{ fs__file }}"
-#   when: fs__file | default([]) is aybarsm.all.filled
-#   register: fs__exec_file
-#   tags: file, cleanup
-
-# - name: Init Fs Template
-#   aybarsm.all.role_fs:
-#     op: template
-#     entry: "{{ item }}"
-#   loop: "{{ fs__template }}"
-#   when: fs__template | default([]) is aybarsm.all.filled
-#   register: fs__exec_template
-#   tags: template
-
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       fs__exec_template: "{{ fs__exec_template }}"
-#   tags: always
-
-# - name: Include File Tasks
-#   ansible.builtin.include_tasks:
-#     file: file.yml
-#     apply:
-#       tags: always
-#   tags: file, cleanup
-
-# - name: Include Basic Copy Tasks
-#   ansible.builtin.include_tasks:
-#     file: copy.yml
-#     apply:
-#       tags: always
-#   tags: copy
+- name: Include Basic Copy Tasks
+  ansible.builtin.include_tasks:
+    file: copy.yml
+    apply:
+      tags: always
+  tags: copy
 
 - name: Include Basic Template Tasks
   ansible.builtin.include_tasks:
@@ -100,22 +43,28 @@
       tags: always
   tags: template
 
-# - name: Include Test Tasks
-#   ansible.builtin.include_tasks:
-#     file: "test/{{ item._meta.mod }}_{{ item._role.test._module.name }}.yml"
-#     apply:
-#       tags: always
-#   loop: "{{ fs__copy_test + fs__template_test }}"
-#   when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
-#   tags: copy, template
-#   # no_log: true
+- name: Include Test Tasks
+  ansible.builtin.include_tasks:
+    file: "test/{{ item._meta.mod }}_{{ item._meta.test._module }}.yml"
+    apply:
+      tags: always
+  loop: "{{ fs__copy_test + fs__template_test }}"
+  when: (fs__copy_test + fs__template_test) is aybarsm.all.filled
+  tags: copy, template
 
-# - name: Include Mount Tasks
-#   ansible.builtin.include_tasks:
-#     file: mount.yml
-#     apply:
-#       tags: always
-#   tags: mount
+- name: Include Mount Tasks
+  ansible.builtin.include_tasks:
+    file: mount.yml
+    apply:
+      tags: always
+  tags: mount
+
+- name: Include Capabilities Tasks
+  ansible.builtin.include_tasks:
+    file: capabilities.yml
+    apply:
+      tags: always
+  tags: capabilities
 
 # - name: Set Filesystem Handler Facts
 #   ansible.builtin.set_fact:
@@ -124,14 +73,6 @@
 #     __fs__handlers_generic: "{{ ((fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([])) + (fs__exec_mount.results | default([]))) | aybarsm.all.dq('changed a.b.truthy && item._meta.handler a.b.truthy') | map(attribute='item._role.handler') }}"
 
 #   tags: always
-
-# # - name: Debug
-# #   ansible.builtin.debug:
-# #     msg:
-# #       # __fs__handlers_test: "{{ __fs__handlers_test | default('na') }}"
-# #       # handler__role: "{{ handler__role | default('na') }}"
-# #       __fs__test_results: "{{ __fs__test_results | default('na') }}"
-# #   tags: always
 
 # - name: Include aybars.all.handler Role
 #   ansible.builtin.include_role:

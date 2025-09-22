@@ -1,15 +1,7 @@
 ---
 - name: Filesystem Test Template-Command
   tags: always
-  ignore_errors: true
   block:
-    # - name: Run ansible.builtin.stat Module
-    #   become: "{{ item._module.become | default(omit, true) }}"
-    #   ansible.builtin.stat:
-    #     path: "{{ item.dest }}"
-    #   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-    #   register: fs__exec_test_stat
-
     - name: Run ansible.builtin.template Module
       become: "{{ item._module.become | default(omit, true) }}"
       ansible.builtin.template:
@@ -39,7 +31,7 @@
         variable_end_string: "{{ item.variable_end_string | default(omit) }}"
         variable_start_string: "{{ item.variable_start_string | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_deploy
+      register: fs__exec_test_template_command_deploy
 
     - name: Run ansible.builtin.command Module For Test
       become: "{{ item._role.test._module.become | default(omit, true) }}"
@@ -55,9 +47,12 @@
         stdin_add_newline: "{{ item._role.test.stdin_add_newline | default(omit) }}"
         strip_empty_ends: "{{ item._role.test.strip_empty_ends | default(omit) }}"
       delegate_to: "{{ item._role.test._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_test
-      failed_when: fs__exec_test_test.rc | default(1) != 0
-  
+      register: fs__exec_test_template_command_test
+      when: fs__exec_test_template_command_deploy is changed
+      failed_when: false
+      # failed_when: fs__exec_test_test.rc | default(1) != 0
+      # noqa no-handler
+
   always:
     - name: Include Test Results Tasks
       ansible.builtin.include_tasks:

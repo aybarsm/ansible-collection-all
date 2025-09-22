@@ -1,43 +1,9 @@
 ---
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       fs__exec_test_deploy: "{{ fs__exec_test_deploy }}"
-#   tags: always
-
-- name: Set Filesystem Post-Test Facts
-  ansible.builtin.set_fact:
-    __fs__test_item_restore_src: "{{ item_restore }}"
-    __fs__test_item_restore_dest: "{{ item_dest }}"
-    __fs__test_item_delete_artifect: "{{ item_delete_artifect }}"
-    __fs__handlers_test: "{{ ((__fs__handlers_test | default([])) + [item._role.handler]) if is_exec_handler else __fs__handlers_test | default([]) }}"
-    # __fs__test_results: "{{ ((__fs__test_results | default([])) + [test_results]) }}"
-  vars:
-    item_dest: "{{ fs__exec_test_deploy.dest }}"
-    item_backup_file: "{{ fs__exec_test_deploy.backup_file | default('') }}"
-    has_backup_file: "{{ item_backup_file is aybarsm.all.filled }}"
-    is_changed: "{{ fs__exec_test_deploy is changed }}"
-    is_test_successful: "{{ fs__exec_test_test is success }}"
-    has_no_backup_request: "{{ not (item.backup | default(false)) }}"
-    is_exec_restore: "{{ has_backup_file and is_changed and not is_test_successful }}"
-    item_restore: "{{ item_backup_file if is_exec_restore else '' }}"
-    is_exec_delete_unsuccessful: "{{ is_changed and not is_test_successful }}"
-    is_exec_delete_nonbackup: "{{ has_backup_file and has_no_backup_request and is_changed and is_test_successful }}"
-    item_delete_artifect: "{{ item_backup_file if is_exec_restore or is_exec_delete_nonbackup else (item_dest if is_exec_delete_unsuccessful else '') }}"
-    is_exec_handler: "{{ item._meta.handler and is_changed and is_test_successful }}"
-    test_results:
-      item_dest: "{{ item_dest }}"
-      item_backup_file: "{{ item_backup_file }}"
-      has_backup_file: "{{ has_backup_file }}"
-      item_restore: "{{ item_restore }}"
-      item_delete_artifect: "{{ item_delete_artifect }}"
-      has_no_backup_request: "{{ has_no_backup_request }}"
-      is_changed: "{{ is_changed }}"
-      is_test_successful: "{{ is_test_successful }}"
-      is_exec_restore: "{{ is_exec_restore }}"
-      is_exec_delete_nonbackup: "{{ is_exec_delete_nonbackup }}"
-      is_exec_delete_unsuccessful: "{{ is_exec_delete_unsuccessful }}"
-      is_exec_handler: "{{ is_exec_handler }}"
+- name: FS Post Test
+  aybarsm.all.role_fs:
+    op: post_test
+    entry: "{{ item }}"
+  register: fs__post_test
   tags: always
 
 - name: Restore Backup File on Test Failure
