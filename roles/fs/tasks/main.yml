@@ -8,10 +8,31 @@
   run_once: true
   tags: always
 
+- name: Set Host Filesystem Action Facts
+  ansible.builtin.set_fact:
+    fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
+    fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test.module a.a.blank') }}"
+    fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test.module a.a.filled') }}"
+    fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test.module a.a.blank') }}"
+    fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test.module a.a.filled') }}"
+    fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
+    fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
+  vars:
+    fs__host: "{{ fs__facts.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
+  tags: always
+
 - name: Debug
   ansible.builtin.debug:
     msg:
-      fs__facts: "{{ fs__facts }}"
+      # fs__facts: "{{ fs__facts }}"
+      fs__file: "{{ fs__file }}"
+      fs__copy: "{{ fs__copy }}"
+      fs__copy_test: "{{ fs__copy_test }}"
+      fs__template: "{{ fs__template }}"
+      fs__template_test: "{{ fs__template_test }}"
+      fs__mount: "{{ fs__mount }}"
+      fs__capabilities: "{{ fs__capabilities }}"
+      # h_vars.fs__mount: "{{ h_vars.fs__mount }}"
   tags: always
 
 # - name: Find Files
@@ -54,12 +75,12 @@
 # #       fs__template_test: "{{ fs__template_test }}"
 # #   tags: always
 
-# - name: Include File Tasks
-#   ansible.builtin.include_tasks:
-#     file: file.yml
-#     apply:
-#       tags: always
-#   tags: file, cleanup
+- name: Include File Tasks
+  ansible.builtin.include_tasks:
+    file: file.yml
+    apply:
+      tags: always
+  tags: file, cleanup
 
 # - name: Include Basic Copy Tasks
 #   ansible.builtin.include_tasks:

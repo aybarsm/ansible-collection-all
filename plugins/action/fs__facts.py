@@ -8,4 +8,4 @@ class ActionModule(ActionBase):
         
         fs = Fs(self._task.args.copy(), task_vars)
 
-        return {'response': {'entires': fs.entries()}}
+        return {'response': {'actions': fs.entries()}}

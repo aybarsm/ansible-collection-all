@@ -1,4 +1,3 @@
-from multiprocessing import Value
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
@@ -6,9 +5,13 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.validator import
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
-from pathlib import Path
 
 class Fs:
+    _CONF = {
+        'req_dirs': {
+            'skip': ['/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64', '/mnt', '/media', '/opt', '/proc', '/root', '/run', '/sbin', '/srv', '/sys', '/tmp', '/usr', '/var']
+        }
+    }
     def __init__(self, args, vars):
         self._vars = vars
 
@@ -20,16 +23,17 @@ class Fs:
         self._args = v.normalized(args) # type: ignore
         self._entries = []
         self._meta = {
-            'dirs': {},
+            'req_dirs': {},
             'ph': Helper.placeholder(mod='hash')
         }
 
         self._resolve_common()
-        # self._resolve_shared('copy')
-        # self._resolve_shared('template')
-        # self._resolve_shared('file')
-        # self._resolve_shared('mount')
-        # self._resolve_shared('capabilities')
+        self._resolve_shared('copy')
+        self._resolve_shared('template')
+        self._resolve_shared('file')
+        self._resolve_shared('mount')
+        self._resolve_shared('capabilities')
+        self._resolve_required_directories()
     
     def _resolve_common(self):
         for common in self.common():
@@ -57,10 +61,10 @@ class Fs:
     def _require_dir(self, path, hosts):
         hosts = Filter.to_iterable(hosts)
         for host in hosts:
-            if host not in self._meta['dirs']:
-                self._meta['dirs'][host] = []
+            if host not in self._meta['req_dirs']:
+                self._meta['req_dirs'][host] = []
             
-            self._meta['dirs'][host].append(path)
+            self._meta['req_dirs'][host].append(path)
     
     def _fs_entry(self, discovery, mod, hosts, item):
         if mod not in ['copy', 'template', 'file', 'mount', 'capabilities']:
@@ -73,6 +77,7 @@ class Fs:
         if v.validate(item) != True: # type: ignore
             raise AnsibleActionFail(v.errors) # type: ignore
 
+        is_req = mod == 'file' and discovery == 'req'
         src = Data.get(item, 'src', '')
         dest = Data.get(item, 'dest', '')
 
@@ -81,14 +86,6 @@ class Fs:
             dest = (Str.start(str(dest).strip(), '/'))
             if mod == 'template':
                 dest = Str.before_last(dest, '.j2')
-            # elif not Data.has(item, 'content') and Validate.is_dir(src):
-            #     for f in Path(src).rglob("*"):
-            #         pass_item = item.copy()
-            #         Data.set(pass_item, '_meta.ph', self.meta('ph', ''))
-            #         pass_item['src'] = f.resolve()
-            #         pass_item['dest'] = Helper.join_paths(dest, str(f.relative_to(src)))
-            #         self._require_dir(Filter.dirname(pass_item['src']), hosts)
-            #         self._fs_entry(discovery, hosts, mod, pass_item)
         else:
             dest = Data.get(item, 'path', '')
         
@@ -99,16 +96,16 @@ class Fs:
         
         for host in Filter.to_iterable(hosts):
             filter = self.host_role_vars(host, 'filter', {})
-            if Validate.filled(filter) and not Validate.str_is_regex(dest, filter, prepare = True):
+            if not is_req and Validate.filled(filter) and not Validate.str_is_regex(dest, filter, prepare = True):
                 continue
             
             exempt = self.host_role_vars(host, 'exempt', {})
-            if Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
+            if not is_req and Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
                 continue
 
             defaults = self.host_role_vars(host, 'defaults', {})
             if Validate.filled(defaults):
-                entry = Filter.combine_match(dest, defaults, '_p', recursive=True)
+                entry = Filter.combine_match(dest, defaults, '_p', recursive=True).copy()
             else:
                 entry = {}
             
@@ -125,6 +122,14 @@ class Fs:
             entry_meta = meta.copy()
             entry_meta['host'] = host
             entry['_meta'] = Filter.ansible('ansible.builtin.combine', Data.get(entry, '_meta', {}), entry_meta, recursive=True)
+            if is_req:
+                entry['state'] = 'directory'
+                entry['recurse'] = True
+                if 'handler' in entry['_meta']:
+                    del entry['_meta']['handler']
+                if 'test' in entry['_meta']:
+                    del entry['_meta']['test']
+            
             self._entries.append(entry)
 
             if mod in ['copy', 'template', 'mount']:
@@ -133,12 +138,14 @@ class Fs:
                 self._require_dir(req_dir, host)
     
     def _resolve_required_directories(self):
-        for host, paths in self.meta('dirs', {}).items():
+        for host, paths in self.meta('req_dirs', {}).items():
             paths = Filter.top_level_dirs(list(set(paths)))
             if Validate.blank(paths):
                 continue
             for path in paths:
-                self._fs_entry('req', 'file', )
+                if path in self.conf('req_dirs.skip', []):
+                    continue
+                self._fs_entry('req', 'file', host, {'path': path})
 
     def _get_value(self, container, key = '', default = None):
         return Data.get(container, key, default) if Validate.filled(key) else container
@@ -155,6 +162,9 @@ class Fs:
     
     def meta(self, key = '', default = None):
         return self._get_value(self._meta, key, default)
+    
+    def conf(self, key = '', default = None):
+        return self._get_value(self._CONF, key, default)
     
     def host_role_vars(self, host, key, default = None):
         meta_key = f'hosts.{host}.{key}'
