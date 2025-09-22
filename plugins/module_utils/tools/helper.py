@@ -106,3 +106,22 @@ class Helper:
             return str(ts.strftime("%Y%m%dT%H%M%SZ"))
         else:
             return ts
+    
+    @staticmethod
+    def placeholder(randLen = 32, **kwargs):
+        import string, random, math
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        now = Helper.ts()
+
+        ret = str('|'.join([
+            ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(math.ceil(randLen/2))),
+            now.strftime("%Y-%m-%dT%H:%M:%S") + f".{now.microsecond * 1000:09d}Z", #type: ignore
+            ''.join(random.choice(string.ascii_uppercase + string.ascii_lowercase + string.digits) for _ in range(math.floor(randLen/2)))
+        ]))
+
+        mod = kwargs.get('mod', '')
+        
+        if mod in ['hash', 'hashed']:
+            return Str.to_md5(ret)
+        else:
+            return ret

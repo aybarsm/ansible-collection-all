@@ -1,3 +1,4 @@
+from multiprocessing import Value
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
@@ -12,15 +13,23 @@ class Fs:
         self._vars = vars
 
         schema = fs__facts_validator_schema(self.vars('groups.all', []))
-        v = Validator(schema)
-        if not v.validate(args) == True:
+        v = Validator(schema) # type: ignore
+        if not v.validate(args) == True: # type: ignore
             raise AnsibleActionFail(v.errors) # type: ignore
         
-        self._args = v.normalized(args)
+        self._args = v.normalized(args) # type: ignore
         self._entries = []
-        self._meta = {}
+        self._meta = {
+            'dirs': {},
+            'ph': Helper.placeholder(mod='hash')
+        }
 
         self._resolve_common()
+        # self._resolve_shared('copy')
+        # self._resolve_shared('template')
+        # self._resolve_shared('file')
+        # self._resolve_shared('mount')
+        # self._resolve_shared('capabilities')
     
     def _resolve_common(self):
         for common in self.common():
@@ -32,65 +41,104 @@ class Fs:
                 for src, dst in src_base.items():
                     src = Helper.join_paths(self.common_dir(), src)
                     if not Validate.path_exists(src):
-                        raise AnsibleActionFail(f"Source file [{src}] does not exist")
-                    self._fs_entry(src, dst, hosts, 'auto')
-                        
-    
-    def _fs_entry(self, src, dst, hosts, discovery, mod = None):
-        src = str(src)
-        is_dir = Validate.is_dir(src)
-        
-        if is_dir:
-            for f in Path(src).rglob("*"):
-                self._fs_entry(f.resolve(), Helper.join_paths(dst, str(f.relative_to(src))), hosts, discovery, mod)
+                        raise AnsibleActionFail(f"Source path [{src}] does not exist")
+                    is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
+                    mod = 'template' if is_template else 'copy'
+                    self._fs_entry('auto', mod, hosts, {'src': src, 'dest': dst})
+
+    def _resolve_shared(self, mod):
+        if not self.mod_eligible(mod):
             return
-
-        dst = (Str.start(str(dst).strip(), '/'))
-        is_template = not is_dir and (str(dst).endswith('.j2') or str(src).endswith('.j2'))
-        dst = Str.before_last(dst, '.j2') if is_template else dst
-
-        hosts = Filter.to_iterable(hosts)
         
-        if not mod:
-            if is_template:
-                mod = 'template'
-            elif not is_dir:
-                mod = 'copy'
-            elif is_dir:
-                mod = 'file'
-            else:
-                raise AnsibleActionFail('Mod could not be resolved')
+        for host in self.play_batch():
+            for item in self.host_role_vars(host, mod, []): # type: ignore
+                self._fs_entry('manual', mod, host, item)
+    
+    def _require_dir(self, path, hosts):
+        hosts = Filter.to_iterable(hosts)
+        for host in hosts:
+            if host not in self._meta['dirs']:
+                self._meta['dirs'][host] = []
+            
+            self._meta['dirs'][host].append(path)
+    
+    def _fs_entry(self, discovery, mod, hosts, item):
+        if mod not in ['copy', 'template', 'file', 'mount', 'capabilities']:
+            raise ValueError(f'Invalid [{mod}] mod')
 
         if not self.mod_eligible(mod):
-            return        
+            return
+        
+        v = Validator(fs__facts_entry_validator_schema(mod, item), allow_unknown=True) # type: ignore
+        if v.validate(item) != True: # type: ignore
+            raise AnsibleActionFail(v.errors) # type: ignore
+
+        src = Data.get(item, 'src', '')
+        dest = Data.get(item, 'dest', '')
+
+        if mod in ['copy', 'template']:
+            src = str(src)
+            dest = (Str.start(str(dest).strip(), '/'))
+            if mod == 'template':
+                dest = Str.before_last(dest, '.j2')
+            # elif not Data.has(item, 'content') and Validate.is_dir(src):
+            #     for f in Path(src).rglob("*"):
+            #         pass_item = item.copy()
+            #         Data.set(pass_item, '_meta.ph', self.meta('ph', ''))
+            #         pass_item['src'] = f.resolve()
+            #         pass_item['dest'] = Helper.join_paths(dest, str(f.relative_to(src)))
+            #         self._require_dir(Filter.dirname(pass_item['src']), hosts)
+            #         self._fs_entry(discovery, hosts, mod, pass_item)
+        else:
+            dest = Data.get(item, 'path', '')
         
         meta = {
-            'src': src,
-            'dst': dst,
             'mod': mod,
             'discovery': discovery,
-            'dir': is_dir, 
-            'hosts': hosts,
         }
         
-        for host in hosts:
+        for host in Filter.to_iterable(hosts):
             filter = self.host_role_vars(host, 'filter', {})
-            if Validate.filled(filter) and not Validate.str_is_regex(dst, filter, prepare = True):
+            if Validate.filled(filter) and not Validate.str_is_regex(dest, filter, prepare = True):
                 continue
             
             exempt = self.host_role_vars(host, 'exempt', {})
-            if Validate.filled(exempt) and Validate.str_is_regex(dst, exempt, prepare = True):
+            if Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
                 continue
 
             defaults = self.host_role_vars(host, 'defaults', {})
             if Validate.filled(defaults):
-                entry = Filter.combine_match(dst, defaults, '_p', recursive=True)
+                entry = Filter.combine_match(dest, defaults, '_p', recursive=True)
             else:
                 entry = {}
+            
+            if mod == 'template':
+                entry['dest'] = dest
+                entry['src'] = src
+            elif mod == 'copy':
+                entry['dest'] = dest
+                if not Data.has(entry, 'content'):
+                    entry['src'] = src
+            else:
+                entry['path'] = dest
 
-            entry['_meta'] = meta.copy()
-
+            entry_meta = meta.copy()
+            entry_meta['host'] = host
+            entry['_meta'] = Filter.ansible('ansible.builtin.combine', Data.get(entry, '_meta', {}), entry_meta, recursive=True)
             self._entries.append(entry)
+
+            if mod in ['copy', 'template', 'mount']:
+                req_dir = dest if mod == 'mount' else Filter.dirname(dest)
+                req_dir = str(req_dir).rstrip('/')
+                self._require_dir(req_dir, host)
+    
+    def _resolve_required_directories(self):
+        for host, paths in self.meta('dirs', {}).items():
+            paths = Filter.top_level_dirs(list(set(paths)))
+            if Validate.blank(paths):
+                continue
+            for path in paths:
+                self._fs_entry('req', 'file', )
 
     def _get_value(self, container, key = '', default = None):
         return Data.get(container, key, default) if Validate.filled(key) else container
@@ -117,6 +165,7 @@ class Fs:
         key = self.args(key, None)
         if key == None:
             return default
+        
         ret = self.host_vars(host, key, default)
         
         Data.set(self._meta, meta_key, ret)
@@ -140,6 +189,14 @@ class Fs:
     
     def entries(self):
         return self._entries
+    
+    def handler_eligible(self, entry):
+        op_name = Data.get(entry, '_meta.handler.module', '')
+        return op_name in ['command', 'shell', 'service', 'systemd_service', 'reboot', 'debug']
+
+    def test_eligible(self, entry):
+        op_name = Data.get(entry, '_meta.test.module', '')
+        return op_name in ['command', 'shell']
     
     def mod_eligible(self, mod):
         if Validate.blank(self.meta('tags', [])):
@@ -207,3 +264,26 @@ def fs__facts_validator_schema(inventory):
             }
         },
     }
+
+def fs__facts_entry_validator_schema(mod, item):
+    if mod == 'copy':
+        schema = {
+            'dest': {'type': 'string', 'required': True},
+        }
+        if not Data.has(item, 'src'):
+            schema['content'] = {'type': 'string', 'required': True}
+        else:
+            schema['src'] = {'type': 'string', 'required': True}
+            if not Data.get(item, 'remote_src', False):
+                schema['src']['path exists'] = True
+    elif mod == 'template':
+        schema = {
+            'dest': {'type': 'string', 'required': True},
+            'src': {'type': 'string', 'required': True, 'file exists': True},
+        }
+    else:
+        schema = {
+            'path': {'type': 'string', 'required': True},
+        }
+
+    return schema

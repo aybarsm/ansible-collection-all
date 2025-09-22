@@ -226,3 +226,13 @@ class Filter:
             ret.append(new_item)
 
         return ret
+    
+    @staticmethod
+    def dirname(path):
+        import os
+        return os.path.dirname(path)
+
+    @staticmethod
+    def basename(path):
+        import os
+        return os.path.basename(path)
