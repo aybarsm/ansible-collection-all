@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
 import tempfile
+from typing import Optional
+from ansible.plugins.action import ActionBase
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
@@ -12,7 +14,7 @@ class PluginAction(ABC):
         self._meta = {}
         self._vars = {}
         self._args = {}
-        self._action = None
+        self._action: Optional[ActionBase] = None
         self.set_op(action, vars)
     
     def _get_value(self, container, key = '', default = None):

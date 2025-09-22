@@ -12,21 +12,41 @@
 # - name: Set Host Filesystem Action Facts
 #   ansible.builtin.set_fact:
 #     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-#     fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.blank') }}"
-#     fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.filled') }}"
-#     fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.blank') }}"
-#     fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.filled') }}"
+#     fs__copy: "{{ fs__host | selectattr('_meta.mod', 'eq', 'copy') }}"
+#     fs__template: "{{ fs__host | selectattr('_meta.mod', 'eq', 'template') }}"
 #     fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
 #     fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
 #   vars:
 #     fs__host: "{{ fs__facts.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
 #   tags: always
 
+- name: Set Host Filesystem Action Facts
+  ansible.builtin.set_fact:
+    fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
+    fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.blank') }}"
+    fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.filled') }}"
+    fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.blank') }}"
+    fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.filled') }}"
+    fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
+    fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
+  vars:
+    fs__host: "{{ fs__facts.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
+  tags: always
+
 - name: Init Fs Template
   aybarsm.all.role_fs:
-    op: template
-  register: fs__exec_template
-  tags: always
+    op: file
+
+  loop: "{{ fs__file }}"
+  when: fs__file | default([]) is aybarsm.all.filled
+  register: fs__exec_file
+  tags: file, cleanup
+
+# - name: Init Fs Template
+#   aybarsm.all.role_fs:
+#     op: template
+#   register: fs__exec_template
+#   tags: always
 
 - name: Debug
   ansible.builtin.debug:

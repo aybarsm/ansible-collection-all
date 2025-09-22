@@ -36,7 +36,7 @@
         validate: "{{ item.validate | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
       register: fs__exec_test_deploy
-        
+
     - name: Run ansible.builtin.command Module For Test
       become: "{{ item._role.test._module.become | default(omit, true) }}"
       ansible.builtin.command:
@@ -53,7 +53,7 @@
       delegate_to: "{{ item._role.test._module.delegate_to | default(omit, true) }}"
       register: fs__exec_test_test
       failed_when: fs__exec_test_test.rc | default(1) != 0
-  
+
   always:
     - name: Include Test Results Tasks
       ansible.builtin.include_tasks:

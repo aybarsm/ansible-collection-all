@@ -152,9 +152,11 @@ class Fs(PluginAction):
             self._resolve_shared_actions('mount')
             self._resolve_shared_actions('capabilities')
             self._resolve_required_directory_actions()
-
+        
+        actions = self.meta('actions').copy()
+        self._set_meta('actions', [])
         self.reset()
-        return self.meta('actions')
+        return actions
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
