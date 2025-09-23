@@ -6,6 +6,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import He
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.plugin_action import PluginAction
+from pathlib import Path
 
 class Fs(PluginAction):
     _CONF = {
@@ -18,6 +19,57 @@ class Fs(PluginAction):
         super().__init__(action, vars)
         
         self._set_meta('req_dirs', {})
+    
+    def actions(self):
+        if not self._has_meta('actions'):
+            self._set_meta('actions', [])
+            self._resolve_common_actions()
+            self._resolve_static_actions()
+            self._resolve_shared_actions('copy')
+            self._resolve_shared_actions('template')
+            self._resolve_shared_actions('file')
+            self._resolve_shared_actions('mount')
+            self._resolve_shared_actions('capabilities')
+            self._resolve_required_directory_actions()
+        
+        actions = self.meta('actions').copy()
+        self._forget_meta('actions')
+        self.reset()
+        return actions
+
+    def post_test(self):
+        entry = self.args('entry')
+        deploy = self.args('deploy')
+        test = self.args('test')
+        ret = {}
+        
+        backup_file = Data.get(deploy, 'backup_file')
+        if Validate.filled(backup_file) and not Data.get(entry, 'backup', False):
+            ret['delete'] = {
+                'path': backup_file,
+            }
+
+        dest = Data.get(deploy, 'dest')
+        if Data.get(test, 'rc') == 0:
+            if Validate.filled(Data.get(entry, '_meta.handler._module.name')):
+                handler = Data.get(entry, '_meta.handler')
+                self._append_meta(f'handlers.{self.host()}', handler)
+        else:
+            if Validate.filled(backup_file):
+                ret['restore'] = {
+                    'src': backup_file,
+                    'dest': dest
+                }
+            else:
+                ret['delete'] = {
+                    'path': dest,
+                }
+
+        self.reset()
+        return ret
+
+    # def handlers(self):
+    #     for host in self.play_batch():
     
     def _resolve_common_actions(self):
         for common in self.common():
@@ -33,6 +85,18 @@ class Fs(PluginAction):
                     is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
                     mod = 'template' if is_template else 'copy'
                     self._fs_action('auto', mod, hosts, {'src': src, 'dest': dst})
+    
+    def _resolve_static_actions(self):
+        for host in self.play_batch():
+            src = Helper.join_paths(self.path_root(), host)
+            if Validate.dir_exists(src):
+                for f in Path(src).rglob("*"):
+                    if f.is_dir():
+                        continue
+                    
+                    is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
+                    mod = 'template' if is_template else 'copy'
+                    self._fs_action('auto', mod, host, {'src': str(f.resolve()), 'dest': str(f.relative_to(src))})
 
     def _resolve_shared_actions(self, mod):
         if not self.mod_eligible(mod):
@@ -76,12 +140,20 @@ class Fs(PluginAction):
         }
         
         for host in Filter.to_iterable(hosts):
-            filter = self.host_role_vars(host, 'filter', {})
-            if not is_req and Validate.filled(filter) and not Validate.str_is_regex(dest, filter, prepare = True):
+            filters = self.host_role_vars(host, 'filter', {})
+
+            if not is_req and Validate.filled(filters) and not Validate.str_is_regex(dest, filters, prepare = True):
                 continue
             
             exempt = self.host_role_vars(host, 'exempt', {})
             if not is_req and Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
+                if Validate.filled(src) and Validate.file_exists(src):
+                    dir_dest = Filter.dirname(dest)
+                    dir_filtered = Validate.filled(filters) and not Validate.str_is_regex(dir_dest, filters, prepare = True)
+                    dir_exempt = Validate.filled(exempt) and Validate.str_is_regex(dir_dest, exempt, prepare = True)
+                    if dir_filtered == False and dir_exempt == False:
+                        self._require_dir(dir_dest, host)
+
                 continue
 
             defaults = self.host_role_vars(host, 'defaults', {})
@@ -128,6 +200,10 @@ class Fs(PluginAction):
                     continue
                 self._fs_action('req', 'file', host, {'path': path})
     
+    @staticmethod
+    def _is_filtered(data, filters, **kwargs):
+        return Validate.filled(filters) and not Validate.str_is_regex(data, filters, **kwargs)
+
     def conf(self, key = '', default = None):
         return self._get_value(self._CONF, key, default)
     
@@ -143,31 +219,10 @@ class Fs(PluginAction):
     def common(self):
         return self.args('common', [])
     
-    def actions(self):
-        if not self._has_meta('actions'):
-            self._set_meta('actions', [])
-            self._resolve_common_actions()
-            self._resolve_shared_actions('copy')
-            self._resolve_shared_actions('template')
-            self._resolve_shared_actions('file')
-            self._resolve_shared_actions('mount')
-            self._resolve_shared_actions('capabilities')
-            self._resolve_required_directory_actions()
-        
-        actions = self.meta('actions').copy()
-        self._forget_meta('actions')
-        self.reset()
-        return actions
-
-    def post_test(self):
-        entry = self.args('entry')
-        # result = self.exec_module('ansible.builtin.template', module_args = self.args('entry'), ignore_unknown_opts = True)
-        # entry = self.args('entry')
-        # module_args = Data.all_except(entry, meta=True, omitted = True)
-        # self._action
-
-        self.reset()
-        return result
+    def run_handlers_host(self, host = None):
+        if Validate.blank(host):
+            host = self.host()
+        return self.host_vars(host, self.args('vars.run_handlers', 'fs__run_handlers'), False) == True
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
@@ -245,11 +300,50 @@ class Fs(PluginAction):
                         'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
                         'tags': {'required': False, 'type': 'string', 'default': 'fs__tags'},
                         'skip_tags': {'required': False, 'type': 'string', 'default': 'fs__skip_tags'},
+                        'run_handlers': {'required': False, 'type': 'string', 'default': 'fs__run_handlers'},
                     }
                 },
             }
         elif op in ['post_test']:
-            related = {'entry': {'required': True, 'type': 'dict'}}
+            related = {
+                'entry': {'required': True, 'type': 'dict'},
+                'deploy': {
+                    'required': True,
+                    'type': 'dict',
+                    'allow_unknown': True,
+                    'schema': {
+                        'changed': {'required': True, 'type': 'boolean'},
+                        'failed': {'required': True, 'type': 'boolean'},
+                        'skipped': {'required': False, 'type': 'boolean', 'default': False},
+                    }
+                },
+                'test': {
+                    'required': True,
+                    'type': 'dict',
+                    'allow_unknown': True,
+                    'schema': {
+                        'changed': {'required': True, 'type': 'boolean'},
+                        'failed': {'required': True, 'type': 'boolean'},
+                        'skipped': {'required': False, 'type': 'boolean', 'default': False},
+                        'rc': {'required': True, 'type': 'integer'},
+                    }
+                }
+            }
+        elif op in ['handlers']:
+            related = {
+                'vars': {
+                    'required': False,
+                    'type': 'dict',
+                    'default': {},
+                    'schema': {
+                        'file': {'required': False, 'type': 'string', 'default': 'fs__exec_file'},
+                        'copy': {'required': False, 'type': 'string', 'default': 'fs__exec_copy'},
+                        'template': {'required': False, 'type': 'string', 'default': 'fs__exec_template'},
+                        'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
+                        'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
+                    }
+                },
+            }
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
         

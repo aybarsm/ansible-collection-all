@@ -18,12 +18,10 @@ class ActionModule(ActionBase):
         ret = {}
         
         if fs.is_op('actions'):
-            ret = {'actions': fs.actions()}
+            ret = fs.actions()
         elif fs.is_op('post_test'):
-            ret = {'entry': fs.post_test()}
-        # else:
-        #     ret = {'host': fs.host()}
-        
-        # ret = {}
+            ret = fs.post_test()
+        elif fs.is_op('handlers'):
+            ret = fs.handlers()
 
         return {'response': ret}

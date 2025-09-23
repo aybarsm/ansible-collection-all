@@ -80,6 +80,9 @@ class PluginAction(ABC):
             self._set_meta('play.hash', Str.to_md5('|'.join(self._play_hash_parts())))
                            
         return str(self.meta('play.hash'))
+    
+    def is_check_mode(self):
+        return self.vars('ansible_check_mode', False)
 
     def exec_module(self, module_name, **kwargs):
         kwargs['module_name'] = module_name

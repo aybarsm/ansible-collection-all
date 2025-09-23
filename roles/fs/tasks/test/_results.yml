@@ -3,25 +3,35 @@
   aybarsm.all.role_fs:
     op: post_test
     entry: "{{ item }}"
-  register: fs__post_test
+    deploy: "{{ fs__exec_test_deploy }}"
+    test: "{{ fs__exec_test_test }}"
+  register: fs__exec_post_test
   tags: always
 
 - name: Restore Backup File on Test Failure
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.copy:
-    src: "{{ __fs__test_item_restore }}"
-    dest: "{{ __fs__test_item_restore_dest }}"
+    src: "{{ fs__exec_post_test.response.restore.src }}"
+    dest: "{{ fs__exec_post_test.response.restore.dest }}"
     remote_src: true
     backup: false
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  when: __fs__test_item_restore is aybarsm.all.filled
+  when:
+    - fs__exec_post_test.response.restore.src | default('') is aybarsm.all.filled
+    - fs__exec_post_test.response.restore.dest | default('') is aybarsm.all.filled
   tags: always
 
 - name: Delete Artifect
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.file:
-    path: "{{ __fs__test_item_delete_artifect }}"
+    path: "{{ fs__exec_post_test.response.delete.path }}"
     state: absent
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  when: __fs__test_item_delete_artifect is aybarsm.all.filled
+  when: fs__exec_post_test.response.delete.path | default('') is aybarsm.all.filled
   tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       fs__exec_post_test: "{{ fs__exec_post_test | default('na') }}"
+#   tags: always

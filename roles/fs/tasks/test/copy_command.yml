@@ -27,26 +27,27 @@
         unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
         validate: "{{ item.validate | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_copy_command_deploy
+      register: fs__exec_test_deploy
 
     - name: Run ansible.builtin.command Module For Test
-      become: "{{ item._role.test._module.become | default(omit, true) }}"
+      become: "{{ item._meta.test._module.become | default(omit, true) }}"
       ansible.builtin.command:
-        argv: "{{ item._role.test.argv | default(omit) }}"
-        chdir: "{{ item._role.test.chdir | default(omit) }}"
-        cmd: "{{ item._role.test.cmd | default(omit) }}"
-        creates: "{{ item._role.test.creates | default(omit) }}"
-        expand_argument_vars: "{{ item._role.test.expand_argument_vars | default(omit) }}"
-        free_form: "{{ item._role.test.free_form | default(omit) }}"
-        removes: "{{ item._role.test.removes | default(omit) }}"
-        stdin: "{{ item._role.test.stdin | default(omit) }}"
-        stdin_add_newline: "{{ item._role.test.stdin_add_newline | default(omit) }}"
-        strip_empty_ends: "{{ item._role.test.strip_empty_ends | default(omit) }}"
-      delegate_to: "{{ item._role.test._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_copy_command_test
-      when: fs__exec_test_copy_command_deploy is changed
-      failed_when: false
-      # failed_when: fs__exec_test_test.rc | default(1) != 0
+        argv: "{{ item._meta.test.argv | default(omit) }}"
+        chdir: "{{ item._meta.test.chdir | default(omit) }}"
+        cmd: "{{ item._meta.test.cmd | default(omit) }}"
+        creates: "{{ item._meta.test.creates | default(omit) }}"
+        expand_argument_vars: "{{ item._meta.test.expand_argument_vars | default(omit) }}"
+        free_form: "{{ item._meta.test.free_form | default(omit) }}"
+        removes: "{{ item._meta.test.removes | default(omit) }}"
+        stdin: "{{ item._meta.test.stdin | default(omit) }}"
+        stdin_add_newline: "{{ item._meta.test.stdin_add_newline | default(omit) }}"
+        strip_empty_ends: "{{ item._meta.test.strip_empty_ends | default(omit) }}"
+      delegate_to: "{{ item._meta.test._module.delegate_to | default(omit, true) }}"
+      register: fs__exec_test_test
+      when: fs__exec_test_deploy is changed
+      # failed_when: false
+      ignore_errors: true
+      failed_when: fs__exec_test_test.rc | default(1) != 0
       # noqa no-handler
 
   always:

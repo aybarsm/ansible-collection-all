@@ -4,7 +4,7 @@
     op: actions
     path_root: "{{ fs__path_root }}"
     common: "{{ _files }}"
-  register: fs__actions
+  register: fs__exec_actions
   delegate_to: localhost
   run_once: true
   tags: always
@@ -12,14 +12,21 @@
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-    fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.blank') }}"
-    fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module a.a.filled') }}"
-    fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.blank') }}"
-    fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module a.a.filled') }}"
+    fs__copy: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module.name a.a.blank') }}"
+    fs__copy_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq copy && _meta.test._module.name a.a.filled') }}"
+    fs__template: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module.name a.a.blank') }}"
+    fs__template_test: "{{ fs__host | aybarsm.all.dq('_meta.mod eq template && _meta.test._module.name a.a.filled') }}"
     fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
     fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
   vars:
-    fs__host: "{{ fs__actions.response.actions | selectattr('_meta.host', 'eq', _hn) }}"
+    fs__host: "{{ fs__exec_actions.response | selectattr('_meta.host', 'eq', _hn) }}"
+  tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      fs__exec_actions: "{{ fs__exec_actions }}"
+      # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
   tags: always
 
 - name: Include File Tasks
@@ -45,7 +52,7 @@
 
 - name: Include Test Tasks
   ansible.builtin.include_tasks:
-    file: "test/{{ item._meta.mod }}_{{ item._meta.test._module }}.yml"
+    file: "test/{{ item._meta.mod }}_{{ item._meta.test._module.name }}.yml"
     apply:
       tags: always
   loop: "{{ fs__copy_test + fs__template_test }}"
@@ -65,6 +72,17 @@
     apply:
       tags: always
   tags: capabilities
+
+# - name: Init Fs Actions
+#   aybarsm.all.role_fs:
+#     op: actions
+#     path_root: "{{ fs__path_root }}"
+#     common: "{{ _files }}"
+#   register: fs__exec_actions
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
+#   when: fs__run_handlers
 
 # - name: Set Filesystem Handler Facts
 #   ansible.builtin.set_fact:

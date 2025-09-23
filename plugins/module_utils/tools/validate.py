@@ -336,6 +336,7 @@ class Validate:
         import re
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         is_cli = kwargs.get('cli', False)
         is_all = kwargs.get('all', False)
         is_escape = kwargs.get('escape', False)
@@ -355,6 +356,9 @@ class Validate:
                 pattern = Str.wrap(pattern, '^', '$')
             
             res = re.match(rf"{pattern}", haystack)
+
+            if haystack == '/root/ansible_test':
+                Helper.dump(pattern, haystack, res, '----')
 
             if not is_all and res:
                 return True

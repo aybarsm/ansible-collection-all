@@ -67,7 +67,7 @@ class Helper:
         if normalize:
             ret = os.path.normpath(ret)
 
-        return ret
+        return str(ret)
     
     @staticmethod
     def realpath(path):

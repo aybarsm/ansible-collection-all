@@ -31,23 +31,24 @@
         variable_end_string: "{{ item.variable_end_string | default(omit) }}"
         variable_start_string: "{{ item.variable_start_string | default(omit) }}"
       delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_template_shell_deploy
+      register: fs__exec_test_deploy
 
     - name: Run ansible.builtin.shell Module For Test
-      become: "{{ item._role.test._module.become | default(omit, true) }}"
+      become: "{{ item._meta.test._module.become | default(omit, true) }}"
       ansible.builtin.shell:
-        chdir: "{{ item._role.test.chdir | default(omit) }}"
-        cmd: "{{ item._role.test.cmd | default(omit) }}"
-        creates: "{{ item._role.test.creates | default(omit) }}"
-        executable: "{{ item._role.test.executable | default(omit) }}"
-        free_form: "{{ item._role.test.free_form | default(omit) }}"
-        removes: "{{ item._role.test.removes | default(omit) }}"
-        stdin: "{{ item._role.test.stdin | default(omit) }}"
-        stdin_add_newline: "{{ item._role.test.stdin_add_newline | default(omit) }}"
-      delegate_to: "{{ item._role.test._module.delegate_to | default(omit, true) }}"
-      register: fs__exec_test_template_shell_test
-      when: fs__exec_test_template_shell_deploy is changed
-      failed_when: false
+        chdir: "{{ item._meta.test.chdir | default(omit) }}"
+        cmd: "{{ item._meta.test.cmd | default(omit) }}"
+        creates: "{{ item._meta.test.creates | default(omit) }}"
+        executable: "{{ item._meta.test.executable | default(omit) }}"
+        free_form: "{{ item._meta.test.free_form | default(omit) }}"
+        removes: "{{ item._meta.test.removes | default(omit) }}"
+        stdin: "{{ item._meta.test.stdin | default(omit) }}"
+        stdin_add_newline: "{{ item._meta.test.stdin_add_newline | default(omit) }}"
+      delegate_to: "{{ item._meta.test._module.delegate_to | default(omit, true) }}"
+      register: fs__exec_test_test
+      when: fs__exec_test_deploy is changed
+      ignore_errors: true
+      failed_when: fs__exec_test_test.rc | default(1) != 0
       # failed_when: fs__exec_test_test.rc | default(1) != 0
       # noqa no-handler
 
