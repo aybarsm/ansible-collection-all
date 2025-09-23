@@ -48,7 +48,7 @@ class Data:
         if is_dict and not is_keys:
             return Helper.callback(callback, data)
 
-        ret = {} if is_dict else data
+        ret = {} if is_dict else (data if is_map else [])
 
         if is_dict:
             for key, value in data.items():
@@ -66,8 +66,8 @@ class Data:
                     ret[idx] = res
                 else:
                     res = not res if is_negate else res
-                    if not res:
-                        del ret[idx]
+                    if res:
+                        ret.append(data[idx]) #type: ignore
         
         return ret
     
@@ -79,18 +79,56 @@ class Data:
     def only_with(data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         meta = Data.get(kwargs, 'meta', False)
+        if Validate.blank(data) or (Validate.blank(args) and not meta):
+            return data
+        
         meta_fix = Data.get(kwargs, 'meta_fix', False)
         
         ret = Data.iterate(
             data, 
-            lambda value, key = None: dot.pick_by(value, lambda value, key: 
-                                                  (Validate.filled(args) and key in args) 
-                                                  or (meta and str(key).startswith('_')))
-                                                  )
+            lambda value, key = None: dot.pick_by(value, lambda value, key: (Validate.filled(args) and key in args) or (meta and str(key).startswith('_'))),
+            mode = 'map' if Validate.is_iterable(data) else 'filter',
+        )
         if meta and meta_fix:
-            ret = Data.iterate(data, lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')))
+            ret = Data.iterate(
+                data, 
+                lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')),
+                mode = 'map' if Validate.is_iterable(data) else 'filter',
+            )
         
         return ret
+
+    # @staticmethod
+    # def only_with(data, *args, **kwargs):
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
+    #     Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
+    #     Validate.require(['iterable_of_strings'], args, 'args')
+
+    #     meta = Data.get(kwargs, 'meta', False)
+    #     meta_fix = Data.get(kwargs, 'meta_fix', False)
+    #     Helper.dump(args, meta, meta_fix, '----')
+    #     if Validate.blank(args) and not meta:
+    #         return data
+        
+    #     ret = []
+    #     is_dict = Validate.is_dict(data)
+
+    #     for item in Filter.to_iterable(data):
+    #         new_item = {}
+    #         for key in item.keys():
+    #             is_meta = meta and str(key).startswith('_')
+    #             if key not in args and not is_meta:
+    #                 continue
+                
+    #             new_key = str(key).lstrip('_') if is_meta and meta_fix else key
+                
+    #             Data.set(new_item, new_key, Data.get(item, key))
+            
+    #         ret.append(new_item)
+        
+    #     return ret[0] if is_dict else ret
     
     @staticmethod
     def all_except(data, *args, **kwargs):

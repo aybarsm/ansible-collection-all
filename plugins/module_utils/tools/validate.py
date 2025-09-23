@@ -357,9 +357,6 @@ class Validate:
             
             res = re.match(rf"{pattern}", haystack)
 
-            if haystack == '/root/ansible_test':
-                Helper.dump(pattern, haystack, res, '----')
-
             if not is_all and res:
                 return True
             elif is_all and not res:

@@ -17,27 +17,32 @@ class Fs(PluginAction):
 
     def __init__(self, action, vars):
         super().__init__(action, vars)
-        
-        self._set_meta('req_dirs', {})
     
     def actions(self):
-        if not self._has_meta('actions'):
-            self._set_meta('actions', [])
-            self._resolve_common_actions()
-            self._resolve_static_actions()
-            self._resolve_shared_actions('copy')
-            self._resolve_shared_actions('template')
-            self._resolve_shared_actions('file')
-            self._resolve_shared_actions('mount')
-            self._resolve_shared_actions('capabilities')
-            self._resolve_required_directory_actions()
+        self._meta['req_dirs'] = {}
+        self._meta['actions'] = []
+        self._resolve_common_actions()
+        self._resolve_static_actions()
+        self._resolve_shared_actions('copy')
+        self._resolve_shared_actions('template')
+        self._resolve_shared_actions('file')
+        self._resolve_shared_actions('mount')
+        self._resolve_shared_actions('capabilities')
+        self._resolve_required_directory_actions()
         
-        actions = self.meta('actions').copy()
-        self._forget_meta('actions')
+        actions = self._meta['actions'].copy()
+        del self._meta['actions']
+        self._meta['req_dirs'] = {}
         self.reset()
         return actions
 
     def post_test(self):
+        if 'handlers' not in self._meta:
+            self._meta['handlers'] = {}
+        
+        if self.host() not in self._meta['handlers']:
+            self._meta['handlers'][self.host()] = []
+
         entry = self.args('entry')
         deploy = self.args('deploy')
         test = self.args('test')
@@ -53,7 +58,7 @@ class Fs(PluginAction):
         if Data.get(test, 'rc') == 0:
             if Validate.filled(Data.get(entry, '_meta.handler._module.name')):
                 handler = Data.get(entry, '_meta.handler')
-                self._append_meta(f'handlers.{self.host()}', handler)
+                self._meta['handlers'][self.host()].append(handler.copy())
         else:
             if Validate.filled(backup_file):
                 ret['restore'] = {
@@ -68,9 +73,60 @@ class Fs(PluginAction):
         self.reset()
         return ret
 
-    # def handlers(self):
-    #     for host in self.play_batch():
+    def handlers(self):
+        self._resolve_handlers()
+        handlers = self._resolve_duplicate_handlers()
+        del self._meta['handlers']
+
+        return handlers
+
+    def _resolve_handlers(self):
+        if 'handlers' not in self._meta:
+            self._meta['handlers'] = {}
+
+        for register_name in list(self.args('vars').values()):
+            for host in self.play_batch():
+                results = Data.only_with(self.host_vars(host, f'{register_name}.results', []), 'changed', 'failed', 'item')
+                
+                if Validate.blank(results):
+                    continue
+
+                results = Data.iterate(results, lambda result: self._is_result_handler_eligible(result))
+
+                if Validate.blank(results):
+                    continue
+
+                results = Data.iterate(results, lambda result: result['item']['_meta']['handler'], mode = 'map')
+                
+                if host not in self._meta['handlers']:
+                    self._meta['handlers'][host] = []                
+                
+                self._meta['handlers'][host].extend(results.copy())
     
+    def _resolve_duplicate_handlers(self):
+        ret = []
+        
+        for host, handlers in self._meta['handlers'].items():
+            host_handlers = {}
+            handler_reboot = {}
+            for handler in handlers:
+                module = Data.get(handler, '_module.name')
+                
+                if module == 'reboot':
+                    handler_reboot = Filter.ansible_combine(handler_reboot, handler, {'_meta': {'host': host}}, recursive = True)
+                    continue
+                
+                handler_hash = self._handler_hash(handler)
+                host_handlers[handler_hash] = Filter.ansible_combine(Data.get(host_handlers, handler_hash, {}), handler, {'_meta': {'host': host}}, recursive = True)
+            
+            if Validate.filled(host_handlers):
+                ret.extend(list(host_handlers.values()))
+
+            if Validate.filled(handler_reboot):
+                ret.append(handler_reboot.copy())
+        
+        return ret
+
     def _resolve_common_actions(self):
         for common in self.common():
             hosts = list(set(Filter.to_iterable(common['h'])).intersection(self.play_batch()))
@@ -107,9 +163,8 @@ class Fs(PluginAction):
                 self._fs_action('manual', mod, host, item)
     
     def _require_dir(self, path, hosts):
-        hosts = Filter.to_iterable(hosts)
-        for host in hosts:
-            self._append_meta(f'req_dirs.{host}', path)
+        for host in Filter.to_iterable(hosts):
+            self._meta['req_dirs'][host].append(path)
     
     def _fs_action(self, discovery, mod, hosts, item):
         if mod not in ['copy', 'template', 'file', 'mount', 'capabilities']:
@@ -133,18 +188,17 @@ class Fs(PluginAction):
                 dest = Str.before_last(dest, '.j2')
         else:
             dest = Data.get(item, 'path', '')
-        
-        meta = {
-            'mod': mod,
-            'discovery': discovery,
-        }
+
         
         for host in Filter.to_iterable(hosts):
+            if host not in self._meta['req_dirs']:
+                self._meta['req_dirs'][host] = []
+
             filters = self.host_role_vars(host, 'filter', {})
 
             if not is_req and Validate.filled(filters) and not Validate.str_is_regex(dest, filters, prepare = True):
                 continue
-            
+
             exempt = self.host_role_vars(host, 'exempt', {})
             if not is_req and Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
                 if Validate.filled(src) and Validate.file_exists(src):
@@ -153,14 +207,15 @@ class Fs(PluginAction):
                     dir_exempt = Validate.filled(exempt) and Validate.str_is_regex(dir_dest, exempt, prepare = True)
                     if dir_filtered == False and dir_exempt == False:
                         self._require_dir(dir_dest, host)
-
                 continue
 
             defaults = self.host_role_vars(host, 'defaults', {})
             if Validate.filled(defaults):
-                entry = Filter.combine_match(dest, defaults, '_p', recursive=True)
+                entry_defaults = Filter.combine_match(dest, defaults, '_p', recursive=True)
             else:
-                entry = {}
+                entry_defaults = {}
+
+            entry = entry_defaults.copy()
             
             if mod == 'template':
                 entry['dest'] = dest
@@ -172,18 +227,23 @@ class Fs(PluginAction):
             else:
                 entry['path'] = dest
 
-            entry_meta = meta.copy()
-            entry_meta['host'] = host
-            entry['_meta'] = Filter.ansible('ansible.builtin.combine', Data.get(entry, '_meta', {}), entry_meta, recursive=True)
+            entry['_meta'] = {
+                'mod': mod,
+                'discovery': discovery,
+                'host': host
+            }
+
+            entry['_meta'] = Filter.ansible('ansible.builtin.combine', Data.get(entry_defaults, '_meta', {}), entry['_meta'], recursive=True)
+            
             if is_req:
                 entry['state'] = 'directory'
                 entry['recurse'] = True
-                if 'handler' in entry['_meta']:
-                    del entry['_meta']['handler']
-                if 'test' in entry['_meta']:
-                    del entry['_meta']['test']
+                # if 'handler' in entry['_meta']:
+                #     del entry['_meta']['handler']
+                # if 'test' in entry['_meta']:
+                #     del entry['_meta']['test']
             
-            self._append_meta('actions', entry)
+            self._meta['actions'].append(entry)
 
             if mod in ['copy', 'template', 'mount']:
                 req_dir = dest if mod == 'mount' else Filter.dirname(dest)
@@ -203,6 +263,26 @@ class Fs(PluginAction):
     @staticmethod
     def _is_filtered(data, filters, **kwargs):
         return Validate.filled(filters) and not Validate.str_is_regex(data, filters, **kwargs)
+
+    @staticmethod
+    def _is_result_handler_eligible(result):
+        return Data.get(result, 'failed') == False and Data.get(result, 'changed') == True and Validate.filled(Data.get(result, 'item._meta.handler._module.name'))
+
+    @staticmethod
+    def _handler_hash(handler):
+        module = Data.get(handler, '_module.name')
+        parts = [module]
+        
+        if module in ['service', 'systemd_service']:
+            parts.append(Data.get(handler, 'name', ''))
+        elif module == 'shell':
+            parts.append(';'.join(Filter.to_iterable(Data.get(handler, 'cmd', ''))))
+        elif module == 'shell':
+            parts.append(';'.join(Filter.to_iterable(Data.get(handler, 'cmd', Data.get(handler, 'argv', '')))))
+        else:
+            parts.extend([Helper.uuid(), Helper.ts(mod='long_safe')])
+                
+        return Str.to_md5('|'.join(parts))
 
     def conf(self, key = '', default = None):
         return self._get_value(self._CONF, key, default)

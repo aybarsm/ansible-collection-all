@@ -9,6 +9,13 @@
   run_once: true
   tags: always
 
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       fs__exec_actions: "{{ fs__exec_actions }}"
+#       # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
+#   tags: always
+
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
@@ -22,12 +29,12 @@
     fs__host: "{{ fs__exec_actions.response | selectattr('_meta.host', 'eq', _hn) }}"
   tags: always
 
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      fs__exec_actions: "{{ fs__exec_actions }}"
-      # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
-  tags: always
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       fs__exec_actions: "{{ fs__exec_actions }}"
+#       # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
+#   tags: always
 
 - name: Include File Tasks
   ansible.builtin.include_tasks:
@@ -73,16 +80,20 @@
       tags: always
   tags: capabilities
 
-# - name: Init Fs Actions
-#   aybarsm.all.role_fs:
-#     op: actions
-#     path_root: "{{ fs__path_root }}"
-#     common: "{{ _files }}"
-#   register: fs__exec_actions
-#   delegate_to: localhost
-#   run_once: true
-#   tags: always
-#   when: fs__run_handlers
+- name: Init Fs Handlers
+  aybarsm.all.role_fs:
+    op: handlers
+  register: fs__exec_handlers
+  delegate_to: localhost
+  run_once: true
+  tags: always
+  when: fs__run_handlers
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      fs__exec_handlers: "{{ fs__exec_handlers | default('na') }}"
+  tags: always
 
 # - name: Set Filesystem Handler Facts
 #   ansible.builtin.set_fact:

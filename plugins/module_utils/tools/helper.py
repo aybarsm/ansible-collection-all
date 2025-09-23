@@ -104,6 +104,10 @@ class Helper:
             return str(ts.strftime("%Y-%m-%dT%H:%M:%SZ"))
         elif mod == 'safe':
             return str(ts.strftime("%Y%m%dT%H%M%SZ"))
+        elif mod == 'long':
+            return str(ts.strftime("%Y-%m-%dT%H:%M:%S") + f".{ts.microsecond * 1000:09d}Z")
+        elif mod == 'long_safe':
+            return str(ts.strftime("%Y%m%dT%H%M%S") + f".{ts.microsecond * 1000:09d}Z")
         else:
             return ts
     
@@ -125,3 +129,30 @@ class Helper:
             return Str.to_md5(ret)
         else:
             return ret
+    
+    @staticmethod
+    def uuid(**kwargs):
+        import uuid
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+
+        ver = kwargs.get('ver', 4)
+        if ver not in [1, 3, 4, 5]:
+            raise ValueError(f'Invalid uuid version [{ver}]')
+        
+        namespace = kwargs.get('namespace', '')
+        name = kwargs.get('name', '')
+        if ver in [3, 5] and (Validate.blank(namespace) or Validate.blank(name)):
+            raise ValueError(f'uuid version [{ver}] requires namespace and name')
+        
+        raw = kwargs.get('raw', False)
+        
+        if ver == 1:
+            ret = uuid.uuid1()
+        elif ver == 3:
+            ret = uuid.uuid3(namespace, name)
+        elif ver == 4:
+            ret = uuid.uuid4()
+        elif ver == 5:
+            ret = uuid.uuid5(namespace, name)
+        
+        return ret if raw == True else str(ret)
