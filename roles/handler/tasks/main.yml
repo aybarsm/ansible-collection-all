@@ -1,16 +1,16 @@
 ---
-- name: Set Host Handler Action Facts
-  ansible.builtin.set_fact:
-    handler__debug: "{{ __handler.handler__debug }}"
-    handler__command: "{{ __handler.handler__command }}"
-    handler__shell: "{{ __handler.handler__shell }}"
-    handler__service: "{{ __handler.handler__service }}"
-    handler__systemd_service: "{{ __handler.handler__systemd_service }}"
-    handler__reboot: "{{ __handler.handler__reboot }}"
-    __handler__tags: "{{ __handler.__handler__tags }}"
-  vars:
-    __handler: "{{ lookup('template', handler__template_actions) }}"
-  tags: always
+# - name: Set Host Handler Action Facts
+#   ansible.builtin.set_fact:
+#     handler__debug: "{{ __handler.handler__debug }}"
+#     handler__command: "{{ __handler.handler__command }}"
+#     handler__shell: "{{ __handler.handler__shell }}"
+#     handler__service: "{{ __handler.handler__service }}"
+#     handler__systemd_service: "{{ __handler.handler__systemd_service }}"
+#     handler__reboot: "{{ __handler.handler__reboot }}"
+#     __handler__tags: "{{ __handler.__handler__tags }}"
+#   vars:
+#     __handler: "{{ lookup('template', handler__template_actions) }}"
+#   tags: always
 
 - name: Exec Handler - Debug
   become: "{{ item._module.become | default(omit, true) }}"
