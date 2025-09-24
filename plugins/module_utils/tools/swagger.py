@@ -23,15 +23,19 @@ class Swagger:
                 self._set_op(path, method, '_meta.security', Data.get(op, 'security', self.swagger('security', [])))
                 params = Data.get(op, 'parameters', [])
                 for param in params:
-                    self._resolve_schema_item(path, method, param.copy(), 'parameter')
+                    self._resolve_schema_item(path, method, param.copy())
     
-    def _resolve_schema_item(self, path: str, method: str, entry: dict, schema_type: str, parents: list[str | int] = []) -> None:
+    def _resolve_schema_item(self, path: str, method: str, entry: dict, segments: list[str | int] = []) -> None:
         in_ = entry.get('in', '')
         name_ = entry.get('name', '')
         type_ = entry.get('type', '')
+
+        if Validate.blank(name_):
+            pprint(self.meta(), expand_all=True)
+            self._error_value('Invalid name value', path, method, name_, in_, type_, parents)
         
         if Validate.blank(in_):
-            self._error_value('Invalid place (in) value', path, method, schema_type, name_, in_, type_, parents)
+            self._error_value('Invalid place (in) value', path, method, name_, in_, type_, parents)
         
         format_ = entry.get('format', '')
         props_ = entry.get('properties', {})
@@ -65,18 +69,25 @@ class Swagger:
         type_ = self.get_validation_type(type_, format_)
         required_ = entry.get('required', False)
         default_ = entry.get('default', '')
+        key_ = self.get_schema_item_op_key(in_, name_, 0, parents)
 
         if Validate.filled(parents):
-            if Validate.blank(name_):
+            # if Validate.blank(name_):
+            #     parent_key = key_
+            #     parent = self.op(path, method, parent_key, {})
+            #     pprint(parent_key)
+            #     pprint(parent)
+            #     pprint(self.meta(), expand_all=True)
+            #     if parent['type'] == 'list':
+            #         key_ += '.schema'
+            #     else:
+            #         self._error_value('Invalid name value', path, method, schema_type, name_, in_, type_, parents)
+            # else:
+            #     parent_key = self.get_schema_item_op_key(in_, name_, -1, parents)
+            #     parent = self.op(path, method, parent_key, {})
 
-            
-            key_ = self.get_schema_key(in_, name_, 0, parents)
-            parent_key = self.get_schema_key(in_, name_, -1, parents)
+            parent_key = self.get_schema_item_op_key(in_, name_, -1, parents)
             parent = self.op(path, method, parent_key, {})
-            
-            if Validate.blank(name_):
-                self._error_value('Invalid name value', path, method, schema_type, name_, in_, type_, parents)
-
             if Validate.blank(parent):
                 self._error_value('Parent could not be resolved', path, method, schema_type, name_, in_, type_, parents)
             
@@ -216,16 +227,23 @@ class Swagger:
         return cerberus_type if cerberus_type else 'string'
     
     @staticmethod
-    def get_schema_key(in_: str, name_: str, level: int = 0, parents: list[str | int] = []) -> str:
+    def get_schema_item_parent_key(*parents: str | int) -> str:
+        return '.'.join(list(map(lambda items: '.'.join(items), itertools.product(['schema'], Str.to_str(parents)))))
+
+    @staticmethod
+    def get_schema_item_op_key(in_: str, name_: str = '', level: int = 0, parents: list[str | int] = []) -> str:
         key_ = f'{in_}.schema'
         
         if level < 0 and Validate.filled(parents):
             parents = parents[:level]
         
         if Validate.filled(parents):
-            key_ = f'{key_}.{'.'.join(list(map(lambda items: '.'.join(items), itertools.product(['schema'], Str.to_str(parents)))))}'
+            key_ = f'{key_}.{Swagger.get_schema_item_parent_key(*parents)}'
+        
+        if level >= 0 and Validate.filled(name_):
+            key_ = f'{key_}.{name_}'
 
-        return f'{key_}.{name_}' if level >= 0 else key_
+        return key_
     
     @staticmethod
     def _error_value(msg: str, path: str, method: str, schema_type: str, name_: str = '', in_: str = '', type_: str = '', parents: list[str | int] = []) -> None:
