@@ -1,5 +1,18 @@
 class Str:
     @staticmethod
+    def to_str(data) -> str | list[str]:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        
+        if Validate.is_string(data):
+            return data
+        
+        if Validate.is_iterable(data):
+            return [str(item) for item in Filter.to_iterable(data)]
+        
+        return data
+
+    @staticmethod
     def to_cli(data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
@@ -106,4 +119,43 @@ class Str:
     
     @staticmethod
     def to_tokens(data, *args, **kwargs):
+        return data
+    
+    @staticmethod
+    def chop_start(data: str, *args: str) -> str:
+        for n in args:
+            if data.startswith(n):
+                return data[len(n):]
+        return data
+    
+    @staticmethod
+    def chop_end(data: str, *args: str) -> str:
+        for n in args:
+            if data.endswith(n):
+                return data[:-len(n)]
+        return data
+    
+    @staticmethod
+    def replace(data: str, find: str | list[str], replace: str | list[str], counts: int | list[int] = -1) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        
+        if Validate.is_iterable(replace):
+            if len(Filter.to_iterable(find)) != len(replace):
+                raise ValueError('Find and replace length must match when replace is list')
+            
+            if Validate.is_iterable(counts):
+                if len(counts) != len(replace): #type: ignore
+                    raise ValueError('Counts and replace length must match when replace is list')
+            else:
+                counts = [counts] * len(Filter.to_iterable(find)) #type: ignore
+        else:
+            replace = [replace] * len(find) #type: ignore
+            counts = [counts] * len(find) #type: ignore
+        
+        find = Filter.to_iterable(find)
+
+        for idx in range(0, len(find)):
+            data = data.replace(find[idx], replace[idx], counts[idx]) #type: ignore
+        
         return data

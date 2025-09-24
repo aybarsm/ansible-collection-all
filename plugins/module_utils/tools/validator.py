@@ -23,3 +23,7 @@ class Validator(BaseValidator):
             self._error(field, f"Must be an [{value}] existing directory")
         elif constraint is False and Validate.dir_exists(value):
             self._error(field, f"Must be a [{value}] missing directory")
+
+    @staticmethod
+    def schema_from_swagger(swagger):
+        

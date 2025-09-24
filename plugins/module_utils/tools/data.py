@@ -135,6 +135,7 @@ class Data:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         omitted = Data.get(kwargs, 'omitted', False)
         meta = Data.get(kwargs, 'meta', False)
+        blank = Data.get(kwargs, 'blank', False)
 
         return Data.iterate(
             data, 
@@ -142,6 +143,7 @@ class Data:
                                                   (Validate.filled(args) and key in args) 
                                                   or (omitted and Validate.is_omitted(key)) 
                                                   or (meta and str(key).startswith('_')))
+                                                  or (blank and Validate.blank(value))
                                                   )
     
     @staticmethod

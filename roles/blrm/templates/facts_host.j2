@@ -3,20 +3,28 @@
     '_meta': [],
 } %}
 {% for blrm_var in blrm__vars | default([]) %}
+{%  set is_cli = blrm_var.cli | default(false) %}
+{%  set is_dict = blrm_var.dict | default(false) %}
+{%  set fn_args = blrm_var.args | default({}) %}
 {%  for var_name in blrm_var.name | aybarsm.all.to_iterable %}
 {%      set h_var = [] %}
 {%      for var_suffix in blrm__var_suffixes | default([]) %}
 {%          set var_name_full = var_name + '_' + var_suffix %}
-{%          if blrm_var.cli | default(false) %}
-{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default='') | aybarsm.all.str_cli(stripped=true, iterable=true) %}
+{%          set var_default = '' if is_cli else ({} if is_dict else '') %}
+{%          if is_cli %}
+{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default=var_default) | aybarsm.all.str_cli(stripped=true, iterable=true) %}
 {%          else %}
-{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default=[]) %}
+{%              set h_var_suffix = lookup('ansible.builtin.vars', var_name_full, default=var_default) %}
 {%          endif %}
-{%          if h_var_suffix | reject('aybarsm.all.blank') is aybarsm.all.filled %}
+{%          if is_dict %}
+{%              set _ = h_var.append(h_var_suffix) %}
+{%          elif h_var_suffix | reject('aybarsm.all.blank') is aybarsm.all.filled %}
 {%              set _ = h_var.extend(h_var_suffix | reject('aybarsm.all.blank')) %}
 {%          endif %}
 {%      endfor %}
-{%      if blrm_var.unique_attr | default('') is aybarsm.all.filled %}
+{%      if is_dict %}
+{%          set _ = ret['vars'].update({var_name: ({} | combine(*h_var, **fn_args))}) %}
+{%      elif blrm_var.unique_attr | default('') is aybarsm.all.filled %}
 {%          set _ = ret['vars'].update({var_name: (h_var | unique(attribute=blrm_var.unique_attr))}) %}
 {%      else %}
 {%          set _ = ret['vars'].update({var_name: (h_var | unique)}) %}

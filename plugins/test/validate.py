@@ -15,4 +15,5 @@ class TestModule(object):
             'str_contains': lambda data, needle: str(needle) in str(data),
             'str_regex': Validate.str_is_regex,
             'str_match': Validate.str_is_match,
+            'omitted': Validate.is_omitted,
         }

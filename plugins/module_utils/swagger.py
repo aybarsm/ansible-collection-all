@@ -5,9 +5,10 @@ from ansible.module_utils.urls import open_url, fetch_url
 from ansible.module_utils.basic import env_fallback
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
 from ansible.module_utils.basic import _load_params
 import pydash as dot
-from cerberus import Validator
 
 def swagger_arguments_meta():
     return {
@@ -90,7 +91,7 @@ def swagger_arguments():
 
 class Swagger:
     def __init__(self, config = {}):
-        config = Filter.combine({
+        config = Data.combine({
             'default_arguments': {},
             'default_params': {
                 'path': {},
@@ -111,8 +112,8 @@ class Swagger:
             'arguments': config['default_arguments'],
             'params': config['default_params'],
         }
-        self._params = Filter.combine(dict(_load_params()), config['default_params'], recursive = True, list_merge = 'prepend_rp')
-        self._arguments = Filter.combine(swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
+        self._params = Data.combine(dict(_load_params()), config['default_params'], recursive = True, list_merge = 'prepend_rp')
+        self._arguments = Data.combine(swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
         self._descriptions = config['descriptions']
         self._env_fallbacks = config['env_fallbacks']
         self._cache_file = config['cache_file']
@@ -145,7 +146,7 @@ class Swagger:
             return
 
         docs_value = self.params(docs_param, '')
-        hash_main = Filter.to_md5('|'.join([docs_param, docs_value, self.url_base()]))
+        hash_main = Str.to_md5('|'.join([docs_param, docs_value, self.url_base()]))
         hash_docs = self.cache(f'meta.{hash_main}')
 
         if hash_docs and (self._expires == 0 or self._ts <= (self.cache(f'docs.{hash_docs}.ts') + self._expires)):
@@ -159,7 +160,7 @@ class Swagger:
             else:
                 self._swagger = json.loads(open_url(url = docs_value, validate_certs = self.params('docs_verify_ssl', True)).read().decode('utf-8'))
             
-            hash_docs = Filter.to_md5(json.dumps(self.swagger()))
+            hash_docs = Str.to_md5(json.dumps(self.swagger()))
             dot.set_(self._cache, f'docs.{hash_docs}', {'ts': self._ts, 'val': self._swagger})
             dot.set_(self._cache, f'meta.{hash_main}', hash_docs)
             self._save_cache(self._cache)
@@ -175,9 +176,6 @@ class Swagger:
     
     def _finalise_argument_spec(self):
         arg_specs = self.argument_spec().copy()
-
-
-
 
         # for arg, entry in self.argument_spec().items():
         #     if arg in ['path', 'query', 'header', 'body', 'form']:
@@ -309,8 +307,8 @@ class Swagger:
             return sub_spec
     
     def _build_security_spec(self):
-        sec_defs = Filter.dict_wo_blank(self.swagger('securityDefinitions', {}))
-        sec_op = Filter.list_wo_blank(self.operation('security', self.swagger('security', [])))
+        sec_defs = Data.all_except(self.swagger('securityDefinitions', {}), blank=True)
+        sec_op = Data.all_except(self.operation('security', self.swagger('security', [])), blank=True)
         sec_op = list({k for d in sec_op for k in d if k in sec_defs})
         required_one_of = []
 
@@ -368,9 +366,9 @@ class Swagger:
         for arg, val in self.params('path', {}).items():
             path = path.replace(f'{{{arg}}}', str(val))
         
-        query = Filter.dict_wo_blank(self.params('query', {}))
+        query = Data.all_except(self.params('query', {}), blank=True)
         if Validate.filled(self.argument_spec('query.options', {})) and Validate.filled(query):
-            query = '?' + Filter.urlencode(query)
+            query = '?' + Str.urlencode(query)
         else:
             query = ''
 
@@ -407,7 +405,7 @@ class Swagger:
         if not module:
             return open_url(**kwargs)
         
-        kwargs = Filter.merge_dicts(kwargs, {'module': module})
+        kwargs = Data.merge_dicts(kwargs, {'module': module})
 
         # Execute request
         resp, info = fetch_url(**kwargs)
@@ -498,7 +496,7 @@ class Swagger:
         return self.params('url_base', '')
     
     def url_stripped(self):
-        return Filter.url_strip(self.url_base())
+        return Str.url_strip(self.url_base())
     
     def _get_value(self, container, key = '', default = None):
         return dot.get(container, key, default) if Validate.filled(key) else container

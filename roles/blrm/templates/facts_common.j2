@@ -74,4 +74,4 @@
 {%  set _ = ret.hosts[service_final.host].services.update({service_type: service_final}) %}
 {% endfor %}
 {# END: Configure services data #}
-{{ ret }}
+{{ {'data': _meta.data} | combine(ret, recursive = True) }}
