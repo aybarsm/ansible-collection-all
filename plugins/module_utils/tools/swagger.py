@@ -23,27 +23,23 @@ class Swagger:
                 self._set_op(path, method, '_meta.security', Data.get(op, 'security', self.swagger('security', [])))
                 params = Data.get(op, 'parameters', [])
                 for param in params:
-                    self._resolve_schema_item(path, method, param, 'parameter')
+                    self._resolve_schema_item(path, method, param.copy(), 'parameter')
     
     def _resolve_schema_item(self, path: str, method: str, entry: dict, schema_type: str, parents: list[str | int] = []) -> None:
-        name_ = entry.get('name', '')
-        if Validate.blank(name_):
-            self._error_value('Invalid schema name value', path, method, schema_type, parents = parents)
-        
         in_ = entry.get('in', '')
-        if Validate.blank(in_):
-            self._error_value('Invalid schema place (in) value', path, method, schema_type, name_, parents = parents)
-        
+        name_ = entry.get('name', '')
         type_ = entry.get('type', '')
+        
+        if Validate.blank(in_):
+            self._error_value('Invalid place (in) value', path, method, schema_type, name_, in_, type_, parents)
+        
         format_ = entry.get('format', '')
         props_ = entry.get('properties', {})
         items_ = entry.get('items', {})
         enum_ = entry.get('enum', {})
         ref_ = entry['schema']['$ref'] if '$ref' in entry.get('schema', {}) else None
         ref_ = self.resolve_ref(ref_, {}) if ref_ else None
-        required_ = entry.get('required', False)
-        default_ = entry.get('default', '')
-
+        
         if Validate.blank(type_):
             if Validate.filled(props_):
                 type_ = 'object'
@@ -61,17 +57,36 @@ class Swagger:
                     type_ = 'array'
         
         if Validate.blank(type_):
-            self._error_value('Schema type could not be resolved', path, method, schema_type, name_, in_, parents = parents)
-
-        key_ = self.get_schema_key(in_, name_, 0, parents)
+            self._error_value('Type could not be resolved', path, method, schema_type, name_, in_, type_, parents)
+        
+        if (type_ == 'list' and Validate.blank(items_)) or (type_ == 'dict' and Validate.blank(props_)):
+            self._error_value(f'Schema [{type_}] does not have children', path, method, schema_type, name_, in_, type_, parents)
+        
         type_ = self.get_validation_type(type_, format_)
-        nested_ = type_ in ['dict', 'list']
-        parent_key = self.get_schema_key(in_, name_, -1, parents)
-        parent = self.op(path, method, parent_key, {})
+        required_ = entry.get('required', False)
+        default_ = entry.get('default', '')
 
         if Validate.filled(parents):
+            if Validate.blank(name_):
+
+            
+            key_ = self.get_schema_key(in_, name_, 0, parents)
+            parent_key = self.get_schema_key(in_, name_, -1, parents)
+            parent = self.op(path, method, parent_key, {})
+            
+            if Validate.blank(name_):
+                self._error_value('Invalid name value', path, method, schema_type, name_, in_, type_, parents)
+
             if Validate.blank(parent):
-                self._error_value('Parent could not be resolved', path, method, schema_type, name_, in_, parents = parents)
+                self._error_value('Parent could not be resolved', path, method, schema_type, name_, in_, type_, parents)
+            
+            # if Validate.blank(parent_type):
+            #     parent_type = 'dict'
+            #     self._set_op(path, method, f'{parent_key}.type', parent_type)
+
+            # if required_ and nested_ and parent_required == False:
+            #     parent_required = True
+            #     self._set_op(path, method, 'required', parent_required)
         else:
             master_type = self.op(path, method, f'{in_}.type')
             if Validate.blank(master_type):
@@ -87,14 +102,6 @@ class Swagger:
                 self._forget_op(path, method, f'{in_}.default')
             elif not master_required and not self.has_op(path, method, f'{in_}.default'):
                 self._set_op(path, method, f'{in_}.default', {}, filled = False)
-            
-            # if Validate.blank(parent_type):
-            #     parent_type = 'dict'
-            #     self._set_op(path, method, f'{parent_key}.type', parent_type)
-
-            # if required_ and nested_ and parent_required == False:
-            #     parent_required = True
-            #     self._set_op(path, method, 'required', parent_required)
 
             parent_key = ''
             parent = {}
@@ -107,14 +114,35 @@ class Swagger:
         # self._set_op(path, method, f'{key_}._meta.summary', entry.get('summary'))
         # self._set_op(path, method, f'{key_}._meta.externalDocs.url', Data.get(entry, 'externalDocs.url'))
         # self._set_op(path, method, f'{key_}._meta.title', entry.get('title'))
-        self._set_op(path, method, f'{key_}._meta.parent_key', parent_key)
 
-        if type_ not in ['object', 'array']:
+        if type_ not in ['list', 'dict']:
             if Validate.filled(enum_):
                 self._set_op(path, method, f'{key_}.allowed', Filter.to_iterable(enum_))
 
             return
         
+        parents_next_ = parents.copy()
+        parents_next_.append(name_)
+        children_ = items_ if type_ == 'list' else props_
+
+        for entry_key, entry_val in children_.items():
+            is_ref = entry_key == '$ref'
+            entry_ref = self.resolve_ref(entry_val, {}).copy() if is_ref else entry_val.copy()
+            
+            if is_ref and Validate.blank(entry_ref):
+                entry_type = 'Item' if type_ == 'list' else 'Property'
+                self._error_value(f'{entry_type} reference [{entry_val}] could not be resolved', path, method, schema_type, name_, in_, type_, parents)
+            
+            if not is_ref and 'name' not in entry_ref:
+                entry_ref['name'] = entry_key
+
+            if 'in' not in entry_ref:
+                entry_ref['in'] = in_
+
+            # self._set_meta('last_child', entry_ref)
+            # self._set_meta('last_child_next_parents', parents_next_)
+            self._resolve_schema_item(path, method, entry_ref, schema_type, parents_next_)
+
         # if Validate.filled(items_):
         #     self._set_op(path, method, f'{key_}._meta.items', items_)
         
@@ -201,27 +229,22 @@ class Swagger:
     
     @staticmethod
     def _error_value(msg: str, path: str, method: str, schema_type: str, name_: str = '', in_: str = '', type_: str = '', parents: list[str | int] = []) -> None:
-        parts = [
-            msg.strip(),
-            'for',
-            f'[{schema_type.strip()}]'
-        ]
+        parts = [f'[{msg.strip()}]']
+
+        info = [f'Schema Type: {schema_type.strip()}']
+
+        if Validate.filled(name_):
+            info.append(f'Name: {name_.strip()}')
 
         if Validate.filled(parents):
-            if Validate.filled(name_):
-                parents.append(name_)
-            
-            name_ = '.'.join(Str.to_str(parents))
-
-        if Validate.filled(name_):
-            parts.append(f'[{name_.strip()}]')
+            info.append(f'Parents: {'.'.join(Str.to_str(parents))}')
         
-        if Validate.filled(name_):
-            parts.extend(['in', f'[{in_.strip()}]'])
+        if Validate.filled(in_):
+            info.append(f'In: {in_.strip()}')
         
         if Validate.filled(type_):
-            parts.append(f'[{type_.strip()}]')
+            info.append(f'Type: {type_.strip()}')
         
-        parts.extend(['for', f'[{path.strip()}]', '::' f'[{method.upper()}]'])
-
+        info.extend([f'Path: {path.strip()}', f'Method: {method.upper()}'])
+        parts.append(' - '.join(info))
         raise ValueError(' '.join(parts))

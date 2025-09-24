@@ -75,28 +75,27 @@ class Data:
     def pluck(data, key):
         return dot.pluck(data, key)
         
-    @staticmethod
-    def only_with(data, *args, **kwargs):
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-        meta = Data.get(kwargs, 'meta', False)
-        if Validate.blank(data) or (Validate.blank(args) and not meta):
-            return data
+    # @staticmethod
+    # def only_with(data, *args, **kwargs):
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+    #     meta = Data.get(kwargs, 'meta', False)
+    #     if Validate.blank(data) or (Validate.blank(args) and not meta):
+    #         return data
         
-        meta_fix = Data.get(kwargs, 'meta_fix', False)
+    #     meta_fix = Data.get(kwargs, 'meta_fix', False)        
+    #     ret = Data.iterate(
+    #         data, 
+    #         lambda value, key = None: dot.pick_by(value, lambda value, key: (Validate.filled(args) and key in args) or (meta and str(key).startswith('_'))),
+    #         mode = 'map' if Validate.is_iterable(data) else 'filter',
+    #     )
+    #     if meta and meta_fix:
+    #         ret = Data.iterate(
+    #             data, 
+    #             lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')),
+    #             mode = 'map' if Validate.is_iterable(data) else 'filter',
+    #         )
         
-        ret = Data.iterate(
-            data, 
-            lambda value, key = None: dot.pick_by(value, lambda value, key: (Validate.filled(args) and key in args) or (meta and str(key).startswith('_'))),
-            mode = 'map' if Validate.is_iterable(data) else 'filter',
-        )
-        if meta and meta_fix:
-            ret = Data.iterate(
-                data, 
-                lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')),
-                mode = 'map' if Validate.is_iterable(data) else 'filter',
-            )
-        
-        return ret
+    #     return ret
 
     # @staticmethod
     # def only_with(data, *args, **kwargs):
@@ -108,7 +107,6 @@ class Data:
 
     #     meta = Data.get(kwargs, 'meta', False)
     #     meta_fix = Data.get(kwargs, 'meta_fix', False)
-    #     Helper.dump(args, meta, meta_fix, '----')
     #     if Validate.blank(args) and not meta:
     #         return data
         
@@ -129,23 +127,98 @@ class Data:
     #         ret.append(new_item)
         
     #     return ret[0] if is_dict else ret
+
+    @staticmethod
+    def only_with(data, *args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
+        Validate.require(['iterable_of_strings'], args, 'args')
+
+        meta = Data.get(kwargs, 'meta', False)
+        meta_fix = Data.get(kwargs, 'meta_fix', False)
+        if Validate.blank(args) and not meta:
+            return data
+        
+        ret = []
+        is_dict = Validate.is_dict(data)
+        args = list(args)
+
+        for item in Filter.to_iterable(data):
+            keys = args.copy()
+            meta_keys = [meta_key for meta_key in item.keys() if str(meta_key).startswith('_')] if meta else []
+            if Validate.filled(meta_keys):
+                keys.extend(meta_keys)
+            
+            new_item = {}
+            for key in keys:
+                if not Data.has(item, key):
+                    continue
+
+                is_meta = meta and str(key).startswith('_')
+                new_key = str(key).lstrip('_') if is_meta and meta_fix else key
+                
+                Data.set(new_item, new_key, Data.get(item, key))
+            
+            ret.append(new_item)
+        
+        return ret[0] if is_dict else ret
     
+    # @staticmethod
+    # def all_except(data, *args, **kwargs):
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+    #     omitted = Data.get(kwargs, 'omitted', False)
+    #     meta = Data.get(kwargs, 'meta', False)
+    #     blank = Data.get(kwargs, 'blank', False)
+
+    #     return Data.iterate(
+    #         data, 
+    #         lambda value, key = None: dot.omit_by(value, lambda value, key: 
+    #                                               (Validate.filled(args) and key in args) 
+    #                                               or (omitted and Validate.is_omitted(key)) 
+    #                                               or (meta and str(key).startswith('_')))
+    #                                               or (blank and Validate.blank(value))
+    #                                               )
     @staticmethod
     def all_except(data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-        omitted = Data.get(kwargs, 'omitted', False)
-        meta = Data.get(kwargs, 'meta', False)
-        blank = Data.get(kwargs, 'blank', False)
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
+        Validate.require(['iterable_of_strings'], args, 'args')
 
-        return Data.iterate(
-            data, 
-            lambda value, key = None: dot.omit_by(value, lambda value, key: 
-                                                  (Validate.filled(args) and key in args) 
-                                                  or (omitted and Validate.is_omitted(key)) 
-                                                  or (meta and str(key).startswith('_')))
-                                                  or (blank and Validate.blank(value))
-                                                  )
-    
+        meta = Data.get(kwargs, 'meta', False)
+        omitted = Data.get(kwargs, 'omitted', False)
+        blank = Data.get(kwargs, 'blank', False)
+        if Validate.blank(args) and not meta and not omitted and not blank:
+            return data
+
+        is_dict = Validate.is_dict(data)
+        args = list(args)
+        ret = []
+
+        for item in Filter.to_iterable(data):
+            keys = args.copy()
+            
+            exclude_keys = [exc_key for exc_key in item.keys() if str(exc_key).startswith('_')] if meta else []
+            if Validate.filled(exclude_keys):
+                keys.extend(exclude_keys)
+            
+            exclude_value_keys = [exc_key for exc_key, exc_value in item.items() if (omitted and Validate.is_omitted(exc_value)) or (blank and Validate.blank(exc_value))] if omitted or blank else []
+            if Validate.filled(exclude_value_keys):
+                keys.extend(exclude_value_keys)
+
+            new_item = item.copy()
+            
+            for key in keys:
+                if not Data.has(new_item, key):
+                    continue
+                
+                Data.forget(new_item, key)
+            
+            ret.append(new_item)
+        
+        return ret[0] if is_dict else ret
+
     @staticmethod
     def merge_dicts(d1, d2, **kwargs):
         recursive = kwargs.get('recursive', False)
