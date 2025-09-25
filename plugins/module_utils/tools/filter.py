@@ -1,3 +1,4 @@
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
 class Filter:
     @staticmethod
     def to_ansible_type(data):
@@ -21,8 +22,7 @@ class Filter:
     
     @staticmethod
     def to_iterable(data):
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-        return data if Validate.is_list(data) else (list(data) if Validate.is_tuple(data) else [data])
+        return list(data) if Validate.is_sequence(data) else [data]
     
     @staticmethod
     def to_querystring(data, keyAttr, valAttr=None, assignChar='=', joinChar='&', recurse=None, recurseIndentSteps=0, recurseIndentChar=' ', repeatJoinCharOnMainLevels=False):
@@ -274,3 +274,8 @@ class Filter:
     #             ret.append(element)
 
     #     return ret
+    
+    @staticmethod
+    def to_native(*args, **kwargs):
+        from ansible.module_utils.common.text.converters import to_native
+        return to_native(*args, **kwargs)

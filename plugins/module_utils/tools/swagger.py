@@ -4,6 +4,7 @@ from typing import Any
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
 from rich.pretty import pprint
 
 class Swagger:
@@ -38,6 +39,24 @@ class Swagger:
             if ret[in_][nest_key][name_]['required'] == True and ret[in_]['required'] == False:
                 ret[in_]['required'] = True
                 del ret[in_]['default']
+        
+        secs = docs.get('security', self.swagger('security', []))
+        for sec in secs:
+            sec_def_name = sec.keys()[0]
+            sec_def = self.swagger(f'securityDefinitions.{sec_def_name}', {}).copy()
+            if Validate.blank(sec_def):
+                raise ValueError(f'Security definition for [{sec_def_name}] could not be found')
+
+            type_ = sec_def.get('type', '')
+            if type_ not in ['apiKey', 'basic']:
+                raise ValueError(f'Unknown security type [{type_}]')
+            
+
+
+            in_ = sec_def.get('in', '')
+            name_ = param.get('name', '')
+            sec_def['required'] = sec_def.get('required', len(secs) == 1)
+
         
         return ret
     
@@ -114,6 +133,9 @@ class Swagger:
     
     def cfg(self, key: str  = '', default: Any = None) -> Any:
         return self._get_value(self._meta['cfg'], key, default)
+
+    def set_cfg(self, key: str, value: Any) -> None:
+        Data.set(self._meta['cfg'], key, value)
 
     def swagger(self, key: str = '', default: Any = None) -> Any:
         return self._get_value(self._swagger, key, default)

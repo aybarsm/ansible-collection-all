@@ -1,4 +1,7 @@
-from collections.abc import Mapping, Sequence
+from typing import Any
+import re, json, yaml
+from collections.abc import Sequence, Mapping, MutableMapping
+
 class Validate:
     @staticmethod
     def is_string(data):
@@ -13,8 +16,8 @@ class Validate:
         return isinstance(data, tuple)
     
     @staticmethod
-    def is_iterable(data):
-        return Validate.is_list(data) or Validate.is_tuple(data)
+    def is_iterable(data: Any, **kwargs) -> bool:
+        return Validate.is_sequence(data, **kwargs)
     
     @staticmethod
     def is_dict(data):
@@ -84,22 +87,26 @@ class Validate:
     def is_mapping(data):
         return isinstance(data, Mapping)
     
-    @staticmethod
-    def is_sequence(data, exclude_str = True, exclude_bytes = True, exclude_bytearray = True):
-        is_seq = isinstance(data, Sequence)
-        ret = []
-        if exclude_str:
-            ret.append(is_seq and not Validate.is_string(data))
-        if exclude_bytes:
-            ret.append(is_seq and not Validate.is_bytes(data))
-        if exclude_bytearray:
-            ret.append(is_seq and not Validate.is_bytearray(data))
-        
-        return is_seq if Validate.blank(ret) else all(ret)
-    
     # @staticmethod
-    # def is_sequence(data, include_strings=False):
-    #     from ansible.module_utils.
+    # def is_sequence(data, exclude_str = True, exclude_bytes = True, exclude_bytearray = True):
+    #     from collections.abc import Sequence
+    #     is_seq = isinstance(data, Sequence)
+    #     ret = []
+    #     if exclude_str:
+    #         ret.append(is_seq and not Validate.is_string(data))
+    #     if exclude_bytes:
+    #         ret.append(is_seq and not Validate.is_bytes(data))
+    #     if exclude_bytearray:
+    #         ret.append(is_seq and not Validate.is_bytearray(data))
+        
+    #     return is_seq if Validate.blank(ret) else all(ret)
+
+    @staticmethod
+    def is_sequence(data, include_strings = False):
+        if not include_strings and Validate.is_string(data):
+            return False
+        
+        return isinstance(data, Sequence)
     
     @staticmethod
     def is_list_of_dicts(data):
@@ -149,9 +156,9 @@ class Validate:
     def is_blank(data):
         if Validate.is_string(data) and data.strip() == '':
             return True
-        elif Validate.is_iterable(data) and len(data) == 0:
+        elif Validate.is_sequence(data) and len(data) == 0:
             return True
-        elif Validate.is_dict(data) and len(data.keys()) == 0:
+        elif Validate.is_mapping(data) and len(data.keys()) == 0:
             return True
         elif data is None:
             return True
@@ -233,6 +240,7 @@ class Validate:
     @staticmethod
     def require(required, data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+
         if not (Validate.is_string(required) or Validate.is_iterable_of_strings(required)):
             raise ValueError(f"validate.require, required must be string or iterable of strings, {type(required).__name__} given.")
         
@@ -290,14 +298,14 @@ class Validate:
         return os.path.exists(path)
     
     @staticmethod
-    def file_exists(path, **kwargs):
+    def file_exists(path, **kwargs):        
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         path = Helper.resolve_path(path, **kwargs)
 
         return Validate.path_exists(path) and Validate.is_file(path)
     
     @staticmethod
-    def dir_exists(path, **kwargs):
+    def dir_exists(path, **kwargs):        
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         path = Helper.resolve_path(path, **kwargs)
 
@@ -305,8 +313,6 @@ class Validate:
     
     @staticmethod
     def is_json_string(data, type='any'):
-        import json
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         if not Validate.is_string(data):
             return False
 
@@ -322,8 +328,6 @@ class Validate:
     
     @staticmethod
     def is_yaml_string(data, type='any'):
-        import yaml
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         if not Validate.is_string(data):
             return False
 
@@ -338,16 +342,16 @@ class Validate:
             return False
     
     @staticmethod
-    def callable_has_args(data):
+    def callable_has_args(data):        
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         Validate.require('callable', data, 'callable')
         
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         return Helper.callable_args_name(data) != None
 
     @staticmethod
-    def callable_has_kwargs(data):
-        Validate.require('callable', data, 'callable')
+    def callable_has_kwargs(data):        
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
+        Validate.require('callable', data, 'callable')
         return Helper.callable_kwargs_name(data) != None
     
     @staticmethod
@@ -359,10 +363,8 @@ class Validate:
 
     @staticmethod
     def str_is_regex(haystack, patterns, *args, **kwargs):
-        import re
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         is_cli = kwargs.get('cli', False)
         is_all = kwargs.get('all', False)
         is_escape = kwargs.get('escape', False)
@@ -389,3 +391,29 @@ class Validate:
                 return False
         
         return is_all
+    
+    @staticmethod
+    def mutable_mappings(a, b):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        if not (isinstance(a, MutableMapping) and isinstance(b, MutableMapping)):
+            myvars = []
+            for x in [a, b]:
+                try:
+                    myvars.append(json.dumps(x))
+                except Exception:
+                    myvars.append(Filter.to_native(x))
+            raise ValueError("failed to combine variables, expected dicts but got a '{0}' and a '{1}': \n{2}\n{3}".format(
+                a.__class__.__name__, b.__class__.__name__, myvars[0], myvars[1])
+            )
+    
+    @staticmethod
+    def str_is_int(data: str) -> bool:
+        return re.match(r"^[-]?[0-9]+$", data) != None
+    
+    @staticmethod
+    def str_is_unsigned_int(data: str) -> bool:
+        return re.match(r"^[0-9]+$", data) != None
+    
+    @staticmethod
+    def str_is_numeric(data: str) -> bool:
+        return re.match(r"^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)$", data) != None

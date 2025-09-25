@@ -1,4 +1,6 @@
+import re
 import pydash as dot
+from collections.abc import Sequence, Mapping, MutableMapping, MutableSequence
 
 class Data:
     @staticmethod
@@ -20,6 +22,43 @@ class Data:
                     ret.update(Data.to_dot(value, new_key + '.'))
                 else:
                     ret[new_key] = value
+        
+        return ret
+
+    @staticmethod
+    def undot(data: Mapping) -> dict:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        data = dict(data)
+        if Validate.blank(data):
+            return data
+        
+        done = []
+        ret = {}
+        for key, value in data.items():
+            if key in done:
+                continue
+            
+            done_iter = [key]
+            if Validate.is_mapping(value):
+                Data.set(ret, key, Data.undot(value))
+            elif '.' not in str(key):
+                ret[key] = value
+            elif Validate.str_is_int(Str.after_last(key, '.')):
+                primary = Str.before_last(key, '.')
+                pattern = '^' + re.escape(primary) + '\\.(\\d+)$'
+                pattern = re.compile(pattern)
+                seq_keys = [seq_key for seq_key in data.keys() if seq_key not in done and pattern.match(seq_key)]
+                seq_keys.sort()
+                seq = []
+                for seq_key in seq_keys:
+                    seq.append(data[seq_key])
+                done_iter = seq_keys.copy()
+                Data.set(ret, primary, seq.copy())
+            else:
+                Data.set(ret, key, value)
+            
+            done.extend(done_iter)
         
         return ret
     
@@ -45,8 +84,7 @@ class Data:
 
     @staticmethod
     def iterate(data, callback, *args, **kwargs):
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate        
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
         Validate.require(['callable'], callback, 'callback')
@@ -96,59 +134,6 @@ class Data:
     @staticmethod
     def pluck(data, key):
         return dot.pluck(data, key)
-        
-    # @staticmethod
-    # def only_with(data, *args, **kwargs):
-    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-    #     meta = Data.get(kwargs, 'meta', False)
-    #     if Validate.blank(data) or (Validate.blank(args) and not meta):
-    #         return data
-        
-    #     meta_fix = Data.get(kwargs, 'meta_fix', False)        
-    #     ret = Data.iterate(
-    #         data, 
-    #         lambda value, key = None: dot.pick_by(value, lambda value, key: (Validate.filled(args) and key in args) or (meta and str(key).startswith('_'))),
-    #         mode = 'map' if Validate.is_iterable(data) else 'filter',
-    #     )
-    #     if meta and meta_fix:
-    #         ret = Data.iterate(
-    #             data, 
-    #             lambda value, key = None: dot.map_keys(value, lambda value, key: str(key).lstrip('_')),
-    #             mode = 'map' if Validate.is_iterable(data) else 'filter',
-    #         )
-        
-    #     return ret
-
-    # @staticmethod
-    # def only_with(data, *args, **kwargs):
-    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
-    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
-    #     Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
-    #     Validate.require(['iterable_of_strings'], args, 'args')
-
-    #     meta = Data.get(kwargs, 'meta', False)
-    #     meta_fix = Data.get(kwargs, 'meta_fix', False)
-    #     if Validate.blank(args) and not meta:
-    #         return data
-        
-    #     ret = []
-    #     is_dict = Validate.is_dict(data)
-
-    #     for item in Filter.to_iterable(data):
-    #         new_item = {}
-    #         for key in item.keys():
-    #             is_meta = meta and str(key).startswith('_')
-    #             if key not in args and not is_meta:
-    #                 continue
-                
-    #             new_key = str(key).lstrip('_') if is_meta and meta_fix else key
-                
-    #             Data.set(new_item, new_key, Data.get(item, key))
-            
-    #         ret.append(new_item)
-        
-    #     return ret[0] if is_dict else ret
 
     @staticmethod
     def only_with(data, *args, **kwargs) -> dict | list:
@@ -191,21 +176,6 @@ class Data:
         
         return ret[0] if is_dict else ret
     
-    # @staticmethod
-    # def all_except(data, *args, **kwargs):
-    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-    #     omitted = Data.get(kwargs, 'omitted', False)
-    #     meta = Data.get(kwargs, 'meta', False)
-    #     blank = Data.get(kwargs, 'blank', False)
-
-    #     return Data.iterate(
-    #         data, 
-    #         lambda value, key = None: dot.omit_by(value, lambda value, key: 
-    #                                               (Validate.filled(args) and key in args) 
-    #                                               or (omitted and Validate.is_omitted(key)) 
-    #                                               or (meta and str(key).startswith('_')))
-    #                                               or (blank and Validate.blank(value))
-    #                                               )
     @staticmethod
     def all_except(data, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
@@ -252,54 +222,101 @@ class Data:
         return ret[0] if is_dict else ret
 
     @staticmethod
-    def merge_dicts(d1, d2, **kwargs):
-        recursive = kwargs.get('recursive', False)
-        list_merge = kwargs.get('list_merge', 'replace')
-
-        result = dict(d1)
-        for k, v in d2.items():
-            if (
-                recursive
-                and k in result
-                and isinstance(result[k], dict)
-                and isinstance(v, dict)
-            ):
-                result[k] = Data.merge_dicts(result[k], v, **kwargs)
-
-            elif isinstance(result.get(k), list) and isinstance(v, list):
-                if list_merge == "replace":
-                    result[k] = v
-                elif list_merge == "append":
-                    result[k] = result[k] + v
-                elif list_merge == "append_rp":
-                    result[k] = result[k] + [x for x in v if x not in result[k]]
-                elif list_merge == "prepend":
-                    result[k] = v + result[k]
-                elif list_merge == "prepend_rp":
-                    result[k] = v + [x for x in result[k] if x not in v]
-                elif list_merge == "keep":
-                    pass
-                else:
-                    raise ValueError(f"Unknown list_merge mode: {list_merge}")
-            else:
-                result[k] = v
-        return result
-    
-    @staticmethod
-    def combine(*args, **kwargs):
-        if not args:
-            return {}
-        
-        result = args[0]
-
-        for d in args[1:]:
-            result = Data.merge_dicts(result, d, **kwargs)
-
-        return result
-
-    @staticmethod
     def query(data, query, *args, **kwargs):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data_query import DataQuery
         dq = DataQuery(query, data, *args, **kwargs)
 
         return dq.results()
+    
+    @staticmethod
+    def flatten(data, levels=None, skip_nulls=True):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+
+        ret = []
+        for element in data:
+            if skip_nulls and element in (None, 'None', 'null'):
+                continue
+            elif Validate.is_sequence(element):
+                if levels is None:
+                    ret.extend(Data.flatten(element, skip_nulls=skip_nulls))
+                elif levels >= 1:
+                    ret.extend(Data.flatten(element, levels=(int(levels) - 1), skip_nulls=skip_nulls))
+                else:
+                    ret.append(element)
+            else:
+                ret.append(element)
+
+        return ret
+
+    @staticmethod
+    def combine(*args, **kwargs):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate        
+        recursive = kwargs.pop('recursive', False)
+        list_merge = kwargs.pop('list_merge', 'replace')
+        reverse = kwargs.pop('reverse', False)
+
+        args = list(args)
+        if reverse:
+            args.reverse()
+
+        dicts = Data.flatten(args, levels=1)
+
+        if Validate.blank(dicts):
+            return {}
+
+        if len(dicts) == 1:
+            return dicts[0]
+
+        dicts = reversed(dicts)
+        result = next(dicts)
+        for dictionary in dicts:
+            result = Data.merge_hash(dictionary, result, recursive, list_merge)
+
+        return result
+    
+    @staticmethod
+    def merge_hash(x, y, recursive=True, list_merge='replace'):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        Validate.mutable_mappings(x, y)
+        
+        if x == {} or x == y:
+            return y.copy()
+        if y == {}:
+            return x
+
+        x = x.copy()
+
+        if not recursive and list_merge == 'replace':
+            x.update(y)
+            return x
+
+        for key, y_value in y.items():
+            if key not in x:
+                x[key] = y_value
+                continue
+
+            x_value = x[key]
+
+            if isinstance(x_value, MutableMapping) and isinstance(y_value, MutableMapping):
+                if recursive:
+                    x[key] = Data.merge_hash(x_value, y_value, recursive, list_merge)
+                else:
+                    x[key] = y_value
+                continue
+
+            if isinstance(x_value, MutableSequence) and isinstance(y_value, MutableSequence):
+                if list_merge == 'replace':
+                    x[key] = y_value
+                elif list_merge == 'append':
+                    x[key] = x_value + y_value
+                elif list_merge == 'prepend':
+                    x[key] = y_value + x_value
+                elif list_merge == 'append_rp':
+                    x[key] = [z for z in x_value if z not in y_value] + y_value
+                elif list_merge == 'prepend_rp':
+                    x[key] = y_value + [z for z in x_value if z not in y_value]
+                continue
+
+            x[key] = y_value
+
+        return x
