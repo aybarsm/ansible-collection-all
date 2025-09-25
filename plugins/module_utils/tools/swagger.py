@@ -24,7 +24,7 @@ class Swagger:
         self._meta = {'cfg': cfg}
         self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))
 
-        self._resolve_docs()
+        # self._resolve_docs()
             
     def _resolve_docs(self) -> None:
         for path, methods in (self.swagger('paths', {})).items():
@@ -91,48 +91,61 @@ class Swagger:
 
             self._resolve_schema_item(path, method, child_entry, key_)
     
-    def _build_component_validation_schema(self, item: dict, parent: dict = {}) -> dict:
-        type_ = item.get('type', '')
-        format_ = item.get('format', '')
-        in_ = item.get('in', parent.get('in', ''))
-        name_ = item.get('name', '')
-        items_ = item.get('items', {})
-        props_ = item.get('properties', {})
-        enum_ = item.get('enum', {})
-        required_ = item.get('required', False)
-        default_ = item.get('default', '')
-
+    def _build_component_validation_schema(self, item: dict) -> dict:
         ret = {
             'type': item.get('type', ''),
-            'format': item.get('format', ''),
-            'in': item.get('in', ''),
-            'name': item.get('name', ''),
-            'props': item.get('properties', {}),
-            'items': item.get('items', {}),
             'required': item.get('required', False),
-            'default': item.get('default', ''),
-            'enum': item.get('enum', {}),
         }
 
+        props_ = Data.get(item, 'properties', Data.get(item, 'schema.properties', {}))
+        items_ = Data.get(item, 'items', {})
+        if Validate.filled(item.get('default', '')):
+            ret['default'] = item.get('default', '')
+
         if Validate.blank(ret['type']):
-            if Validate.filled(ret['props']):
+            if Validate.filled(props_):
                 ret['type'] = 'object'
-            elif Validate.filled(ret['items']):
+            elif Validate.filled(items_):
                 ret['type'] = 'array'
         
         if Validate.blank(ret['type']):
+            pprint(item)
             self._error_value('Type could not be resolved', ret)
         
-        ret['type'] = self.get_validation_type(ret['type'], ret['format'])
+        ret['type'] = self.get_validation_type(ret['type'], item.get('format', ''))
 
-        if (ret['type'] == 'list' and Validate.blank(ret['items'])) or (ret['type'] == 'dict' and Validate.blank(ret['props'])):
+        if (ret['type'] == 'list' and Validate.blank(items_)) or (ret['type'] == 'dict' and Validate.blank(props_)):
             self._error_value(f'Schema does not have children', ret)
+        
+        if Validate.filled(item.get('enum', {})):
+            enum_key = 'allowed' if self.is_cerberus() else 'choices'
+            ret[enum_key] = item.get('enum', {}).copy()
+        
+        if ret['type'] not in ['list', 'dict']:
+            return ret
 
-        if Validate.blank(ret['type']) and Validate.blank(parent_key):
-            self._error_value('Invalid place (in) value', ret)
-        elif Validate.blank(ret['in']):
-            ret['in'] = Str.before(parent_key, '.')
+        nest_key = 'schema' if self.is_cerberus() else 'options'
+        if ret['type'] == 'list':
+            if not self.is_cerberus():
+                options = self._build_component_validation_schema(items_)
+                ret['elements'] = options['type']
+                if options['type'] == 'dict':
+                    ret['options'] = options['options']
+            else:
+                ret[nest_key] = self._build_component_validation_schema(items_)
+            
+            return ret
 
+        ret[nest_key] = {}
+        for child_key, child_val in props_.items():
+            child_ref = child_val.copy()
+            if Validate.is_sequence(ret['required']) and child_key in ret['required']:
+                child_ref['required'] = True
+            ret[nest_key][child_key] = self._build_component_validation_schema(child_ref)
+        
+        if Validate.is_sequence(ret['required']):
+            ret['required'] = False
+            
         return ret
 
     def _get_value(self, container, key = '', default = None) -> Any:
@@ -189,6 +202,15 @@ class Swagger:
     def has_op(self, path: str, method: str, key: str) -> bool:
         return self.has_meta(self._op_key(path, method, key))
     
+    def prepare_validation_schema(self) -> dict:
+        ret = {}
+        for segment in self.conf('segments.keys', []):
+            for default_key, default_val in self.conf('segments.defaults', {}).items():
+                key = f'{segment}.{default_key}'
+                Data.set(ret, key, default_val)
+
+        return ret
+    
     def _prepare_op(self, path: str, method: str) -> None:
         for segment in self.conf('segments.keys', []):
             for default_key, default_val in self.conf('segments.defaults', {}).items():
@@ -205,12 +227,31 @@ class Swagger:
     def resolve_ref(self, ref, default = {}) -> Any:
         return self.swagger(self.resolve_ref_key(ref), default)
     
-    def _is_ansible(self):
-        return False
-        # return self.cfg('ansible', False) == True
+    def is_ansible(self):
+        return self.cfg('ansible', False) == True
     
     def is_cerberus(self):
-        return not self._is_ansible()
+        return not self.is_ansible()
+
+    def get_validation_schema(self, path: str, method: str):
+        docs = self.swagger(f'paths.{path}.{method.lower()}')
+        if Validate.blank(docs):
+            raise ValueError(f'Path entry not found for {path} - {method.lower()} in docs')
+        
+        nest_key = 'schema' if self.is_cerberus() else 'options'
+        ret = self.prepare_validation_schema()
+        for param in docs.get('parameters'):
+            in_ = param.get('in', '')
+            name_ = param.get('name', '')
+            if nest_key not in ret[in_]:
+                ret[in_][nest_key] = {}
+            ret[in_][nest_key][name_] = self._build_component_validation_schema(param)
+            if ret[in_][nest_key][name_]['required'] == True and ret[in_]['required'] == False:
+                ret[in_]['required'] = True
+                del ret[in_]['default']
+        
+        return ret
+
 
     def get_schema_op_key(self, path: str, method: str, type_: str, in_: str, parent_key: str, name_: str):
         parent = self.op(path, method, parent_key, {}) if Validate.filled(parent_key) else {}
