@@ -25,9 +25,6 @@ class Swagger:
         self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))
 
         self._resolve_docs()
-    
-    # def _resolve_security_definitions(self) -> None:
-    #     for sec_name, sec in (self.swagger('securityDefinitions', {})).items():
             
     def _resolve_docs(self) -> None:
         for path, methods in (self.swagger('paths', {})).items():
@@ -54,6 +51,10 @@ class Swagger:
         self._set_op(path, method, f'{key_}.type', entry['type'])
         self._set_op(path, method, f'{key_}.default', entry['default'])
 
+        if Validate.filled(entry['enum']):
+            enum_key = 'allowed' if self.is_cerberus() else 'choices'
+            self._set_op(path, method, f'{key_}.{enum_key}', Filter.to_iterable(entry['enum']))
+
         if Validate.is_bool(entry['required']):
             if parent_type == 'dict' and Validate.filled(entry['name']):
                 parent_required = self.op_meta(path, method, f'{parent_key}.required', [])
@@ -75,44 +76,42 @@ class Swagger:
                 self._forget_op(path, method, f'{entry['in']}.default')
 
         if entry['type'] not in ['list', 'dict']:
-            if Validate.filled(entry['enum']):
-                enum_key = 'allowed' if self.is_cerberus() else 'choices'
-                self._set_op(path, method, f'{key_}.{enum_key}', Filter.to_iterable(entry['enum']))
+            
 
             return
 
         for child_key, child_val in (entry['items'] if entry['type'] == 'list' else entry['props']).items():
-            is_ref = child_key == '$ref'
-            if is_ref:
-                if is_ref and Validate.blank(self.resolve_ref(child_val, {})):
-                    entry_type = 'Item' if entry['type'] == 'list' else 'Property'
-                    self._error_value(f'{entry_type} reference [{child_val}] could not be resolved', path, method, parent_key, entry['in'], entry['type'], key_)
-                child_entry = self.resolve_ref(child_val, {}).copy()
-            elif Validate.is_dict(child_val):
+            if Validate.is_dict(child_val):
                 child_entry = child_val.copy()
+                
+                if 'name' not in child_entry:
+                    child_entry['name'] = child_key
             else:
                 child_entry = {child_key: child_val}
-            
-            if 'name' not in child_entry:
-                child_entry['name'] = child_key
 
             self._resolve_schema_item(path, method, child_entry, key_)
     
-    def _prepare_schema_item(self, entry: dict, path: str = '', method: str = '', parent_key: str = '') -> dict:
-        ref_ = entry['schema']['$ref'] if '$ref' in entry.get('schema', {}) else None
-        ref_ = self.resolve_ref(ref_, {}) if ref_ else None
+    def _build_component_validation_schema(self, item: dict, parent: dict = {}) -> dict:
+        type_ = item.get('type', '')
+        format_ = item.get('format', '')
+        in_ = item.get('in', parent.get('in', ''))
+        name_ = item.get('name', '')
+        items_ = item.get('items', {})
+        props_ = item.get('properties', {})
+        enum_ = item.get('enum', {})
+        required_ = item.get('required', False)
+        default_ = item.get('default', '')
+
         ret = {
-            'raw': entry.copy(),
-            'type': entry.get('type', ''),
-            'format': entry.get('format', ''),
-            'in': entry.get('in', ''),
-            'name': entry.get('name', ''),
-            'props': entry.get('properties', {}),
-            'items': entry.get('items', {}),
-            'ref': ref_.copy() if ref_ else None,
-            'required': entry.get('required', False),
-            'default': entry.get('default', ''),
-            'enum': entry.get('enum', {})
+            'type': item.get('type', ''),
+            'format': item.get('format', ''),
+            'in': item.get('in', ''),
+            'name': item.get('name', ''),
+            'props': item.get('properties', {}),
+            'items': item.get('items', {}),
+            'required': item.get('required', False),
+            'default': item.get('default', ''),
+            'enum': item.get('enum', {}),
         }
 
         if Validate.blank(ret['type']):
@@ -120,27 +119,17 @@ class Swagger:
                 ret['type'] = 'object'
             elif Validate.filled(ret['items']):
                 ret['type'] = 'array'
-            elif Validate.filled(ref_):
-                ret['type'] = Data.get(ref_, 'type')
-                ret['format'] = Data.get(ref_, 'format')
-                ret['props'] = Data.get(ref_, 'properties')
-                ret['items'] = Data.get(ref_, 'items')
-                ret['enum'] = Data.get(ref_, 'enum')
-                if Validate.blank(ret['type']) and Validate.filled(ret['props']):
-                    ret['type'] = 'object'
-                elif Validate.blank(ret['type']) and Validate.filled(ret['items']):
-                    ret['type'] = 'array'
         
         if Validate.blank(ret['type']):
-            self._error_value('Type could not be resolved', path, method, parent_key)
+            self._error_value('Type could not be resolved', ret)
         
         ret['type'] = self.get_validation_type(ret['type'], ret['format'])
 
         if (ret['type'] == 'list' and Validate.blank(ret['items'])) or (ret['type'] == 'dict' and Validate.blank(ret['props'])):
-            self._error_value(f'Schema does not have children', path, method, parent_key, ret['type'])
+            self._error_value(f'Schema does not have children', ret)
 
         if Validate.blank(ret['type']) and Validate.blank(parent_key):
-            self._error_value('Invalid place (in) value', path, method, parent_key, ret['type'])
+            self._error_value('Invalid place (in) value', ret)
         elif Validate.blank(ret['in']):
             ret['in'] = Str.before(parent_key, '.')
 
@@ -311,24 +300,19 @@ class Swagger:
                 return 'str'
 
     @staticmethod
-    def _error_value(msg: str, path: str, method: str, parent_key: str = '', type_: str = '', in_: str = '', key_: str = '') -> None:
+    def _error_value(msg: str, item: dict) -> None:
         parts = [f'[{msg.strip()}]']
 
         info = []
+        infoable = dict(Data.only_with(item, 'name', 'parent_key', 'in', 'type', 'path', 'method'))
         
-        if Validate.filled(in_):
-            info.append(f'In: {in_.strip()}')
-        
-        if Validate.filled(parent_key):
-            info.append(f'Parent: {parent_key}')
-        
-        if Validate.filled(key_):
-            info.append(f'Key: {key_}')
-
-        if Validate.filled(type_):
-            info.append(f'Type: {type_.strip()}')
-        
-        info.extend([f'Path: {path.strip()}', f'Method: {method.upper()}'])
+        if Validate.filled(infoable):
+            for key, value in infoable.items():
+                if Validate.blank(value):
+                    continue
+                title = str(key).title()
+                info.append(f'{title}: {str(value)}')
+    
         parts.append(' - '.join(info))
         raise ValueError(' '.join(parts))
     
@@ -363,30 +347,3 @@ class Swagger:
             Data.set(ret, ref_dest, ref.copy())
         
         return ret
-    
-    # @staticmethod
-    # def docs_extract(swagger: dict, cfg: dict = {}):
-    #     extract_ = Data.get(cfg, 'extract', ['definitions', 'parameters'])
-    #     pattern_ = Data.get(cfg, 'pattern', '.*\\.\\$ref.*$')
-    #     ret = swagger.copy()
-    #     dotted = Data.to_dot(Data.only_with(swagger, *extract_))
-    #     dotted_keys = list(dotted.keys())
-    #     pattern = re.compile(pattern_)
-    #     ref_keys = list(reversed(sorted([item for item in dotted_keys if pattern.match(item)], key=lambda s: s.count('.'))))
-    #     # return ref_keys
-    #     # refs = dict(sorted(dict(Data.only_with(dotted, *ref_keys, no_dot = True)).items(), key=lambda item: item[0].count('.')))
-    #     prep = []
-    #     for ref_key in ref_keys:
-    #         ref_source = Swagger.resolve_ref_key(dotted[ref_key])
-    #         ref = Data.get(swagger, ref_source, {})
-            
-    #         if Validate.blank(ref):
-    #             raise ValueError(f'Could not extract reference source {ref_key} [{ref_source}]')
-            
-    #         ref_dest = re.sub(r"\.\$ref(?!.*\.\$ref)", '', ref_key)
-    #         Data.forget(ret, ref_key)
-    #         Data.set(ret, ref_dest, ref.copy())
-    #         # prep.append({'src': ref_source, 'dest': ref_dest, 'item': ref.copy()})
-    #     # return dict(ret)
-    #     # return prep
-    #     return ret
