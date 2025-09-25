@@ -1,3 +1,4 @@
+from collections.abc import Mapping, Sequence
 class Validate:
     @staticmethod
     def is_string(data):
@@ -70,6 +71,31 @@ class Validate:
     @staticmethod
     def is_callable(data):
         return callable(data)
+    
+    @staticmethod
+    def is_bytes(data):
+        return isinstance(data, bytes)
+    
+    @staticmethod
+    def is_bytearray(data):
+        return isinstance(data, bytearray)
+    
+    @staticmethod
+    def is_mapping(data):
+        return isinstance(data, Mapping)
+    
+    @staticmethod
+    def is_sequence(data, exclude_str = True, exclude_bytes = True, exclude_bytearray = True):
+        is_seq = isinstance(data, Sequence)
+        ret = []
+        if exclude_str:
+            ret.append(is_seq and not Validate.is_string(data))
+        if exclude_bytes:
+            ret.append(is_seq and not Validate.is_bytes(data))
+        if exclude_bytearray:
+            ret.append(is_seq and not Validate.is_bytearray(data))
+        
+        return is_seq if Validate.blank(ret) else all(ret)
     
     # @staticmethod
     # def is_sequence(data, include_strings=False):

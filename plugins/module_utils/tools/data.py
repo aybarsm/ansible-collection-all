@@ -2,6 +2,28 @@ import pydash as dot
 
 class Data:
     @staticmethod
+    def to_dot(data, prepend='') -> dict:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        ret = {}
+    
+        if Validate.is_sequence(data):
+            for key, value in enumerate(data):
+                new_key = f"{prepend}{str(key)}"
+                if value and (Validate.is_mapping(value) or Validate.is_sequence(value)):
+                    ret.update(Data.to_dot(value, new_key + '.'))
+                else:
+                    ret[new_key] = value
+        elif Validate.is_mapping(data):
+            for key, value in data.items():
+                new_key = f"{prepend}{key}"
+                if value and (Validate.is_mapping(value) or Validate.is_sequence(value)):
+                    ret.update(Data.to_dot(value, new_key + '.'))
+                else:
+                    ret[new_key] = value
+        
+        return ret
+    
+    @staticmethod
     def dot():
         return dot
     
@@ -129,7 +151,7 @@ class Data:
     #     return ret[0] if is_dict else ret
 
     @staticmethod
-    def only_with(data, *args, **kwargs):
+    def only_with(data, *args, **kwargs) -> dict | list:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
         Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
@@ -137,6 +159,7 @@ class Data:
 
         meta = Data.get(kwargs, 'meta', False)
         meta_fix = Data.get(kwargs, 'meta_fix', False)
+        no_dot = Data.get(kwargs, 'no_dot', False)
         if Validate.blank(args) and not meta:
             return data
         
@@ -152,13 +175,17 @@ class Data:
             
             new_item = {}
             for key in keys:
-                if not Data.has(item, key):
+                key_exists = (no_dot and key in item) or (not no_dot and Data.has(item, key))
+                if not key_exists:
                     continue
 
                 is_meta = meta and str(key).startswith('_')
                 new_key = str(key).lstrip('_') if is_meta and meta_fix else key
                 
-                Data.set(new_item, new_key, Data.get(item, key))
+                if no_dot:
+                    new_item[new_key] = item[key]
+                else:
+                    Data.set(new_item, new_key, Data.get(item, key))
             
             ret.append(new_item)
         
@@ -189,6 +216,7 @@ class Data:
         meta = Data.get(kwargs, 'meta', False)
         omitted = Data.get(kwargs, 'omitted', False)
         blank = Data.get(kwargs, 'blank', False)
+        no_dot = Data.get(kwargs, 'no_dot', False)
         if Validate.blank(args) and not meta and not omitted and not blank:
             return data
 
@@ -210,10 +238,14 @@ class Data:
             new_item = item.copy()
             
             for key in keys:
-                if not Data.has(new_item, key):
+                key_exists = (no_dot and key in item) or (not no_dot and Data.has(item, key))
+                if not key_exists:
                     continue
                 
-                Data.forget(new_item, key)
+                if no_dot:
+                    del new_item[key]
+                else:
+                    Data.forget(new_item, key)
             
             ret.append(new_item)
         
