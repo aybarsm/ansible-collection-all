@@ -27,17 +27,16 @@ class Swagger:
     def _resolve_docs(self) -> None:
         for path, methods in (self.swagger('paths', {})).items():
             for method, op in methods.items():
-                # self._set_op(path, method, '_meta.summary', Data.get(op, 'summary'))
-                # self._set_op(path, method, '_meta.description', Data.get(op, 'description'))
-                # self._set_op(path, method, '_meta.id', Data.get(op, 'operationId'))
-                # self._set_op(path, method, '_meta.tags', Data.get(op, 'tags'))
-                # self._set_op(path, method, '_meta.security', Data.get(op, 'security', self.swagger('security', [])))
+                self._set_op_meta(path, method, 'summary', Data.get(op, 'summary'))
+                self._set_op_meta(path, method, 'description', Data.get(op, 'description'))
+                self._set_op_meta(path, method, 'id', Data.get(op, 'operationId'))
+                self._set_op_meta(path, method, 'tags', Data.get(op, 'tags'))
+                self._set_op_meta(path, method, 'security', Data.get(op, 'security', self.swagger('security', [])))
                 params = Data.get(op, 'parameters', [])
                 for param in params:
                     self._resolve_schema_item(path, method, param.copy())
     
     def _resolve_schema_item(self, path: str, method: str, entry: dict, parent_key: str = '') -> None:
-        pprint(entry)
         type_ = entry.get('type', '')
         format_ = entry.get('format', '')
         props_ = entry.get('properties', {})
@@ -82,7 +81,7 @@ class Swagger:
         parent = {}
         parent_type = ''
         if Validate.blank(parent_key):
-            if self.op(path, method, '_meta.prepared') != True:
+            if self.op_meta(path, method, f'{in_}.prepared') != True:
                 self._prepare_op(path, method)
             elif self.has_op(path, method, 'default'):
                 self._forget_op(path, method, 'default')
@@ -114,23 +113,32 @@ class Swagger:
         enum_ = entry.get('enum', {})
         
         self._set_op(path, method, f'{key_}.type', type_)
-        
+        self._set_op(path, method, f'{key_}.default', default_)
+
         if Validate.is_bool(required_):
             if parent_type == 'dict' and Validate.filled(name_):
-                parent_required = Data.get(parent, '_meta.required', [])
+                parent_required = self.op_meta(path, method, f'{parent_key}.required', [])
                 if name_ in parent_required:
                     required_ = True
 
             self._set_op(path, method, f'{key_}.required', required_)
         else:
-            self._set_op(path, method, f'{key_}._meta.required', required_)
+            self._set_op_meta(path, method, f'{key_}.required', required_)
         
-        self._set_op(path, method, f'{key_}.default', default_)
-        # self._set_op(path, method, f'{key_}._meta.title', entry.get('title'))
-        # self._set_op(path, method, f'{key_}._meta.description', entry.get('description'))
-        # self._set_op(path, method, f'{key_}._meta.summary', entry.get('summary'))
-        # self._set_op(path, method, f'{key_}._meta.externalDocs.url', Data.get(entry, 'externalDocs.url'))
-        # self._set_op(path, method, f'{key_}._meta.title', entry.get('title'))
+        self._set_op_meta(path, method, f'{key_}.title', entry.get('title'))
+        self._set_op_meta(path, method, f'{key_}.description', entry.get('description'))
+        self._set_op_meta(path, method, f'{key_}.summary', entry.get('summary'))
+        self._set_op_meta(path, method, f'{key_}.externalDocs.url', Data.get(entry, 'externalDocs.url'))
+        self._set_op_meta(path, method, f'{key_}.title', entry.get('title'))
+
+        if Validate.blank(parent_key) and required_ and self.op(path, method, f'{in_}.required') == False:
+            self._set_op(path, method, f'{in_}.required', True)
+            if self.has_op(path, method, f'{in_}.default'):
+                self._forget_op(path, method, f'{in_}.default')
+
+                # if (required_ and master_required == False) or Validate.blank(master_required):
+        #     master_required = required_
+        #     self._set_op(path, method, f'{in_}.required', master_required)
 
 
         if type_ not in ['list', 'dict']:
@@ -156,16 +164,7 @@ class Swagger:
             if 'name' not in child_entry:
                 child_entry['name'] = entry_key
 
-            # child_entry = self.resolve_ref(entry_val, {}).copy() if is_ref else {entry_key: entry_val}
-            
-            # if not is_ref and 'name' not in child_entry:
-            #     child_entry['name'] = entry_key
-
             self._resolve_schema_item(path, method, child_entry, key_)
-            # children_key = f'{key_}._meta.children.{type_}'
-            # children = self.op(path, method, children_key, [])
-            # children.append({'parent_key': key_, 'key': self.get_schema_item_op_key(path, method, in_, child_entry, key_), 'entry': child_entry})
-            # self._set_op(path, method, children_key, children)
 
         # key_ = self.get_schema_item_op_key(in_, name_, 0, parents)
 
@@ -286,14 +285,26 @@ class Swagger:
     def _op_key(self, path: str, method: str, key: str) -> str:
         return Str.start(key, f'ops.{path}.{method}.')
     
+    def _op_meta_key(self, path: str, method: str, key: str) -> str:
+        return Str.start(key, f'ops._meta.{path}.{method}.')
+    
     def op(self, path: str, method: str, key: str = '', default: Any = None) -> Any:
         return self.meta(self._op_key(path, method, key), default)
+    
+    def op_meta(self, path: str, method: str, key: str = '', default: Any = None) -> Any:
+        return self.meta(self._op_meta_key(path, method, key), default)
 
     def _set_op(self, path: str, method: str, key: str, value: Any, filled: bool = True) -> None:
         if filled and Validate.blank(value):
             return
         
         self._set_meta(self._op_key(path, method, key), value)
+    
+    def _set_op_meta(self, path: str, method: str, key: str, value: Any, filled: bool = True) -> None:
+        if filled and Validate.blank(value):
+            return
+        
+        self._set_meta(self._op_meta_key(path, method, key), value)
     
     def _forget_op(self, path: str, method: str, key: str) -> None:
         self._forget_meta(self._op_key(path, method, key))
@@ -308,7 +319,7 @@ class Swagger:
                 if not self.has_op(path, method, key):
                     self._set_op(path, method, key, default_val, filled = False)
             
-            self._set_op(path, method, f'{segment}._meta.prepared', True)
+            self._set_op_meta(path, method, f'{segment}.prepared', True)
     
     def resolve_ref(self, ref, default = {}) -> Any:
         ref = Str.replace(Str.chop_start(ref, '#/'), '/', '.')
@@ -364,33 +375,6 @@ class Swagger:
                 return 'path'
             case _:
                 return 'str'
-    
-    def get_schema_item_op_key(self, path: str, method: str, in_: str, entry: dict, parent_key: str = '') -> str:
-        if Validate.blank(parent_key):
-            if self.op(path, method, '_meta.prepared') != True:
-                self._prepare_op(path, method)
-            elif self.has_op(path, method, 'default'):
-                self._forget_op(path, method, 'default')
-
-            key_parts = [in_, 'schema', entry.get('name', '')]
-        else:
-            parent = self.op(path, method, parent_key, {})
-            parent_type = Data.get(parent, 'type', '')
-
-            key_parts = [parent_key, 'schema']
-
-            if parent_type == 'dict':
-                key_parts.append(entry.get('name', ''))
-
-        return '.'.join(key_parts)
-
-    def get_op_key(self, in_: str, segments: list[str | int] = []) -> str:
-        parts = [in_, 'schema']
-        
-        if Validate.filled(segments):
-            parts.extend(Str.to_str(segments))
-        
-        return '.'.join(parts)
 
     @staticmethod
     def _error_value(msg: str, path: str, method: str, parent_key: str = '', type_: str = '', in_: str = '', key_: str = '') -> None:
