@@ -21,8 +21,8 @@ class Swagger:
     }
 
     def __init__(self, swagger: dict, cfg: dict = {}):
-        self._swagger = swagger
         self._meta = {'cfg': cfg}
+        self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))
 
         self._resolve_docs()
     
@@ -345,18 +345,14 @@ class Swagger:
         ref_sources_dotted = Data.to_dot(Data.only_with(swagger, *ref_sources_keys))
         ref_sources_dotted_keys = list(ref_sources_dotted.keys())
         ref_sources_ref_keys = list(reversed(sorted([item for item in ref_sources_dotted_keys if pattern.match(item)], key=lambda s: s.count('.'))))
-        # ref_sources_ref_keys = [item for item in ref_sources_dotted_keys if pattern.match(item)]
         iterate_ref_keys = ref_sources_ref_keys + ([item for item in ref_keys if item not in ref_sources_ref_keys])
-        # return iterate_ref_keys
-        # return ref_sources_dotted
-        # return Data.only_with(swagger, *ref_sources_keys)
-        # return [ref_sources_keys, ref_sources_ref_keys]
     
-        for ref_key in ref_sources_ref_keys:
-            if ref_key not in ret:
+        for ref_key in iterate_ref_keys:
+            ref_source = Data.get(ret, ref_key)
+            if Validate.blank(ref_source):
                 continue
             
-            ref_source = Swagger.resolve_ref_key(dotted[ref_key])
+            ref_source = Swagger.resolve_ref_key(ref_source)
             ref = Data.get(swagger, ref_source, {})
             
             if Validate.blank(ref):
@@ -366,25 +362,6 @@ class Swagger:
             Data.forget(ret, ref_key)
             Data.set(ret, ref_dest, ref.copy())
         
-        return Data.only_with(ret, *ref_sources_keys)
-        return ret
-        return ref_sources_ref_keys
-        # return ref_keys
-        # refs = dict(sorted(dict(Data.only_with(dotted, *ref_keys, no_dot = True)).items(), key=lambda item: item[0].count('.')))
-        prep = []
-        for ref_key in ref_keys:
-            ref_source = Swagger.resolve_ref_key(dotted[ref_key])
-            ref = Data.get(swagger, ref_source, {})
-            
-            if Validate.blank(ref):
-                raise ValueError(f'Could not extract reference source {ref_key} [{ref_source}]')
-            
-            ref_dest = re.sub(r"\.\$ref(?!.*\.\$ref)", '', ref_key)
-            Data.forget(ret, ref_key)
-            Data.set(ret, ref_dest, ref.copy())
-            # prep.append({'src': ref_source, 'dest': ref_dest, 'item': ref.copy()})
-        # return dict(ret)
-        # return prep
         return ret
     
     # @staticmethod
