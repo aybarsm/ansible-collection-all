@@ -1,3 +1,6 @@
+from typing import Any, overload, Union
+from pathlib import Path
+
 class Helper:
     @staticmethod
     def callable_signature(callback):
@@ -57,7 +60,7 @@ class Helper:
     def join_paths(*args, **kwargs):
         import os
 
-        normalize = kwargs.get('normalize', True)
+        normalize = kwargs.pop('normalize', True)
         
         args = list(args)
         for idx in range(0, len(args)):
@@ -156,3 +159,40 @@ class Helper:
             ret = uuid.uuid5(namespace, name)
         
         return ret if raw == True else str(ret)
+    
+    @staticmethod
+    def ensure_directory_exists(path: Union[Path, str]) -> None:
+        path = Path(path)
+        path.mkdir(parents=True, exist_ok=True)
+    
+    @staticmethod
+    def path_tmp(path:str, *args, **kwargs) -> str:
+        import tempfile
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+        is_dir = kwargs.pop('dir', False)
+        args = list(args)
+        ensure_directory_exists = is_dir or len(args) > 0
+        args = [tempfile.gettempdir(), path] + args
+        ret = Helper.join_paths(*args)
+        
+        if ensure_directory_exists:
+            path_dir = ret if is_dir else Filter.dirname(ret)
+            Helper.ensure_directory_exists(path_dir)
+        
+        return ret
+    
+    # @staticmethod
+    # def load_json_from_path(path: Union[Path, str]) -> str:
+    #     import tempfile
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
+    #     is_dir = kwargs.pop('dir', False)
+    #     args = list(args)
+    #     ensure_directory_exists = is_dir or len(args) > 0
+    #     args = [tempfile.gettempdir(), path] + args
+    #     ret = Helper.join_paths(*args)
+        
+    #     if ensure_directory_exists:
+    #         path_dir = ret if is_dir else Filter.dirname(ret)
+    #         Helper.ensure_directory_exists(path_dir)
+        
+    #     return ret

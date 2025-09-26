@@ -1,26 +1,18 @@
-import re
 from typing import Any
 from rich.pretty import pprint
 
 class Swagger:
-    _CONF = {
-        'segments': {
-            'keys': ['path', 'query', 'header', 'body', 'form'],
-            'defaults': {
-                'type': 'dict',
-                'required': False,
-                'default': {},
-            }
-        },
-        'extraction': {
-            'ref_pattern': '.*\\.\\$ref.*$'
-        }
-    }
-
-    def __init__(self, swagger: dict, cfg: dict = {}):
+    def __init__(self, cfg: dict = {}):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
-        self._meta = {'cfg': Data.combine(cfg, self._CONF, recursive = True)}
-        self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
+        from ansible_collections.aybarsm.all.plugins import COLLECTION_CONFIG, DEFAULTS_SWAGGER
+        self._meta = {'cfg': Data.combine(cfg, DEFAULTS_SWAGGER, {}, recursive = True)}
+        self._set_meta('_', COLLECTION_CONFIG.copy())
+        self._set_meta('_.path.file.cache', self._get_path_file_cache())
+        self._handle_cfg_changes()
+        
+        self._swagger = {}
+        # self.docs_extract(swagger, self.cfg('extraction', {}))
     
     def get_validation_schema(self, path: str, method: str):
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
@@ -28,7 +20,7 @@ class Swagger:
         if Validate.blank(docs):
             raise ValueError(f'Path entry not found for {path} - {method.lower()} in docs')
         
-        nest_key = 'schema' if self.is_cerberus() else 'options'
+        nest_key = 'schema' if self.is_validation_cerberus() else 'options'
         ret = self.prepare_validation_schema()
         for param in docs.get('parameters'):
             in_ = param.get('in', '')
@@ -111,15 +103,15 @@ class Swagger:
             self._error_value(f'Schema does not have children', ret)
         
         if Validate.filled(item.get('enum', {})):
-            enum_key = 'allowed' if self.is_cerberus() else 'choices'
+            enum_key = 'allowed' if self.is_validation_cerberus() else 'choices'
             ret[enum_key] = item.get('enum', {}).copy()
         
         if ret['type'] not in ['list', 'dict']:
             return ret
 
-        nest_key = 'schema' if self.is_cerberus() else 'options'
+        nest_key = 'schema' if self.is_validation_cerberus() else 'options'
         if ret['type'] == 'list':
-            if not self.is_cerberus():
+            if not self.is_validation_cerberus():
                 options = self._build_component_validation_schema(items_)
                 ret['elements'] = options['type']
                 if options['type'] == 'dict':
@@ -155,6 +147,30 @@ class Swagger:
     def set_cfg(self, key: str, value: Any) -> None:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data        
         Data.set(self._meta['cfg'], key, value)
+        self._handle_cfg_changes()
+    
+    def _handle_cfg_changes(self) -> None:
+        from ansible.module_utils.basic import _load_params
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        import json
+        ansible_load_params = self.cfg('ansible.load_params', False)
+        if  ansible_load_params == True and not self.has_meta('_.params'):
+            self._set_meta('_.params', dict(_load_params()))
+        
+        path_file_cache = self.meta('_.path.file.cache')
+        if Validate.filled(path_file_cache) and not self.has_meta('_.cache'):
+            if Validate.file_exists(path_file_cache):
+                self._set_meta('_.cache', json.loads((lambda f: f.read())(open(path_file_cache))))
+            else:
+                self._set_meta('_.cache', {'meta': {}, 'docs': {}})
+    
+    def _save_cache(self):
+        import json
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        path_file_cache = self.meta('_.path.file.cache')
+        if Validate.filled(path_file_cache):
+            with open(path_file_cache, "w", encoding="utf-8") as f:
+                json.dump(self.meta('_.cache'), f, ensure_ascii=False)
 
     def swagger(self, key: str = '', default: Any = None) -> Any:
         return self._get_value(self._swagger, key, default)
@@ -171,17 +187,27 @@ class Swagger:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         return Data.has(self._meta, key)
     
-    def is_ansible(self):
-        return self.cfg('ansible', False) == True
+    def is_validation_ansible(self):
+        return self.cfg('ansible.validation', False) == True
     
-    def is_cerberus(self):
-        return not self.is_ansible()
+    def is_validation_cerberus(self):
+        return not self.is_validation_ansible()
     
     def get_validation_type(self, type_: str, format_: str | None) -> str:
-        if self.is_cerberus():
+        if self.is_validation_cerberus():
             return self.get_cerberus_type(type_, format_)
         else:
             return self.get_ansible_type(type_)
+    
+    def _get_path_file_cache(self) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
+        filename = 'cache_tool_swagger.json'
+        path_tmp = self.meta('_.path.dir.tmp')
+        if not Validate.is_dir_writable(path_tmp):
+            return Helper.path_tmp(filename)
+        else:
+            return Helper.join_paths(path_tmp, filename)
 
     @staticmethod
     def get_cerberus_type(type_: str, format_: str | None) -> str:
@@ -251,6 +277,7 @@ class Swagger:
     
     @staticmethod
     def docs_extract(swagger: dict, cfg: dict = {}):
+        import re
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         pattern_ = Data.get(cfg, 'ref_pattern', '.*\\.\\$ref.*$')

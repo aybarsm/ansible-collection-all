@@ -68,6 +68,14 @@ class Data:
         return dot
     
     @staticmethod
+    def collection():
+        return Data.collections()
+    
+    @staticmethod
+    def collections():
+        return dot.collections
+    
+    @staticmethod
     def get(data, key, default = None):
         return dot.get(data, key, default)
     

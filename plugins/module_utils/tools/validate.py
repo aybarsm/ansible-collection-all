@@ -1,6 +1,7 @@
-from typing import Any
+from typing import Any, overload, Union
 import re, json, yaml
 from collections.abc import Sequence, Mapping, MutableMapping
+from pathlib import Path
 
 class Validate:
     @staticmethod
@@ -86,6 +87,10 @@ class Validate:
     @staticmethod
     def is_mapping(data):
         return isinstance(data, Mapping)
+    
+    @staticmethod
+    def is_object_path(data):
+        return isinstance(data, Path)
     
     # @staticmethod
     # def is_sequence(data, exclude_str = True, exclude_bytes = True, exclude_bytearray = True):
@@ -288,9 +293,45 @@ class Validate:
         return os.path.isfile(path)
     
     @staticmethod
+    def is_file_readable(path: Union[Path, str]) -> bool:
+        import os
+        path = Path(path)
+        if not path.exists() or not path.is_file():
+            return False
+
+        return os.access(path, os.R_OK)
+    
+    @staticmethod
+    def is_file_writable(path: Union[Path, str]) -> bool:
+        import os
+        path = Path(path)
+        if not path.exists() or not path.is_file():
+            return False
+        
+        return os.access(path, os.W_OK)
+    
+    @staticmethod
     def is_dir(path):
         import os
         return os.path.isdir(path)
+    
+    @staticmethod
+    def is_dir_readable(path: Union[Path, str]) -> bool:
+        import os
+        path = Path(path)
+        if not path.exists() or not path.is_dir():
+            return False
+
+        return os.access(path, os.R_OK)
+    
+    @staticmethod
+    def is_dir_writable(path: Union[Path, str]) -> bool:
+        import os
+        path = Path(path)
+        if not path.exists() or not path.is_dir():
+            return False
+        
+        return os.access(path, os.W_OK)
     
     @staticmethod
     def path_exists(path):
