@@ -11,6 +11,8 @@ tests/output/
 roles/debug/
 plugins/dev/
 .ansible/
+.tmp/*
+!.tmp/.gitkeep
 
 # General
 .DS_Store

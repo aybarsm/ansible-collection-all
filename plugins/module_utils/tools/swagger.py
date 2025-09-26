@@ -1,10 +1,5 @@
 import re
 from typing import Any
-
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
 from rich.pretty import pprint
 
 class Swagger:
@@ -16,14 +11,19 @@ class Swagger:
                 'required': False,
                 'default': {},
             }
+        },
+        'extraction': {
+            'ref_pattern': '.*\\.\\$ref.*$'
         }
     }
 
     def __init__(self, swagger: dict, cfg: dict = {}):
-        self._meta = {'cfg': cfg}
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        self._meta = {'cfg': Data.combine(cfg, self._CONF, recursive = True)}
         self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))
     
     def get_validation_schema(self, path: str, method: str):
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         docs = self.swagger(f'paths.{path}.{method.lower()}')
         if Validate.blank(docs):
             raise ValueError(f'Path entry not found for {path} - {method.lower()} in docs')
@@ -40,36 +40,52 @@ class Swagger:
                 ret[in_]['required'] = True
                 del ret[in_]['default']
         
+        sec_defs = self.swagger(f'securityDefinitions', {})
+        if Validate.blank(sec_defs):
+            return ret
+        
         secs = docs.get('security', self.swagger('security', []))
-        for sec in secs:
-            sec_def_name = sec.keys()[0]
-            sec_def = self.swagger(f'securityDefinitions.{sec_def_name}', {}).copy()
+        secs = list(set([list(sec.keys())[0] for sec in secs if list(sec.keys())[0] in sec_defs]))
+        if Validate.blank(secs):
+            return ret
+
+        for sec_def_name in secs:
+            sec_def = sec_defs[sec_def_name].copy()
             if Validate.blank(sec_def):
                 raise ValueError(f'Security definition for [{sec_def_name}] could not be found')
 
             type_ = sec_def.get('type', '')
             if type_ not in ['apiKey', 'basic']:
                 raise ValueError(f'Unknown security type [{type_}]')
-            
-
 
             in_ = sec_def.get('in', '')
-            name_ = param.get('name', '')
+            name_ = sec_def.get('name', '')
             sec_def['required'] = sec_def.get('required', len(secs) == 1)
+            
+            if nest_key not in ret[in_]:
+                ret[in_][nest_key] = {}
+            
+            ret[in_][nest_key][name_] = self._build_component_validation_schema(sec_def)
 
-        
+            if ret[in_][nest_key][name_]['required'] == True and ret[in_]['required'] == False:
+                ret[in_]['required'] = True
+                del ret[in_]['default']
+
         return ret
     
     def prepare_validation_schema(self) -> dict:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         ret = {}
-        for segment in self.conf('segments.keys', []):
-            for default_key, default_val in self.conf('segments.defaults', {}).items():
+        for segment in self.cfg('segments.keys', []):
+            for default_key, default_val in self.cfg('segments.defaults', {}).items():
                 key = f'{segment}.{default_key}'
                 Data.set(ret, key, default_val)
 
         return ret
     
     def _build_component_validation_schema(self, item: dict) -> dict:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         ret = {
             'type': item.get('type', ''),
             'required': item.get('required', False),
@@ -126,6 +142,8 @@ class Swagger:
         return ret
 
     def _get_value(self, container, key = '', default = None) -> Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate        
         return Data.get(container, key, default) if Validate.filled(key) else container
 
     def meta(self, key: str  = '', default: Any = None) -> Any:
@@ -135,26 +153,23 @@ class Swagger:
         return self._get_value(self._meta['cfg'], key, default)
 
     def set_cfg(self, key: str, value: Any) -> None:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data        
         Data.set(self._meta['cfg'], key, value)
 
     def swagger(self, key: str = '', default: Any = None) -> Any:
         return self._get_value(self._swagger, key, default)
     
-    def conf(self, key: str  = '', default: Any = None) -> Any:
-        return self._get_value(self._CONF, key, default)
-    
     def _set_meta(self, key: str, value: Any) -> None:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         Data.set(self._meta, key, value)
     
     def _forget_meta(self, key: str) -> None:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         Data.forget(self._meta, key)
     
     def has_meta(self, key: str) -> bool:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
         return Data.has(self._meta, key)
-    
-    @staticmethod
-    def resolve_ref_key(ref) -> str:
-        return Str.replace(Str.chop_start(ref, '#/'), '/', '.')
     
     def is_ansible(self):
         return self.cfg('ansible', False) == True
@@ -212,13 +227,15 @@ class Swagger:
 
     @staticmethod
     def _error_value(msg: str, item: dict) -> None:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         parts = [f'[{msg.strip()}]']
 
         info = []
-        infoable = dict(Data.only_with(item, 'name', 'parent_key', 'in', 'type', 'path', 'method'))
+        infoable = Data.only_with(item, 'name', 'parent_key', 'in', 'type', 'path', 'method')
         
         if Validate.filled(infoable):
-            for key, value in infoable.items():
+            for key, value in infoable.items(): #type: ignore
                 if Validate.blank(value):
                     continue
                 title = str(key).title()
@@ -228,14 +245,21 @@ class Swagger:
         raise ValueError(' '.join(parts))
     
     @staticmethod
+    def resolve_ref_key(ref) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
+        return Str.replace(Str.chop_start(ref, '#/'), '/', '.')
+    
+    @staticmethod
     def docs_extract(swagger: dict, cfg: dict = {}):
-        pattern_ = Data.get(cfg, 'pattern', '.*\\.\\$ref.*$')
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
+        from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
+        pattern_ = Data.get(cfg, 'ref_pattern', '.*\\.\\$ref.*$')
         pattern = re.compile(pattern_)
         ret = swagger.copy()
         dotted = Data.to_dot(swagger)
         dotted_keys = list(dotted.keys())
         ref_keys = list(reversed(sorted([item for item in dotted_keys if pattern.match(item)], key=lambda s: s.count('.'))))
-        ref_map = dict(reversed(sorted(dict(Data.only_with(dotted, *ref_keys, no_dot = True)).items(), key=lambda item: item[0].count('.'))))
+        ref_map = dict(reversed(sorted(dict(Data.only_with(dotted, *ref_keys, no_dot = True)).items(), key=lambda item: item[0].count('.')))) #type: ignore
         ref_sources_keys = [Swagger.resolve_ref_key(ref_source_key) for ref_source_key in set(ref_map.values())]
         ref_sources_dotted = Data.to_dot(Data.only_with(swagger, *ref_sources_keys))
         ref_sources_dotted_keys = list(ref_sources_dotted.keys())

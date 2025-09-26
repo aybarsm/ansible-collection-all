@@ -15,7 +15,7 @@ class DataQuery:
     }
     
     def __init__(self, query, data, *args, **kwargs):
-        self._cfg = Data.only_with(kwargs, meta = True, meta_fix = True)
+        self._cfg = dict(Data.only_with(kwargs, meta = True, meta_fix = True))
         self._cfg['patterns'] = {
             'operator': '(' + ('|'.join(map(lambda op: re.escape(op), (self.op_and() + self.op_or())))) + ')',
             'query_parenthese': '\\(\\s*([a-z][a-z0-9_.]*\\s+[a-z][a-z0-9_.]*(?:\\s+(?:\\?|\\:[a-z][a-z0-9_]*))?)\\s*\\)',

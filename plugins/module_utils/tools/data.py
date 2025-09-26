@@ -1,5 +1,6 @@
 import re
 import pydash as dot
+from typing import Any
 from collections.abc import Sequence, Mapping, MutableMapping, MutableSequence
 
 class Data:
@@ -83,7 +84,7 @@ class Data:
         return dot.unset(data, key)
 
     @staticmethod
-    def iterate(data, callback, *args, **kwargs):
+    def iterate(data, callback, *args, **kwargs) -> dict | list[dict]:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate        
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
         Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
@@ -136,7 +137,7 @@ class Data:
         return dot.pluck(data, key)
 
     @staticmethod
-    def only_with(data, *args, **kwargs) -> dict | list:
+    def only_with(data: dict | Sequence[dict], *args, **kwargs) -> Sequence[dict] | list[dict] | dict:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
         Validate.require(['dict', 'iterable_of_dicts'], data, 'data')
@@ -177,7 +178,7 @@ class Data:
         return ret[0] if is_dict else ret
     
     @staticmethod
-    def all_except(data, *args, **kwargs):
+    def all_except(data: dict | Sequence[dict], *args, **kwargs) -> Sequence[dict] | list[dict] | dict:
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
         from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
         Validate.require(['dict', 'iterable_of_dicts'], data, 'data')

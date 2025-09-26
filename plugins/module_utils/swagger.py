@@ -316,7 +316,7 @@ class Swagger:
             return
 
         for sec_def_name in sec_op:
-            sec_def = sec_defs.get(sec_def_name)
+            sec_def = sec_defs.get(sec_def_name, {})
             sec_type = sec_def.get('type')
             spec = {
                 'type': 'str',
