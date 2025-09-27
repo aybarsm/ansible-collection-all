@@ -6,8 +6,6 @@ class ActionModule(ActionBase):
     _shared_cache = {}
 
     def run(self, tmp=None, task_vars={}):
-        # super(ActionModule, self).run(tmp, task_vars)
-        
         if 'fs' not in self._shared_cache:
             self._shared_cache['fs'] = Fs(self, task_vars)
             fs = self._shared_cache['fs']

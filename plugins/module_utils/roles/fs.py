@@ -1,12 +1,10 @@
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.validator import Validator
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.helper import Helper
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.plugin_action import PluginAction
-from pathlib import Path
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction, tools
+
+Validate = tools.validate
+Data = tools.data
+Str = tools.str
+Helper = tools.helper
 
 class Fs(PluginAction):
     _CONF = {
@@ -113,11 +111,11 @@ class Fs(PluginAction):
                 module = Data.get(handler, '_module.name')
                 
                 if module == 'reboot':
-                    handler_reboot = Filter.ansible_combine(handler_reboot, handler, {'_meta': {'host': host}}, recursive = True)
+                    handler_reboot = Data.combine(handler_reboot, handler, {'_meta': {'host': host}}, recursive = True)
                     continue
                 
                 handler_hash = self._handler_hash(handler)
-                host_handlers[handler_hash] = Filter.ansible_combine(Data.get(host_handlers, handler_hash, {}), handler, {'_meta': {'host': host}}, recursive = True)
+                host_handlers[handler_hash] = Data.combine(Data.get(host_handlers, handler_hash, {}), handler, {'_meta': {'host': host}}, recursive = True)
             
             if Validate.filled(host_handlers):
                 ret.extend(list(host_handlers.values()))
@@ -129,7 +127,7 @@ class Fs(PluginAction):
 
     def _resolve_common_actions(self):
         for common in self.common():
-            hosts = list(set(Filter.to_iterable(common['h'])).intersection(self.play_batch()))
+            hosts = list(set(Helper.to_iterable(common['h'])).intersection(self.play_batch()))
             if Validate.blank(hosts):
                 continue
             for src_base in common['p']:
@@ -146,7 +144,7 @@ class Fs(PluginAction):
         for host in self.play_batch():
             src = Helper.join_paths(self.path_root(), host)
             if Validate.dir_exists(src):
-                for f in Path(src).rglob("*"):
+                for f in Helper.path_rglob(src):
                     if f.is_dir():
                         continue
                     
@@ -163,7 +161,7 @@ class Fs(PluginAction):
                 self._fs_action('manual', mod, host, item)
     
     def _require_dir(self, path, hosts):
-        for host in Filter.to_iterable(hosts):
+        for host in Helper.to_iterable(hosts):
             self._meta['req_dirs'][host].append(path)
     
     def _fs_action(self, discovery, mod, hosts, item):
@@ -190,7 +188,7 @@ class Fs(PluginAction):
             dest = Data.get(item, 'path', '')
 
         
-        for host in Filter.to_iterable(hosts):
+        for host in Helper.to_iterable(hosts):
             if host not in self._meta['req_dirs']:
                 self._meta['req_dirs'][host] = []
 
@@ -202,7 +200,7 @@ class Fs(PluginAction):
             exempt = self.host_role_vars(host, 'exempt', {})
             if not is_req and Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
                 if Validate.filled(src) and Validate.file_exists(src):
-                    dir_dest = Filter.dirname(dest)
+                    dir_dest = Helper.dirname(dest)
                     dir_filtered = Validate.filled(filters) and not Validate.str_is_regex(dir_dest, filters, prepare = True)
                     dir_exempt = Validate.filled(exempt) and Validate.str_is_regex(dir_dest, exempt, prepare = True)
                     if dir_filtered == False and dir_exempt == False:
@@ -211,7 +209,7 @@ class Fs(PluginAction):
 
             defaults = self.host_role_vars(host, 'defaults', {})
             if Validate.filled(defaults):
-                entry_defaults = Filter.combine_match(dest, defaults, '_p', recursive=True)
+                entry_defaults = Data.combine_match(dest, defaults, '_p', recursive=True)
             else:
                 entry_defaults = {}
 
@@ -233,7 +231,7 @@ class Fs(PluginAction):
                 'host': host
             }
 
-            entry['_meta'] = Filter.ansible('ansible.builtin.combine', Data.get(entry_defaults, '_meta', {}), entry['_meta'], recursive=True)
+            entry['_meta'] = Data.combine(Data.get(entry_defaults, '_meta', {}), entry['_meta'], recursive=True)
             
             if is_req:
                 entry['state'] = 'directory'
@@ -246,13 +244,13 @@ class Fs(PluginAction):
             self._meta['actions'].append(entry)
 
             if mod in ['copy', 'template', 'mount']:
-                req_dir = dest if mod == 'mount' else Filter.dirname(dest)
+                req_dir = dest if mod == 'mount' else Helper.dirname(dest)
                 req_dir = str(req_dir).rstrip('/')
                 self._require_dir(req_dir, host)
     
     def _resolve_required_directory_actions(self):
         for host, paths in self.meta('req_dirs', {}).items():
-            paths = Filter.top_level_dirs(list(set(paths)))
+            paths = Helper.top_level_dirs(list(set(paths)))
             if Validate.blank(paths):
                 continue
             for path in paths:
@@ -276,9 +274,9 @@ class Fs(PluginAction):
         if module in ['service', 'systemd_service']:
             parts.append(Data.get(handler, 'name', ''))
         elif module == 'shell':
-            parts.append(';'.join(Filter.to_iterable(Data.get(handler, 'cmd', ''))))
+            parts.append(';'.join(Helper.to_iterable(Data.get(handler, 'cmd', ''))))
         elif module == 'shell':
-            parts.append(';'.join(Filter.to_iterable(Data.get(handler, 'cmd', Data.get(handler, 'argv', '')))))
+            parts.append(';'.join(Helper.to_iterable(Data.get(handler, 'cmd', Data.get(handler, 'argv', '')))))
         else:
             parts.extend([Helper.uuid(), Helper.ts(mod='long_safe')])
                 
@@ -302,7 +300,7 @@ class Fs(PluginAction):
     def run_handlers_host(self, host = None):
         if Validate.blank(host):
             host = self.host()
-        return self.host_vars(host, self.args('vars.run_handlers', 'fs__run_handlers'), False) == True
+        return self.host_vars(host, self.args('vars.run_handlers', 'fs__run_handlers'), False) == True #type: ignore
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
@@ -427,7 +425,7 @@ class Fs(PluginAction):
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
         
-        return Filter.ansible_combine(related, ret, recursive = True)
+        return Data.combine(related, ret, recursive = True)
     
     @staticmethod
     def _get_validation_schema_entry(mod, item):
