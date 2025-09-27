@@ -1,514 +1,408 @@
-import json, os, tempfile, base64, random, string
-from datetime import datetime, timezone
-from urllib.parse import urlencode
+from ansible_collections.aybarsm.all.plugins import Aggregator as PrimaryAggregator
 from ansible.module_utils.urls import open_url, fetch_url
 from ansible.module_utils.basic import env_fallback
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.validate import Validate
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.filter import Filter
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.data import Data
-from ansible_collections.aybarsm.all.plugins.module_utils.tools.str import Str
-from ansible.module_utils.basic import _load_params
-import pydash as dot
 
-def swagger_arguments_meta():
-    return {
-        'argument_spec': {
-            'url_base': {'env': True},
-            'docs_url': {'env': True},
-            'docs_validate_certs': {'env': True},
-            'docs_content': {'env': True},
-            'docs_file': {'env': True},
-            'docs_cache_expires': {'env': True},
-            'api_key': {'env': True},
-            'validate_certs': {'env': True},
-            'use_proxy': {'env': True},
-            'url_username': {'env': True},
-            'url_password': {'env': True},
-            'http_agent': {'env': True},
-            'force_basic_auth': {'env': True},
-            'client_cert': {'env': True},
-            'client_key': {'env': True},
-            'ca_path': {'env': True},
-            'use_gssapi': {'env': True},
-            'force': {'env': True},
-            'timeout': {'env': True},
-            'unix_socket': {'env': True},
-            'unredirected_headers': {'env': True},
-            'use_netrc': {'env': True},
-            'decompress': {'env': True},
-            'ciphers': {'env': True},
-        },
-    }
-
-def swagger_arguments():
-    return {
-        'argument_spec': {
-            'url_base': {'type': 'str', 'required': True},
-            'docs_url': {'type': 'str', 'required': False},
-            'docs_validate_certs': {'type': 'bool', 'required': False, 'default': True},
-            'docs_content': {'type': 'json', 'required': False},
-            'docs_file': {'type': 'path', 'required': False},
-            'docs_cache_expires': {'type': 'int', 'required': False, 'default': 0},
-            'request_method': {'type': 'str', 'required': True, 'choices': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']},
-            'request_path': {'type': 'str', 'required': True},
-            'api_key': {'type': 'str', 'required': False},
-            'path': {'type': 'dict', 'required': False},
-            'query': {'type': 'dict', 'required': False},
-            'header': {'type': 'dict', 'required': False},
-            'body': {'type': 'dict', 'required': False},
-            'form': {'type': 'dict', 'required': False},
-            'validate_certs': {'type': 'bool', 'required': False, 'default': True},
-            'use_proxy': {'type': 'bool', 'required': False, 'default': False},
-            'url_username': {'type': 'str', 'required': False, 'default': ''},
-            'url_password': {'type': 'str', 'required': False, 'default': '', 'no_log': True},
-            'http_agent': {'type': 'str', 'required': False, 'default': ''},
-            'force_basic_auth': {'type': 'str', 'required': False, 'default': ''},
-            'client_cert': {'type': 'str', 'required': False, 'default': None},
-            'client_key': {'type': 'str', 'required': False, 'default': None},
-            'ca_path': {'type': 'str', 'required': False, 'default': None},
-            'use_gssapi': {'type': 'bool', 'required': False, 'default': False},
-            'force': {'type': 'bool', 'required': False, 'default': False},
-            'timeout': {'type': 'int', 'required': False, 'default': 10},
-            'unix_socket': {'type': 'str', 'required': False, 'default': None},
-            'unredirected_headers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str'},
-            'use_netrc': {'type': 'bool', 'required': False, 'default': True},
-            'decompress': {'type': 'bool', 'required': False, 'default': True},
-            'ciphers': {'type': 'list', 'required': False, 'default': None, 'elements': 'str'},
-        },
-        'mutually_exclusive': [
-            ['docs_url', 'docs_content', 'docs_file'],
-            ['docs_content', 'docs_file', 'docs_validate_certs'],
-        ],
-        'required_one_of': [
-            ['docs_url', 'docs_content', 'docs_file'],
-        ],
-        'required_together': [],
-        'required_if': [],
-        'required_by': {},
-        'add_file_common_args': False,
-        'supports_check_mode': False,
-    }
+Validate = PrimaryAggregator.tools.validate
+Data = PrimaryAggregator.tools.data
+Str = PrimaryAggregator.tools.str
+Helper = PrimaryAggregator.tools.helper
+json = PrimaryAggregator.tools.json
+re = PrimaryAggregator.tools.re
+itertools = PrimaryAggregator.tools.itertools
+Any = PrimaryAggregator.tools.typing.Any
+Mapping = PrimaryAggregator.tools.typing.Mapping
+CONFIG = PrimaryAggregator.config
 
 class Swagger:
-    def __init__(self, config = {}):
-        config = Data.combine({
-            'default_arguments': {},
-            'default_params': {
-                'path': {},
-                'query': {},
-                'header': {},
-                'body': {},
-                'form': {},
-            },
-            'env_fallbacks': {},
-            'cache_file': os.path.join(tempfile.gettempdir(), "ansible_module_swagger.json"),
-            'descriptions': False,
-            'mapping': {},
-            'ignore': [],
-        }, config, recursive = True, list_merge = 'append_rp')
+    def __init__(self, cfg: dict = {}):
+        base_config = CONFIG.copy()
+        self._meta = {'cfg': Data.combine(Data.get(base_config, 'defaults.swagger', {}), cfg, recursive = True)}
+        if 'defaults' in base_config:
+            del base_config['defaults']
+        self._set_meta('_', base_config.copy())
+        self._set_meta('_.path.file.cache', self._get_path_file_cache())
+        self._handle_cfg_changes()
         
-        self._meta = swagger_arguments_meta()
-        self._default = {
-            'arguments': config['default_arguments'],
-            'params': config['default_params'],
-        }
-        self._params = Data.combine(dict(_load_params()), config['default_params'], recursive = True, list_merge = 'prepend_rp')
-        self._arguments = Data.combine(swagger_arguments(), config['default_arguments'], recursive = True, list_merge = 'prepend_rp')
-        self._descriptions = config['descriptions']
-        self._env_fallbacks = config['env_fallbacks']
-        self._cache_file = config['cache_file']
-        self._cache = self._retrieve_cache()
-        self._mapping = config['mapping']
-        self._ignore = config['ignore']
-        self._ts = int(datetime.now(timezone.utc).timestamp())
-        self._expires = self.params('docs_cache_expires', 0)
         self._swagger = {}
-        self._initalise()
-
-    def _initalise(self):
-        for arg in self.argument_spec().keys():
-            if self.meta(f'argument_spec.{arg}.env', False) and arg in self._env_fallbacks:
-                dot.set_(self._arguments, f'argument_spec.{arg}.fallback', (env_fallback, [self._env_fallbacks[arg]]))
-        
-        self._set_operation()
-
-    def _set_operation(self):
-        has_path = Validate.filled(self.path())
-        has_method = self.method() in self.argument_spec('request_method.choices')
-        has_url = Validate.filled(self.url_base())
-        docs_param = ''
-        
-        for type in ['url', 'file', 'content']:
-            if Validate.filled(self.params(f'docs_{type}')):
-                docs_param = f'docs_{type}'
-        
-        if not all([has_path, has_method, has_url, Validate.filled(docs_param)]):
-            return
-
-        docs_value = self.params(docs_param, '')
-        hash_main = Str.to_md5('|'.join([docs_param, docs_value, self.url_base()]))
-        hash_docs = self.cache(f'meta.{hash_main}')
-
-        if hash_docs and (self._expires == 0 or self._ts <= (self.cache(f'docs.{hash_docs}.ts') + self._expires)):
-            self._swagger = self.cache(f'docs.{hash_docs}.val')
-
-        if not self._swagger:
-            if docs_param == 'docs_content':
-                self._swagger = json.loads(docs_value)
-            elif docs_param == 'docs_file':
-                self._swagger = json.loads((lambda f: f.read())(open(docs_value)))
-            else:
-                self._swagger = json.loads(open_url(url = docs_value, validate_certs = self.params('docs_verify_ssl', True)).read().decode('utf-8'))
-            
-            hash_docs = Str.to_md5(json.dumps(self.swagger()))
-            dot.set_(self._cache, f'docs.{hash_docs}', {'ts': self._ts, 'val': self._swagger})
-            dot.set_(self._cache, f'meta.{hash_main}', hash_docs)
-            self._save_cache(self._cache)
-        
-        if self.path() not in self.swagger('paths', {}):
-            raise ValueError(f"Path {self.path()} not found in Swagger docs")
-
-        if self.method().lower() not in self.swagger(f'paths.{self.path()}'):
-            raise ValueError(f"Method {self.method()} not found for path {self.path()}")
-        
-        self._build_argument_spec()
-        self._finalise_argument_spec()
+        # self.docs_extract(swagger, self.cfg('extraction', {}))
     
-    def _finalise_argument_spec(self):
-        arg_specs = self.argument_spec().copy()
-
-        # for arg, entry in self.argument_spec().items():
-        #     if arg in ['path', 'query', 'header', 'body', 'form']:
-        #         if Validate.blank(dot.get(entry, 'options', {})):
-        #             dot.unset(arg_specs, arg)
-        #             continue
-            
-        #     if dot.get(entry, 'type') == 'dict':
-        #         for key in dot.get(entry, 'options', {}).keys():
-        #             if dot.has(self._default, f'params.{arg}.{key}'):
-        #                 dot.unset(arg_specs, f'{arg}.{key}')
-        #     elif dot.has(self._default, f'params.{arg}'):
-        #         dot.unset(arg_specs, arg)
+    def get_validation_schema(self, path: str, method: str) -> dict:
+        docs = self.swagger(f'paths.{path}.{method.lower()}')
+        if Validate.blank(docs):
+            raise ValueError(f'Path entry not found for {path} - {method.lower()} in docs')
         
-        # for src, dst in self.mapping().items():
-        #     dot.set_(arg_specs, dst, self.arguments(f'argument_spec.{src}'))
-        #     dot.unset(arg_specs, src)
-            # if Filter.str_find(src, '.') != src:
-            #     trg = []
-            #     key = []
-            #     for segment in '.'.split(src):
-            #         key.append(segment)
-            #         if self.argument_spec('.'.join(key + ['type'])) == 'dict':
-            #             trg.extend(key + ['options'])
-            # else:
-            #     dot.set_(self._arguments, f'argument_spec.{dst}', self.arguments(f'argument_spec.{src}'))
-            #     dot.unset(self._arguments, f'argument_spec.{src}')
+        nest_key = self.get_validation_nest_key()
+        ret = self.prepare_validation_schema()
+        ret = self._resolve_validation_schema_parameters(ret, docs, nest_key)
+        ret = self._resolve_validation_schema_security_definitions(ret, docs, nest_key)
+        ret = self._resolve_validation_schema_remapping(ret, nest_key)
 
-    def _build_argument_spec(self):
-        for param in self.operation('parameters', []):
-            if '$ref' in param:
-                ref = param['$ref'].lstrip('#/parameters/')
-                param = self.swagger(f'parameters.{ref}', {})
-            param_name = param.get('name')
-            param_in = param.get('in')
-            param_type = param.get('type', 'string')
-
-            if 'schema' in param and param_in == 'body':
-                spec = self._build_schema_spec(param['schema'], param.get('required', False), param.get('description', ''))
-            # TODO: Implement file handling
-            elif param_type != 'file':
-                spec = {
-                    'type': Filter.to_ansible_type(param_type),
-                    'required': param.get('required', False),
-                }
-
-                if self._descriptions and Validate.filled(param.get('description', '')):
-                    spec['description'] = param.get('description', '')
-                
-                if 'default' in param:
-                    spec['default'] = param['default']
-                if 'enum' in param:
-                    spec['choices'] = param['enum']
-                if param_type == 'array':
-                    items = param.get('items', {})
-                    spec['elements'] = Filter.to_ansible_type(items.get('type', 'string'))
-            else:
-                continue
-            
-            dot.set_(self._arguments, f'argument_spec.{param_in}.options.{param_name}', spec)
-
-            if spec['required'] and not self.argument_spec(f'{param_in}.required', False):
-                self._arguments['argument_spec'][param_in]['required'] = True
-                if 'default' in self.argument_spec(param_in, {}):
-                    dot.unset(self._arguments, f'argument_spec.{param_in}.default')
-        
-        self._build_security_spec()
-
-    def _build_schema_spec(self, schema, required, description):
-        spec = {
-            'type': 'dict',
-            'required': required,
-            'options': {}
-        }
-        
-        if self._descriptions and Validate.filled(description):
-            spec['description'] = description
-
-        if '$ref' in schema:
-            ref = schema['$ref'].lstrip('#/definitions/')
-            schema = self.swagger(f'definitions.{ref}', {})
-
-        if schema.get('type') == 'object' or 'properties' in schema:
-            properties = schema.get('properties', {})
-            required_props = schema.get('required', [])
-            for prop_name, prop in properties.items():
-                prop_required = prop_name in required_props
-                prop_spec = self._build_property_spec(prop, prop_required, prop.get('description', ''))
-                spec['options'][prop_name] = prop_spec
-        
-        return spec
-
-    def _build_property_spec(self, prop, required, description):
-        p_type = prop.get('type', 'string')
-        if p_type == 'object' or 'properties' in prop:
-            return self._build_schema_spec(prop, required, description)
-        elif p_type == 'array':
-            items = prop.get('items', {})
-            item_type = items.get('type', 'string')
-            elements = Filter.to_ansible_type(item_type)
-            sub_spec = {
-                'type': 'list',
-                'required': required,
-                'elements': elements
-            }
-            
-            if self._descriptions and Validate.filled(description):
-                sub_spec['description'] = description
-            
-            if '$ref' in items or items.get('type') == 'object' or 'properties' in items:
-                sub_spec['elements'] = 'dict'
-                sub_spec['options'] = self._build_schema_spec(items, False, '').get('options', {})
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
-        else:
-            sub_spec = {
-                'type': Filter.to_ansible_type(p_type),
-                'required': required,
-            }
-            if self._descriptions and Validate.filled(description):
-                sub_spec['description'] = description
-            if 'enum' in prop:
-                sub_spec['choices'] = prop['enum']
-            if 'default' in prop:
-                sub_spec['default'] = prop['default']
-            return sub_spec
+        return ret
     
-    def _build_security_spec(self):
-        sec_defs = Data.all_except(self.swagger('securityDefinitions', {}), blank=True)
-        sec_op = Data.all_except(self.operation('security', self.swagger('security', [])), blank=True)
-        sec_op = list({k for d in sec_op for k in d if k in sec_defs})
-        required_one_of = []
-
-        if Validate.blank(sec_op):
-            return
-
-        for sec_def_name in sec_op:
-            sec_def = sec_defs.get(sec_def_name, {})
-            sec_type = sec_def.get('type')
-            spec = {
-                'type': 'str',
-                'required': len(sec_op) == 1,
-                'no_log': True,
-            }
-            if sec_type == 'apiKey':
-                sec_key = sec_def.get('name')
-                sec_in = sec_def.get('in')
-
-                if self._descriptions:
-                    spec['description'] = 'API key for authentication'
-                
-                self._mapping[f'{sec_in}.{sec_key}'] = 'api_key'
-                dot.set_(self._arguments, f'{sec_in}.{sec_key}', spec)
-                
-                if len(sec_op) > 1:
-                    required_one_of.append('api_key')
-            elif sec_type == 'basic':
-                specUser = spec.copy()
-                specUser['no_log'] = False
-                specPwd = spec.copy()
-
-                if self._descriptions:
-                    specUser['description'] = 'Username for basic authentication'
-                    specPwd['description'] = 'Password for basic authentication'
-
-                dot.set_(self._arguments, f'argument_spec.url_username', specUser)
-                dot.set_(self._arguments, f'argument_spec.url_password', specPwd)
-                self._arguments['required_together'].append(['url_username', 'url_password'])
-                
-                if len(sec_op) > 1:
-                    required_one_of.append('url_username')
+    def _resolve_validation_schema_parameters(self, ret: dict, docs: dict, nest_key: str) -> dict:
+        if Validate.blank(docs.get('parameters', {})):
+            return ret
+        
+        for param in docs.get('parameters', {}):
+            in_ = param.get('in', '')
+            name_ = param.get('name', '')
             
-        if Validate.filled(required_one_of):
-            self._arguments['required_one_of'].append(required_one_of)
-            self._arguments['mutually_exclusive'].append(required_one_of)
-    
-    def make_result(self, module = None):
-        params = self._params.copy()
-        
-        if Validate.filled(self.mapping()):
-            for dst, src in self.mapping().items():
-                dot.set_(params, dst, self.params(src))
+            if nest_key not in ret[in_]:
+                ret[in_][nest_key] = {}
+            
+            ret[in_][nest_key][name_] = self._build_component_validation_schema(param)
+            
+            if ret[in_][nest_key][name_]['required'] == True and ret[in_]['required'] == False:
+                ret[in_]['required'] = True
+            
+            if 'default' in ret[in_]:
+                del ret[in_]['default']
+            
+        return ret
 
-        path = self.path()
-        for arg, val in self.params('path', {}).items():
-            path = path.replace(f'{{{arg}}}', str(val))
+    def _resolve_validation_schema_security_definitions(self, ret: dict, docs: dict, nest_key: str) -> dict:
+        sec_defs = self.swagger(f'securityDefinitions', {})
+        secs = docs.get('security', self.swagger('security', []))
+        secs = list(set([list(sec.keys())[0] for sec in secs if list(sec.keys())[0] in sec_defs]))
+        # secs.append('basicAuth')
         
-        query = Data.all_except(self.params('query', {}), blank=True)
-        if Validate.filled(self.argument_spec('query.options', {})) and Validate.filled(query):
-            query = '?' + Str.urlencode(query)
-        else:
-            query = ''
-
-        url = self.url_base().rstrip('/') + path + query
+        if Validate.blank(secs):
+            return ret
         
-        for header, target in {'Content-Type': 'consumes', 'Accept': 'produces'}.items():
-            if Validate.filled(dot.get(params, f'header.{header}')):
-                continue
+        nest_key = self.get_validation_nest_key()
 
-            if 'application/json' in self.swagger(target, []) or Validate.blank(self.swagger(target, [])):
-                header_val = 'application/json'
+        for sec_def_name in secs:
+            sec_def = sec_defs[sec_def_name].copy()
+            if Validate.blank(sec_def):
+                raise ValueError(f'Security definition for [{sec_def_name}] could not be found')
+
+            type_ = sec_def.get('type', '')
+            if type_ not in ['apiKey', 'basic']:
+                raise ValueError(f'Unknown security type [{type_}]')
+
+            sec_def['required'] = sec_def.get('required', len(secs) == 1)
+
+            if type_ == 'basic':
+                sec_def['type'] = 'string'
+                for name_ in ['api_username', 'api_password']:
+                    ret[name_] = self._build_component_validation_schema(sec_def)
+                if self.is_validation_ansible():
+                    ret['api_password']['no_log'] = True
             else:
-                header_val = self.swagger(target, [])[0]
+                in_ = sec_def.get('in', '')
+                name_ = sec_def.get('name', '')
+                
+                if nest_key not in ret[in_]:
+                    ret[in_][nest_key] = {}
 
-            dot.set_(params, f'header.{header}', header_val)
+                ret[in_][nest_key][name_] = self._build_component_validation_schema(sec_def)
+                if self.is_validation_ansible():
+                    ret[in_][nest_key][name_]['no_log'] = True
 
-        kwargs = {
-            'url': url,
-            'headers': params.get('header', {}),
-            'method': self.method().upper(),
-            'data': params.get('body', {}) if self.should_send_data() else None,
-            'use_proxy': params.get('use_proxy'),
-            'force': params.get('force', False),
-            'timeout': params.get('timeout', 10),
-            'use_gssapi': params.get('use_gssapi', False),
-            'unix_socket': params.get('unix_socket'),
-            'ca_path': params.get('ca_path'),
-            'unredirected_headers': params.get('unredirected_headers'),
-            'decompress': params.get('decompress', True),
-            'ciphers': params.get('use_proxy'),
-            'use_netrc': params.get('use_netrc', True),
+                if ret[in_][nest_key][name_]['required'] == True and ret[in_]['required'] == False:
+                    ret[in_]['required'] = True
+                
+                if 'default' in ret[in_]:
+                    del ret[in_]['default']
+        
+        return ret
+    
+    def _resolve_validation_schema_remapping(self, ret: dict[str, str], nest_key: str) -> dict:
+        remap = self.cfg('remap', {})
+        overwrite = self.cfg('remap_overwrite', False)
+        ignore_missing = self.cfg('remap_ignore_missing', False)
+        if Validate.blank(remap):
+            return ret
+        
+        cleanup = []
+        remap = Data.dot_sort_keys(remap, asc = False)
+        for map_src, map_trg in remap.items(): #type: ignore
+            source = self.get_normalised_nested_key(map_src, nest_key)
+            target = self.get_normalised_nested_key(map_trg, nest_key)
+            if not Data.has(ret, source):
+                if ignore_missing:
+                    continue
+                else:
+                    raise ValueError(f'Remapping source key [{source}] does not exist')
+            
+            if not overwrite and Data.has(ret, target):
+                raise ValueError(f'Remapping target key [{target}] already exists')
+            
+            Data.set(ret, target, Data.get(ret, source))
+            Data.forget(ret, source)
+
+            source_segments = source.split('.')
+            if Validate.is_int_odd(len(source_segments)):
+                source_segments = source_segments[:-1]
+
+            cleanup.extend(map('.'.join, itertools.accumulate(itertools.batched(source_segments, n=2), lambda x, y: x + y)))
+        
+        cleanup = Data.dot_sort_keys(list(set(cleanup)), asc = False)
+        for dest in cleanup:
+            dest_master = Str.before_last(dest, '.')
+            if Data.has(ret, dest) and Validate.blank(Data.get(ret, dest, {})):
+                if dest.count('.') > 1:
+                    Data.forget(ret, dest_master)
+                else:
+                    Data.forget(ret, dest)
+                    Data.set(ret, f'{dest_master}.required', False)
+                    Data.set(ret, f'{dest_master}.default', {})
+
+        return ret
+    
+    @staticmethod
+    def get_normalised_nested_key(key: str, nest_key: str) -> str:
+        if '.' not in key:
+            return key
+        
+        return re.sub('\\.+', '.', key).replace(f'.{nest_key}', '').replace('.', f'.{nest_key}.')
+
+    def get_ansible_module_kwargs(self, path: str, method: str) -> dict:
+        validation = self.get_validation_schema(path, method)
+        nest_key = 'schema' if self.is_validation_cerberus() else 'options'
+
+        return validation
+    
+    def prepare_validation_schema(self) -> dict:
+        ret = {}
+        for segment in self.cfg('segments.keys', []):
+            for default_key, default_val in self.cfg('segments.defaults', {}).items():
+                key = f'{segment}.{default_key}'
+                Data.set(ret, key, default_val)
+
+        return ret
+    
+    def _build_component_validation_schema(self, item: dict) -> dict:
+        ret = {
+            'type': item.get('type', ''),
+            'required': item.get('required', False),
         }
 
-        if not module:
-            return open_url(**kwargs)
+        props_ = Data.get(item, 'properties', Data.get(item, 'schema.properties', {}))
+        items_ = Data.get(item, 'items', {})
+        if Validate.filled(item.get('default', '')):
+            ret['default'] = item.get('default', '')
+
+        if Validate.blank(ret['type']):
+            if Validate.filled(props_):
+                ret['type'] = 'object'
+            elif Validate.filled(items_):
+                ret['type'] = 'array'
         
-        kwargs = Data.merge_dicts(kwargs, {'module': module})
+        if Validate.blank(ret['type']):
+            self._error_value('Type could not be resolved', ret)
+        
+        ret['type'] = self.get_validation_type(ret['type'], item.get('format', ''))
 
-        # Execute request
-        resp, info = fetch_url(**kwargs)
+        if (ret['type'] == 'list' and Validate.blank(items_)) or (ret['type'] == 'dict' and Validate.blank(props_)):
+            self._error_value(f'Schema does not have children', ret)
+        
+        if Validate.filled(item.get('enum', {})):
+            enum_key = 'allowed' if self.is_validation_cerberus() else 'choices'
+            ret[enum_key] = item.get('enum', {}).copy()
+        
+        if ret['type'] not in ['list', 'dict']:
+            return ret
 
-        status = int(info.get('status', -1))
+        nest_key = 'schema' if self.is_validation_cerberus() else 'options'
+        if ret['type'] == 'list':
+            if not self.is_validation_cerberus():
+                options = self._build_component_validation_schema(items_)
+                ret['elements'] = options['type']
+                if options['type'] == 'dict':
+                    ret['options'] = options['options']
+            else:
+                ret[nest_key] = self._build_component_validation_schema(items_)
+            
+            return ret
 
-        if status == -1:
-            module.fail_json(msg="Connection failed", **info)
+        ret[nest_key] = {}
+        for child_key, child_val in props_.items():
+            child_ref = child_val.copy()
+            if Validate.is_sequence(ret['required']) and child_key in ret['required']:
+                child_ref['required'] = True
+            ret[nest_key][child_key] = self._build_component_validation_schema(child_ref)
+        
+        if Validate.is_sequence(ret['required']):
+            ret['required'] = False
+            
+        return ret
 
-        content = resp.read() if resp else b''
+    def _get_value(self, container, key = '', default = None) -> Any:   
+        return Data.get(container, key, default) if Validate.filled(key) else container
 
-        if not (200 <= status < 300):
-            try:
-                err_content = json.loads(content.decode('utf-8'))
-            except:
-                err_content = content.decode('utf-8', errors='ignore')
-            module.fail_json(
-                msg=f"HTTP Error {status}",
-                status=status,
-                response=err_content
-            )
-
-        # Parse response
-        content_type = info.get('content-type', '')
-        if 'application/json' in content_type:
-            try:
-                result = json.loads(content.decode('utf-8'))
-            except json.JSONDecodeError:
-                result = content.decode('utf-8')
-        else:
-            result = content.decode('utf-8')
-
-        changed = self.method() not in ['GET', 'HEAD', 'OPTIONS']
-
-        return {
-            'changed': changed,
-            'result': result
-        }
-    
-    # def _set_argument_spec(self, trg, val):
-
-
-    def mapping(self):
-        return self._mapping
-
-    def arguments_default(self):
-        return swagger_arguments()
-
-    def should_send_data(self):
-        return self.method().upper() not in ['GET', 'HEAD', 'OPTIONS']
-
-    def meta(self, key = '', default = None):
+    def meta(self, key: str  = '', default: Any = None) -> Any:
         return self._get_value(self._meta, key, default)
-
-    def expired(self):
-        return self._expires
-
-    def default(self, key = '', default = None):
-        return self._get_value(self._default, key, default)
-
-    def cache(self, key = '', default = None):
-        return self._get_value(self._cache, key, default)
     
-    def arguments(self, key = '', default = None):
-        return self._get_value(self._arguments, key, default)
+    def cfg(self, key: str  = '', default: Any = None) -> Any:
+        return self._get_value(self._meta.get('cfg', {}), key, default)
     
-    def argument_spec(self, key = '', default = None):
-        key = 'argument_spec' + (f'.{key}' if Validate.filled(key) else '')
-        return self._get_value(self._arguments, key, default)
-    
-    def params(self, key = '', default = None):
-        return self._get_value(self._params, key, default)
-    
-    def swagger(self, key = '', default = None):
-        return self._get_value(self._swagger, key, default)
+    def params(self, key: str  = '', default: Any = None) -> Any:
+        return self._get_value(self._meta.get('params', {}), key, default)
 
-    def operation(self, key = '', default = None):
-        path = f'paths.{self.path()}.{self.method().lower()}' + (f'.{key}' if Validate.filled(key) else '')
-        return self._get_value(self._swagger, path, default)
-
-    def method(self):
-        return self.params('request_method', '')
-
-    def path(self):
-        return self.params('request_path', '')
+    def set_cfg(self, key: str, value: Any) -> None:
+        Data.set(self._meta['cfg'], key, value)
+        self._handle_cfg_changes()
     
-    def url_base(self):
-        return self.params('url_base', '')
-    
-    def url_stripped(self):
-        return Str.url_strip(self.url_base())
-    
-    def _get_value(self, container, key = '', default = None):
-        return dot.get(container, key, default) if Validate.filled(key) else container
-
-    def _retrieve_cache(self):
-        if os.path.exists(self._cache_file):
-            return json.loads((lambda f: f.read())(open(self._cache_file)))
+    def _handle_cfg_changes(self) -> None:
+        from ansible.module_utils.basic import _load_params
+        ansible_load_params = self.cfg('ansible.load_params', False)
+        if  ansible_load_params == True and not self.has_meta('_.params'):
+            self._set_meta('_.params', dict(_load_params()))
         
-        return {'meta': {}, 'docs': {}}
-
-    def _save_cache(self, cache):        
-        with open(self._cache_file, "w") as f:
-            json.dump(cache, f)
-
+        path_file_cache = self.meta('_.path.file.cache')
+        if Validate.filled(path_file_cache) and not self.has_meta('_.cache'):
+            if Validate.file_exists(path_file_cache):
+                self._set_meta('_.cache', json.loads((lambda f: f.read())(open(path_file_cache))))
+            else:
+                self._set_meta('_.cache', {'meta': {}, 'docs': {}})
     
+    def _save_cache(self):
+        path_file_cache = self.meta('_.path.file.cache')
+        if Validate.filled(path_file_cache):
+            with open(path_file_cache, "w", encoding="utf-8") as f:
+                json.dump(self.meta('_.cache'), f, ensure_ascii=False)
+
+    def swagger(self, key: str = '', default: Any = None) -> Any:
+        return self._get_value(self._swagger, key, default)
+    
+    def _set_meta(self, key: str, value: Any) -> None:
+        Data.set(self._meta, key, value)
+    
+    def _forget_meta(self, key: str) -> None:        
+        Data.forget(self._meta, key)
+    
+    def has_meta(self, key: str) -> bool:
+        return Data.has(self._meta, key)
+    
+    def is_validation_ansible(self):
+        return self.cfg('ansible.validation', False) == True
+    
+    def is_validation_cerberus(self):
+        return not self.is_validation_ansible()
+    
+    def get_validation_type(self, type_: str, format_: str | None) -> str:
+        if self.is_validation_cerberus():
+            return self.get_cerberus_type(type_, format_)
+        else:
+            return self.get_ansible_type(type_)
+    
+    def get_validation_nest_key(self) -> str:
+        return 'schema' if self.is_validation_cerberus() else 'options'
+    
+    def _get_path_file_cache(self) -> str:
+        filename = 'cache_tool_swagger.json'
+        path_tmp = self.meta('_.path.dir.tmp')
+        if not Validate.is_dir_writable(path_tmp):
+            return Helper.path_tmp(filename)
+        else:
+            return Helper.join_paths(path_tmp, filename)
+
+    @staticmethod
+    def get_cerberus_type(type_: str, format_: str | None) -> str:
+        mapping = {
+            ('string', None): 'string',
+            ('string', 'byte'): 'binary',
+            ('string', 'binary'): 'binary',
+            ('string', 'password'): 'string',
+            ('string', 'date'): 'date',
+            ('string', 'date-time'): 'datetime',
+            ('number', None): 'float',
+            ('number', 'float'): 'float',
+            ('number', 'double'): 'float',
+            ('integer', None): 'integer',
+            ('integer', 'int32'): 'integer',
+            ('integer', 'int64'): 'integer',
+            ('boolean', None): 'boolean',
+            ('array', None): 'list',
+            ('object', None): 'dict',
+        }
+
+        cerberus_type = mapping.get((type_, format_)) or mapping.get((type_, None))
+
+        return cerberus_type if cerberus_type else 'string'
+    
+    @staticmethod
+    def get_ansible_type(type_: str) -> str:
+        match type_:
+            case 'int' | 'integer':
+                return 'integer'
+            case 'bool' | 'boolean':
+                return 'bool'
+            case 'float' | 'double' | 'number':
+                return 'float'
+            case 'list' | 'array' | 'arr':
+                return 'list'
+            case 'dict' | 'object':
+                return 'dict'
+            case 'path' | 'file':
+                return 'path'
+            case _:
+                return 'str'
+
+    @staticmethod
+    def _error_value(msg: str, item: dict) -> None:
+        parts = [f'[{msg.strip()}]']
+
+        info = []
+        infoable = Data.only_with(item, 'name', 'parent_key', 'in', 'type', 'path', 'method')
+        
+        if Validate.filled(infoable):
+            for key, value in infoable.items(): #type: ignore
+                if Validate.blank(value):
+                    continue
+                title = str(key).title()
+                info.append(f'{title}: {str(value)}')
+    
+        parts.append(' - '.join(info))
+        raise ValueError(' '.join(parts))
+    
+    @staticmethod
+    def resolve_ref_key(ref) -> str:
+        return Str.replace(Str.chop_start(ref, '#/'), '/', '.')
+    
+    @staticmethod
+    def docs_extract(swagger: dict, cfg: dict = {}):
+        pattern_ = Data.get(cfg, 'ref_pattern', '.*\\.\\$ref.*$')
+        pattern = re.compile(pattern_)
+        ret = swagger.copy()
+        dotted = Data.dot(swagger)
+        dotted_keys = [item for item in dotted.keys() if pattern.match(item)]
+        ref_keys = Data.dot_sort_keys(dotted_keys, asc = False)
+        ref_map = Data.dot_sort_keys(Data.only_with(dotted, *ref_keys, no_dot = True), asc = False) #type: ignore
+        # ref_map = dict(reversed(sorted(dict(Data.only_with(dotted, *ref_keys, no_dot = True)).items(), key=lambda item: item[0].count('.')))) #type: ignore
+        ref_sources_keys = [Swagger.resolve_ref_key(ref_source_key) for ref_source_key in set(ref_map.values())] #type: ignore
+        ref_sources_dotted = Data.dot(Data.only_with(swagger, *ref_sources_keys))
+        ref_sources_dotted_keys = [item for item in ref_sources_dotted.keys() if pattern.match(item)]
+        ref_sources_ref_keys_primary = Data.dot_sort_keys(ref_sources_dotted_keys, asc = False)
+        ref_sources_ref_keys_secondary = [item for item in ref_keys if item not in ref_sources_ref_keys_primary]
+        iterate_ref_keys = ref_sources_ref_keys_primary + ref_sources_ref_keys_secondary #type: ignore
+    
+        for ref_key in iterate_ref_keys:
+            ref_source = Data.get(ret, ref_key)
+            if Validate.blank(ref_source):
+                continue
+            
+            ref_source = Swagger.resolve_ref_key(ref_source)
+            ref = Data.get(swagger, ref_source, {})
+            
+            if Validate.blank(ref):
+                raise ValueError(f'Could not extract reference source {ref_key} [{ref_source}]')
+            
+            ref_dest = re.sub(r"\.\$ref(?!.*\.\$ref)", '', ref_key)
+            Data.forget(ret, ref_key)
+            Data.set(ret, ref_dest, ref.copy())
+        
+        return ret
+    
+    def load_swagger(self, source: Mapping | str) -> None:
+        if Validate.is_mapping(source):
+            swagger = dict(source) #type: ignore
+        elif Validate.str_is_url(str(source)):
+            swagger = json.loads(open_url(url = str(source), validate_certs = self.params('docs_verify_ssl', True)).read().decode('utf-8'))
+        elif Validate.file_exists(source):
+            swagger = json.loads((lambda f: f.read())(open(str(source))))
+        else:
+            raise ValueError('Unable to identify swagger source type to load')
+        
+        self._swagger = self.docs_extract(swagger, self.cfg('extraction', {}))

@@ -1,6 +1,25 @@
+_swagger_config = {
+    'ansible': {
+        'validation': True,
+        'load_params': True,
+    },
+    'remap': {
+        'path.server_id': 'server_id',
+        'path.zone_id': 'zone_id',
+        'body.zone_struct.rrsets.comments': 'comments',
+        'body.zone_struct.rrsets.name': 'name',
+        'body.zone_struct.rrsets.records.content': 'content',
+        'body.zone_struct.rrsets.records.disabled': 'disabled',
+        'body.zone_struct.rrsets.records.modified_at': 'modified_at',
+        'body.zone_struct.rrsets.ttl': 'ttl',
+        'body.zone_struct.rrsets.type': 'type',
+    },
+}
+
 def main():
     from ansible.module_utils.basic import AnsibleModule
-    from ansible_collections.aybarsm.all.plugins.module_utils.tools.swagger import Swagger
+    from ansible_collections.aybarsm.all.plugins.module_utils.swagger import PrimaryAggregator, Swagger
+    swagger = Swagger()
 
     module = AnsibleModule(argument_spec = {'test_me': {'type': 'str', 'required': True}})
     # module.exit_json(**{'response': {'loaded': jinja.loaded(), 'errors': jinja.errors()}})
