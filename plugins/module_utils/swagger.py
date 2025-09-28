@@ -7,6 +7,7 @@ Data = PrimaryAggregator.tools.data
 Str = PrimaryAggregator.tools.str
 Helper = PrimaryAggregator.tools.helper
 json = PrimaryAggregator.tools.json
+yaml = PrimaryAggregator.tools.yaml
 re = PrimaryAggregator.tools.re
 itertools = PrimaryAggregator.tools.itertools
 Any = PrimaryAggregator.tools.typing.Any
@@ -26,23 +27,25 @@ class Swagger:
         self._swagger = {}
         # self.docs_extract(swagger, self.cfg('extraction', {}))
     
-    def get_validation_schema(self, path: str, method: str) -> dict:
+    def get_validation_schema(self, path: str, method: str, remap: bool = True) -> dict:
         docs = self.swagger(f'paths.{path}.{method.lower()}')
         if Validate.blank(docs):
             raise ValueError(f'Path entry not found for {path} - {method.lower()} in docs')
         
-        nest_key = self.get_validation_nest_key()
         ret = self.prepare_validation_schema()
-        ret = self._resolve_validation_schema_parameters(ret, docs, nest_key)
-        ret = self._resolve_validation_schema_security_definitions(ret, docs, nest_key)
-        ret = self._resolve_validation_schema_remapping(ret, nest_key)
+        ret = self._resolve_validation_schema_parameters(ret, docs)
+        ret = self._resolve_validation_schema_security_definitions(ret, docs)
+        if remap:
+            ret = self._resolve_validation_schema_remapping(ret)
 
         return ret
     
-    def _resolve_validation_schema_parameters(self, ret: dict, docs: dict, nest_key: str) -> dict:
+    def _resolve_validation_schema_parameters(self, ret: dict, docs: dict) -> dict:
         if Validate.blank(docs.get('parameters', {})):
             return ret
         
+        nest_key = self.get_validation_nest_key()
+
         for param in docs.get('parameters', {}):
             in_ = param.get('in', '')
             name_ = param.get('name', '')
@@ -60,7 +63,7 @@ class Swagger:
             
         return ret
 
-    def _resolve_validation_schema_security_definitions(self, ret: dict, docs: dict, nest_key: str) -> dict:
+    def _resolve_validation_schema_security_definitions(self, ret: dict, docs: dict) -> dict:
         sec_defs = self.swagger(f'securityDefinitions', {})
         secs = docs.get('security', self.swagger('security', []))
         secs = list(set([list(sec.keys())[0] for sec in secs if list(sec.keys())[0] in sec_defs]))
@@ -84,10 +87,10 @@ class Swagger:
 
             if type_ == 'basic':
                 sec_def['type'] = 'string'
-                for name_ in ['api_username', 'api_password']:
+                for name_ in ['url_username', 'url_password']:
                     ret[name_] = self._build_component_validation_schema(sec_def)
                 if self.is_validation_ansible():
-                    ret['api_password']['no_log'] = True
+                    ret['url_password']['no_log'] = True
             else:
                 in_ = sec_def.get('in', '')
                 name_ = sec_def.get('name', '')
@@ -107,18 +110,15 @@ class Swagger:
         
         return ret
     
-    def _resolve_validation_schema_remapping(self, ret: dict[str, str], nest_key: str) -> dict:
-        remap = self.cfg('remap', {})
+    def _resolve_validation_schema_remapping(self, ret: dict[str, str]) -> dict:
+        remap = self.remappings()
         overwrite = self.cfg('remap_overwrite', False)
         ignore_missing = self.cfg('remap_ignore_missing', False)
-        if Validate.blank(remap):
+        if Validate.blank(remap['validation']):
             return ret
         
         cleanup = []
-        remap = Data.dot_sort_keys(remap, asc = False)
-        for map_src, map_trg in remap.items(): #type: ignore
-            source = self.get_normalised_nested_key(map_src, nest_key)
-            target = self.get_normalised_nested_key(map_trg, nest_key)
+        for source, target in remap['validation'].items(): #type: ignore
             if not Data.has(ret, source):
                 if ignore_missing:
                     continue
@@ -150,12 +150,14 @@ class Swagger:
 
         return ret
     
-    @staticmethod
-    def get_normalised_nested_key(key: str, nest_key: str) -> str:
+    def get_normalised_nested_key(self, key: str, only_base: bool = False) -> str:
         if '.' not in key:
             return key
         
-        return re.sub('\\.+', '.', key).replace(f'.{nest_key}', '').replace('.', f'.{nest_key}.')
+        nest_key = self.get_validation_nest_key()
+        ret = re.sub('\\.+', '.', key).replace(f'.{nest_key}', '')
+        
+        return ret if only_base else ret.replace('.', f'.{nest_key}.')
 
     def get_ansible_module_kwargs(self, path: str, method: str) -> dict:
         validation = self.get_validation_schema(path, method)
@@ -164,7 +166,11 @@ class Swagger:
         return validation
     
     def prepare_validation_schema(self) -> dict:
-        ret = {}
+        if self.is_validation_ansible():
+            ret = self.cfg('ansible.defaults.kwargs.argument_spec', {}).copy()
+        else:
+            ret = {}
+
         for segment in self.cfg('segments.keys', []):
             for default_key, default_val in self.cfg('segments.defaults', {}).items():
                 key = f'{segment}.{default_key}'
@@ -238,7 +244,47 @@ class Swagger:
         return self._get_value(self._meta.get('cfg', {}), key, default)
     
     def params(self, key: str  = '', default: Any = None) -> Any:
+        new_key = None
+        if Validate.filled(key):
+            param_key = Str.start(key, 'params.')
+            if not Data.has(self._meta, param_key):
+                remap = self.remappings()
+                target = self.get_normalised_nested_key(key, True)
+                for dest in [key, target]:
+                    for src in ['params', 'params_flipped']:
+                        if dest in remap[src]:
+                            new_key = remap[src][dest]
+                            break
+                    
+                    if new_key:
+                        break
+        
+        if new_key:
+            key = new_key
+
         return self._get_value(self._meta.get('params', {}), key, default)
+
+    def remappings(self) -> dict:
+        remap = self.cfg('remap', {})
+        ret = {'validation': {}, 'params': {}}
+        
+        if Validate.blank(remap):
+            return ret
+        
+        for map_src, map_trg in remap.items(): #type: ignore
+            validation_source = self.get_normalised_nested_key(map_src)
+            validation_target = self.get_normalised_nested_key(map_trg)
+            ret['validation'][validation_source] = validation_target
+            param_source = self.get_normalised_nested_key(map_src, True)
+            param_target = self.get_normalised_nested_key(map_trg, True)
+            ret['params'][param_source] = param_target
+        
+        ret['validation'] = dict(Data.dot_sort_keys(ret['validation'], asc = False))
+        ret['validation_flipped'] = Data.flip(ret['validation'].copy())
+        ret['params'] = dict(Data.dot_sort_keys(ret['params'], asc = False))
+        ret['params_flipped'] = Data.flip(ret['params'].copy())
+
+        return ret
 
     def set_cfg(self, key: str, value: Any) -> None:
         Data.set(self._meta['cfg'], key, value)
@@ -399,9 +445,13 @@ class Swagger:
         if Validate.is_mapping(source):
             swagger = dict(source) #type: ignore
         elif Validate.str_is_url(str(source)):
-            swagger = json.loads(open_url(url = str(source), validate_certs = self.params('docs_verify_ssl', True)).read().decode('utf-8'))
+            swagger = json.loads(open_url(url = str(source), validate_certs = self.params('docs_validate_certs', True)).read().decode('utf-8'))
         elif Validate.file_exists(source):
             swagger = json.loads((lambda f: f.read())(open(str(source))))
+        elif Validate.str_is_json(str(source)):
+            swagger = json.loads(str(source))
+        elif Validate.str_is_yaml(str(source)):
+            swagger = yaml.safe_load(str(source))
         else:
             raise ValueError('Unable to identify swagger source type to load')
         

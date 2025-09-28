@@ -21,10 +21,8 @@ _DEFAULTS_SWAGGER = {
             'kwargs': {
                 'argument_spec': {
                     'url_base': {'env': True},
-                    'docs_url': {'env': True},
+                    'docs_source': {'env': True},
                     'docs_validate_certs': {'env': True},
-                    'docs_content': {'env': True},
-                    'docs_file': {'env': True},
                     'docs_cache_expires': {'env': True},
                     'api_key': {'env': True},
                     'validate_certs': {'env': True},
@@ -51,18 +49,13 @@ _DEFAULTS_SWAGGER = {
             'kwargs': {
                 'argument_spec': {
                     'url_base': {'type': 'str', 'required': True},
-                    'docs_url': {'type': 'str', 'required': False},
+                    'docs_source': {'type': 'str', 'required': False},
                     'docs_validate_certs': {'type': 'bool', 'required': False, 'default': True},
-                    'docs_content': {'type': 'json', 'required': False},
-                    'docs_file': {'type': 'path', 'required': False},
                     'docs_cache_expires': {'type': 'int', 'required': False, 'default': 0},
                     'request_method': {'type': 'str', 'required': True, 'choices': ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']},
                     'request_path': {'type': 'str', 'required': True},
-                    'api_key': {'type': 'str', 'required': False},
                     'validate_certs': {'type': 'bool', 'required': False, 'default': True},
                     'use_proxy': {'type': 'bool', 'required': False, 'default': False},
-                    'url_username': {'type': 'str', 'required': False, 'default': ''},
-                    'url_password': {'type': 'str', 'required': False, 'default': '', 'no_log': True},
                     'http_agent': {'type': 'str', 'required': False, 'default': ''},
                     'force_basic_auth': {'type': 'str', 'required': False, 'default': ''},
                     'client_cert': {'type': 'str', 'required': False, 'default': None},

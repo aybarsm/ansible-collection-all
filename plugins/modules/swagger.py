@@ -6,13 +6,16 @@ _swagger_config = {
     'remap': {
         'path.server_id': 'server_id',
         'path.zone_id': 'zone_id',
+        'header.X-API-Key': 'api_key',
         'body.zone_struct.rrsets.comments': 'comments',
         'body.zone_struct.rrsets.name': 'name',
+        'body.zone_struct.rrsets.changetype': 'changetype',
         'body.zone_struct.rrsets.records.content': 'content',
         'body.zone_struct.rrsets.records.disabled': 'disabled',
         'body.zone_struct.rrsets.records.modified_at': 'modified_at',
         'body.zone_struct.rrsets.ttl': 'ttl',
         'body.zone_struct.rrsets.type': 'type',
+        'docs_validate_certs': 'docs_verify_ssl',
     },
 }
 
