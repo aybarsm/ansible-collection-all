@@ -6,10 +6,10 @@
     file_type: any
     hidden: true
   vars:
-    find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('path_join') | select('aybarsm.all.dir_exists') }}"
+    find_paths: "{{ [fs__path_root] | product(ansible_play_hosts) | map('path_join') | select('aybarsm.utils.dir_exists') }}"
   tags: always
   register: fs__found
-  when: find_paths is aybarsm.all.filled
+  when: find_paths is aybarsm.utils.filled
   delegate_to: localhost
   run_once: true
 

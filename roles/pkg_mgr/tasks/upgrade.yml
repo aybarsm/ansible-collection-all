@@ -36,7 +36,7 @@
         repo_list_additonals_src: "{{ pkg_mgr__upgrade_clean_find_repo_list_files.files | map(attribute='path') | default([]) }}"
         repo_lists_additional: "{{ (repo_list_additonals_src | length > 0) |
           ternary(
-          {'dest': repo_list_additonals_src} | aybarsm.all.to_list_of_dicts(defaults={'src': pkg_mgr__repo_list_disabled_template}),
+          {'dest': repo_list_additonals_src} | aybarsm.utils.to_list_of_dicts(defaults={'src': pkg_mgr__repo_list_disabled_template}),
           []) |
           rejectattr('dest', 'in', (__pkg_mgr__repo_list_defaults | map(attribute='dest'))) }}"
         repo_list_templates: "{{ repo_lists_default + repo_lists_additional }}"
@@ -118,7 +118,7 @@
         restore_dest: "{{ (repo_list_copies | map(attribute='dest') | default([])) + (repo_list_templates | map(attribute='dest') | default([])) }}"
         restore_files: "{{ (restore_src | length > 0) |
           ternary(
-            {'src': restore_src, 'dest': restore_dest} | aybarsm.all.to_list_of_dicts,
+            {'src': restore_src, 'dest': restore_dest} | aybarsm.utils.to_list_of_dicts,
             []
           ) }}"
       register: pkg_mgr__upgrade_clean_restore_repo_lists

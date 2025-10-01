@@ -15,7 +15,7 @@
 #   ansible.builtin.set_fact:
 #     blrm__play_hash: "{{ play_hash }}"
 #   vars:
-#     play_hash: "{{ lookup('aybarsm.all.blrm_play_init') }}"
+#     play_hash: "{{ lookup('aybarsm.utils.blrm_play_init') }}"
 #   delegate_to: localhost
 #   run_once: true
 #   tags: always

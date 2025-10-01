@@ -3,7 +3,7 @@
     'service_type_regex': ('^([' + (groups.keys() | map('regex_escape') | join('|')) + ']+' + ('-' | regex_escape) + ')'),
 } %}
 {% set ret = {
-    '_data': (lookup('file', _p_data) | from_json if _p_data is aybarsm.all.file_exists else {}),
+    '_data': (lookup('file', _p_data) | from_json if _p_data is aybarsm.utils.file_exists else {}),
     'b_hosts': {},
     'b_ip': [],
     'b_services': {'mapped': {}, 'listed': []},
@@ -17,39 +17,39 @@
 {%  set h_plays = host in ansible_play_hosts %}
 {%  set h_values = {'ip': {'all': []}, 'iface': {}} %}
 {%  set h_idx_ip_map = (range(-1, (((ret._data[host].ip.map | default([])) | length) - 1)) | list) %}
-{%  set h_vars = dict(hostvars)[host] | aybarsm.all.to_safe_json if h_plays else none %}
-{%  set h_ethers = h_vars['ansible_facts'] | dict2items | selectattr('key', 'in', h_vars['ansible_interfaces']) | selectattr('value.pciid', 'defined') | selectattr('value.type', 'defined') | selectattr('value.type', 'eq', 'ether') | map(attribute='value') | map('aybarsm.all.all_except', 'features') if h_vars else [] %}
+{%  set h_vars = dict(hostvars)[host] | aybarsm.utils.to_safe_json if h_plays else none %}
+{%  set h_ethers = h_vars['ansible_facts'] | dict2items | selectattr('key', 'in', h_vars['ansible_interfaces']) | selectattr('value.pciid', 'defined') | selectattr('value.type', 'defined') | selectattr('value.type', 'eq', 'ether') | map(attribute='value') | map('aybarsm.utils.all_except', 'features') if h_vars else [] %}
 {# END: Set primary host variables #}
 {# BEGIN: Configure the host related ip mappings #}
-{%  for idx in h_idx_ip_map if ret._data[host].ip.map[idx] | default({}) is aybarsm.all.filled %}
+{%  for idx in h_idx_ip_map if ret._data[host].ip.map[idx] | default({}) is aybarsm.utils.filled %}
 {%      set ip_map = ret._data[host].ip.map[idx] %}
 {%      set ip_map_hostname = (ip_map.id | default(host + (ip_map.ids | default('')))) %}
-{%      set ip_map_fqdn = ip_map_hostname + ('.' + _domain if _domain | default('') is aybarsm.all.filled else '') %}
-{%      for proto in ['v4', 'v6'] if (ip_map[proto] | default('')) is aybarsm.all.filled %}
+{%      set ip_map_fqdn = ip_map_hostname + ('.' + _domain if _domain | default('') is aybarsm.utils.filled else '') %}
+{%      for proto in ['v4', 'v6'] if (ip_map[proto] | default('')) is aybarsm.utils.filled %}
 {# BEGIN: Configure the host primary/identifier ips #}
 {%          if ip_map.primary | default(false) and h_values.ip['id_' + proto] is undefined %}
 {%              set _ = h_values.ip.update({('id_' + proto): (ip_map[proto] | ansible.utils.ipaddr('address'))}) %}
 {%          endif %}
 {# END: Configure the host primary/identifier ips #}
 {# BEGIN: Configure the host bound ips and subnets #}
-{%          if ip_map.bind | default('') is aybarsm.all.filled %}
+{%          if ip_map.bind | default('') is aybarsm.utils.filled %}
 {%              set _ = h_values.ip.all.extend([
-                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('network/prefix')), 'type': 'subnet', 'proto': proto} if (ip_map['subnet_' + proto] | default(true)) and (ip_map[proto] | ansible.utils.ipaddr('network/prefix')) is aybarsm.all.filled_type('string') else {}),
-                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('address')), 'type': 'addr', 'prefix': (ip_map[proto] | ansible.utils.ipaddr('prefix')), 'proto': proto, 'hostname': ip_map_hostname, 'fqdn': ip_map_fqdn, 'primary': (ip_map.primary | default(false))} if (ip_map[proto] | ansible.utils.ipaddr('address')) is aybarsm.all.filled_type('string') else {}),
-] | reject('aybarsm.all.blank') | map('aybarsm.all.combine_reverse', ip_map, {'pub': false})) %}
+                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('network/prefix')), 'type': 'subnet', 'proto': proto} if (ip_map['subnet_' + proto] | default(true)) and (ip_map[proto] | ansible.utils.ipaddr('network/prefix')) is aybarsm.utils.filled_type('string') else {}),
+                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('address')), 'type': 'addr', 'prefix': (ip_map[proto] | ansible.utils.ipaddr('prefix')), 'proto': proto, 'hostname': ip_map_hostname, 'fqdn': ip_map_fqdn, 'primary': (ip_map.primary | default(false))} if (ip_map[proto] | ansible.utils.ipaddr('address')) is aybarsm.utils.filled_type('string') else {}),
+] | reject('aybarsm.utils.blank') | map('aybarsm.utils.combine_reverse', ip_map, {'pub': false})) %}
 {%          endif %}
 {%      endfor %}
 {# END: Configure the host bound ips and subnets #}
 {# BEGIN: Configure the host ifaces #}
-{%      if ip_map.bind | default('') is aybarsm.all.filled %}
-{%          set iface_defaults = h_ethers | aybarsm.all.dq('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.all.dq('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays && ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.all.filled else {} %}
+{%      if ip_map.bind | default('') is aybarsm.utils.filled %}
+{%          set iface_defaults = h_ethers | aybarsm.utils.dq('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.utils.dq('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays && ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.utils.filled else {} %}
 {%          set _ = h_values.iface.update({ip_map.bind: ({'device': ip_map.bind} | combine(iface_defaults, ip_map, recursive=true))}) %}
 {%      endif %}
 {# END: Configure the host ifaces #}
 {%  endfor %}
 {# END: Configure the host related ip mappings #}
 {# BEGIN: Push host subnets and addresses to common variable #}
-{%  if h_values.ip.all is aybarsm.all.filled %}
+{%  if h_values.ip.all is aybarsm.utils.filled %}
 {%      set _ = ret.b_ip.extend(h_values.ip.all | map('combine', {'host': host})) %}
 {%  endif %}
 {# END: Push host subnets and addresses to common variable #}
@@ -60,19 +60,19 @@
 {% for service_id, service in (ret._data.common.services | default({})).items() %}
 {%  set service_addr_v4 = (service.v4 | default('0.0.0.0') | ansible.utils.ipaddr('address')) %}
 {%  set service_addr_v6 = (service.v6 | default('0::0') | ansible.utils.ipaddr('address')) %}
-{%  set service_host = ret.b_ip | aybarsm.all.dq('(type eq addr && id in ?) || (type eq subnet and (id a.u.supernet_of ? or id a.u.supernet_of ?))', [service_addr_v4, service_addr_v6], service_addr_v4, service_addr_v6, _first=true, _default={}) if service.host | default('', true) is aybarsm.all.blank else service.host %}
-{%  set service_type = service_id | regex_replace(_meta.service_type_regex, '') | regex_replace('^([a-zA-Z]+)[\d]+$', '\\1') if service.type | default('', true) is aybarsm.all.blank else service.type %}
+{%  set service_host = ret.b_ip | aybarsm.utils.dq('(type eq addr && id in ?) || (type eq subnet and (id a.u.supernet_of ? or id a.u.supernet_of ?))', [service_addr_v4, service_addr_v6], service_addr_v4, service_addr_v6, _first=true, _default={}) if service.host | default('', true) is aybarsm.utils.blank else service.host %}
+{%  set service_type = service_id | regex_replace(_meta.service_type_regex, '') | regex_replace('^([a-zA-Z]+)[\d]+$', '\\1') if service.type | default('', true) is aybarsm.utils.blank else service.type %}
 {%  set service_final = (ret._data.common.service[service_type] | default({})) | combine(service, ({
         'id': service_id,
-        'dist': (lookup('ansible.builtin.inventory_hostnames', service.dist) | split(',') | map('trim') if service.dist | default('') is aybarsm.all.filled_type('string') else (service.dist | default(omit))),
-        'mac': (_hw_id_prefix | community.general.random_mac(seed=service_id) | lower if service.mac | default('') is aybarsm.all.blank and _hw_id_prefix | default('') is aybarsm.all.filled else (service.mac | default(omit))),
+        'dist': (lookup('ansible.builtin.inventory_hostnames', service.dist) | split(',') | map('trim') if service.dist | default('') is aybarsm.utils.filled_type('string') else (service.dist | default(omit))),
+        'mac': (_hw_id_prefix | community.general.random_mac(seed=service_id) | lower if service.mac | default('') is aybarsm.utils.blank and _hw_id_prefix | default('') is aybarsm.utils.filled else (service.mac | default(omit))),
         'host': (service.host | default(service_host.host | default(omit, true), true)),
         'type': service_type,
-        'ips': ([(service.v4 | default('')), (service.v6 | default(''))] | reject('aybarsm.all.blank') if service.ips | default([]) is aybarsm.all.blank else (service.ips | default(omit))),
-        'fqdn': ((service_id + '.' + _domain) if service.fqdn | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.fqdn | default(omit))),
-        'zone': ((_domain + '.') if service.zone | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.zone | default(omit))),
-        'record': ((service_id + '.' + _domain + '.') if service.record | default('') is aybarsm.all.blank and _domain | default('') is aybarsm.all.filled else (service.record | default(omit))),
-} | aybarsm.all.all_except(omitted=true)), recursive=true) %}
+        'ips': ([(service.v4 | default('')), (service.v6 | default(''))] | reject('aybarsm.utils.blank') if service.ips | default([]) is aybarsm.utils.blank else (service.ips | default(omit))),
+        'fqdn': ((service_id + '.' + _domain) if service.fqdn | default('') is aybarsm.utils.blank and _domain | default('') is aybarsm.utils.filled else (service.fqdn | default(omit))),
+        'zone': ((_domain + '.') if service.zone | default('') is aybarsm.utils.blank and _domain | default('') is aybarsm.utils.filled else (service.zone | default(omit))),
+        'record': ((service_id + '.' + _domain + '.') if service.record | default('') is aybarsm.utils.blank and _domain | default('') is aybarsm.utils.filled else (service.record | default(omit))),
+} | aybarsm.utils.all_except(omitted=true)), recursive=true) %}
 {%  set _ = ret.b_services.mapped.update({service_id: service_final}) %}
 {%  set _ = ret.b_services.listed.append(service_final) %}
 {% endfor %}

@@ -12,7 +12,7 @@
     scope: "{{ service.scope | default(omit) }}"
     state: "{{ service.state | default(omit) }}"
   vars:
-    service: "{{ network__interfaces_change_strategy | aybarsm.all.replace_aliases(__ansible.modules.ansible_builtin_systemd_service.aliases) }}"
+    service: "{{ network__interfaces_change_strategy | aybarsm.utils.replace_aliases(__ansible.modules.ansible_builtin_systemd_service.aliases) }}"
   register: network__interfaces_apply_changes_systemd_service
   listen: "network__interfaces_apply_changes"
   when:
@@ -31,7 +31,7 @@
     state: "{{ service.state | default(omit) }}"
     use: "{{ service.use | default(omit) }}"
   vars:
-    service: "{{ network__interfaces_change_strategy | aybarsm.all.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
+    service: "{{ network__interfaces_change_strategy | aybarsm.utils.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
   register: network__interfaces_apply_changes_service
   listen: "network__interfaces_apply_changes"
   when:
@@ -69,7 +69,7 @@
     scope: "{{ service.scope | default(omit) }}"
     state: "{{ service.state | default(omit) }}"
   vars:
-    service: "{{ network__systemd_change_strategy | aybarsm.all.replace_aliases(__ansible.modules.ansible_builtin_systemd_service.aliases) }}"
+    service: "{{ network__systemd_change_strategy | aybarsm.utils.replace_aliases(__ansible.modules.ansible_builtin_systemd_service.aliases) }}"
   register: network__systemd_apply_changes_systemd_service
   listen: "network__systemd_apply_changes"
   when:

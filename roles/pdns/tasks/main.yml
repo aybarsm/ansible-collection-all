@@ -1,7 +1,7 @@
 ---
 - name: Set Facts
   ansible.builtin.set_fact:
-    pdns__auth_zone: "{{ __pdns__auth_zones | map('aybarsm.all.all_except', '_records') }}"
+    pdns__auth_zone: "{{ __pdns__auth_zones | map('aybarsm.utils.all_except', '_records') }}"
     pdns__auth_record: "{{ __pdns__auth_zones | map(attribute='_records') | flatten }}"
   vars:
     __pdns__auth_zones: "{{ lookup('template', pdns__template_auth_zones) }}"

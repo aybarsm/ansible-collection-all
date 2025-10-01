@@ -11,11 +11,11 @@
 } %}
 {%  for _rec_name, _rec_content in _result_main.challenge_data_dns.items() %}
 {%      for _acme_zone in crypto__acme_zones %}
-{%          if _rec_base.zone is undefined and _rec_name is aybarsm.all.str_ends(_acme_zone) %}
+{%          if _rec_base.zone is undefined and _rec_name is aybarsm.utils.str_ends(_acme_zone) %}
 {%              set _ = _rec_base.update({'zone': _acme_zone + '.'}) %}
 {%          endif %}
 {%      endfor %}
-{%      set _ = ret.extend({'content': _rec_content} | aybarsm.all.to_lofs(_rec_base | combine({'name': _rec_name + '.'}))) %}
+{%      set _ = ret.extend({'content': _rec_content} | aybarsm.utils.to_lofs(_rec_base | combine({'name': _rec_name + '.'}))) %}
 {%  endfor %}
 {% endfor %}
 {{ ret }}

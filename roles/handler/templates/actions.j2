@@ -8,7 +8,7 @@
     'handler__systemd_service': [],
     'handler__reboot': false,
 } %}
-{% if handler__role | default([]) is aybarsm.all.filled %}
+{% if handler__role | default([]) is aybarsm.utils.filled %}
 {%  for handler in handler__role if handler._module.name is defined and ret['handler__' + handler._module.name] is defined %}
 {%      set handler_module = handler._module.name %}
 {%      if handler_module in ['service', 'systemd_service'] %}
@@ -26,7 +26,7 @@
 {%      endif %}
 {%  endfor %}
 {% endif %}
-{% for h_key, h_item in ret.items() if (h_key != 'handler__reboot' and h_item is aybarsm.all.filled) or (h_key == 'handler__reboot' and h_item is truthy) %}
+{% for h_key, h_item in ret.items() if (h_key != 'handler__reboot' and h_item is aybarsm.utils.filled) or (h_key == 'handler__reboot' and h_item is truthy) %}
 {%  set _ = tags.append(h_key | regex_replace('_', ':')) %}
 {% endfor %}
 {{ ret | combine({'__handler__tags': tags}) }}

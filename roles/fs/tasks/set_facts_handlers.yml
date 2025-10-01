@@ -4,5 +4,5 @@
     handler__role: "{{ (handler__role | default([])) + (fs__results | selectattr('changed', 'defined') | selectattr('changed', 'truthy') | selectattr('item._meta.handler', 'truthy') | map(attribute='item._role.handler')) }}"
   vars:
     fs__results: "{{ (fs__exec_file.results | default([])) + (fs__exec_copy.results | default([])) + (fs__exec_template.results | default([])) + (fs__exec_mount.results | default([])) }}"
-  when: __handlers_all is aybarsm.all.filled
+  when: __handlers_all is aybarsm.utils.filled
   tags: always

@@ -3,6 +3,6 @@
 {% for section in item.children %}
 {% set sectionName = ('[' if (section.name | first) != '[' else '') + (section.name | title) + (']' if (section.name | last) != ']' else '') %}
 {{ sectionName }}
-{{ section.children | aybarsm.all.to_querystring('name', 'value', '=', '\n') }}
+{{ section.children | aybarsm.utils.to_querystring('name', 'value', '=', '\n') }}
 
 {% endfor %}

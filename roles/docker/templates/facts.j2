@@ -11,8 +11,8 @@
     }
 } %}
 {% for container in docker__container %}
-{%  set cont_fs_filters = container.volumes | default([]) | map('aybarsm.all.str_before', ':') | unique | select('match', '^/.*$') | reject('aybarsm.all.str_regex', docker__fs_discard, prepare=true) | map('regex_escape') | map('aybarsm.all.str_finish', '.*') %}
+{%  set cont_fs_filters = container.volumes | default([]) | map('aybarsm.utils.str_before', ':') | unique | select('match', '^/.*$') | reject('aybarsm.utils.str_regex', docker__fs_discard, prepare=true) | map('regex_escape') | map('aybarsm.utils.str_finish', '.*') %}
 {%  set _ = ret.fs.filter.extend(cont_fs_filters) %}
-{%  set _ = ret.fs.defaults.initial.extend({'_p': cont_fs_filters} | aybarsm.all.to_lofs(docker__fs_defaults_base | combine({'_role': {'handler': {'cmd': (['docker stop', 'docker rm'] | product([container.name]) | map('join', ' ') | join('; '))}}}, recursive=true))) %}
+{%  set _ = ret.fs.defaults.initial.extend({'_p': cont_fs_filters} | aybarsm.utils.to_lofs(docker__fs_defaults_base | combine({'_role': {'handler': {'cmd': (['docker stop', 'docker rm'] | product([container.name]) | map('join', ' ') | join('; '))}}}, recursive=true))) %}
 {% endfor %}
 {{ ret }}

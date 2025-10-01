@@ -5,7 +5,7 @@
     groups: [docker]
     name: "{{ item }}"
   loop: "{{ docker__users }}"
-  when: docker__users is aybarsm.all.filled
+  when: docker__users is aybarsm.utils.filled
   tags: always
 
 - name: Ensure /etc/docker/ directory exists
@@ -13,7 +13,7 @@
     path: /etc/docker
     state: directory
     mode: 0755
-  when: docker__daemon_config is aybarsm.all.filled
+  when: docker__daemon_config is aybarsm.utils.filled
   tags: always
 
 - name: Deploy Docker Daemon Config File
@@ -21,5 +21,5 @@
     src: "{{ docker__template_daemon }}"
     dest: /etc/docker/daemon.json
   notify: docker__handler_service
-  when: docker__daemon_config is aybarsm.all.filled
+  when: docker__daemon_config is aybarsm.utils.filled
   tags: always

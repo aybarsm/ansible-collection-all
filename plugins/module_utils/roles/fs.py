@@ -1,10 +1,10 @@
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction, tools
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction, PassThroughAggregator as Aggregator
 
-Validate = tools.validate
-Data = tools.data
-Str = tools.str
-Helper = tools.helper
+Validate = Aggregator.tools.validate
+Data = Aggregator.tools.data
+Str = Aggregator.tools.str
+Helper = Aggregator.tools.helper
 
 class Fs(PluginAction):
     _CONF = {

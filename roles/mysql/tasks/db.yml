@@ -10,15 +10,15 @@
       ansible.builtin.copy:
         src: "{{ item.target }}"
         dest: "{{ mysql__import_temp_dir.path }}/{{ lookup('community.general.random_string', special=false, length=8, min_lower=2, min_upper=2, min_numeric=2) }}_{{ item.target | basename }}"
-      loop: "{{ mysql__db | aybarsm.all.dq('_module.import eq local', _default=[]) }}"
+      loop: "{{ mysql__db | aybarsm.utils.dq('_module.import eq local', _default=[]) }}"
       register: mysql__import_copy_temp_dir
 
     - name: Set Import File Facts
       ansible.builtin.set_fact:
-        mysql__db: "{{ mysql__db_non_import + (mysql__db_import_original | aybarsm.all.walk_combine(mysql__db_import)) }}"
+        mysql__db: "{{ mysql__db_non_import + (mysql__db_import_original | aybarsm.utils.walk_combine(mysql__db_import)) }}"
       vars:
-        mysql__db_non_import: "{{ mysql__db | aybarsm.all.dq('_module.import ne local', _default=[]) }}"
-        mysql__db_import: "{{ ({'target': mysql__import_copy_temp_dir.results | map(attribute='dest')} | aybarsm.all.to_lofs()) }}"
+        mysql__db_non_import: "{{ mysql__db | aybarsm.utils.dq('_module.import ne local', _default=[]) }}"
+        mysql__db_import: "{{ ({'target': mysql__import_copy_temp_dir.results | map(attribute='dest')} | aybarsm.utils.to_lofs()) }}"
         mysql__db_import_original: "{{ (mysql__import_copy_temp_dir.results | map(attribute='item')) }}"
       register: mysql__import_copy_set_fact
       when: mysql__import_copy_temp_dir.results | default([]) | length > 0
@@ -30,7 +30,7 @@
         state: absent
       when: mysql__import_temp_dir.path is defined
 
-  when: mysql__db | default([]) | aybarsm.all.dq('_module.import eq local', _default=[]) | length > 0
+  when: mysql__db | default([]) | aybarsm.utils.dq('_module.import eq local', _default=[]) | length > 0
 
 - name: Copy SQL Import
   tags: always
