@@ -2,6 +2,10 @@
 - name: Set Facts - Primary
   ansible.builtin.set_fact:
     blrm__facts: "{{ lookup('template', blrm__template_facts_common) }}"
+    ansible_env: "{{ ansible_env | default({}) | combine(blrm__env) }}"
+  vars:
+    blrm__env:
+      AYBARSM_ENV: 'deneme'
   delegate_to: localhost
   run_once: true
   tags: always

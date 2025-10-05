@@ -3,18 +3,10 @@ from ansible.plugins.action import ActionBase
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.fs import Fs
 
 class ActionModule(ActionBase):
-    _shared_cache = {}
-
     def run(self, tmp=None, task_vars={}):
-        if 'fs' not in self._shared_cache:
-            self._shared_cache['fs'] = Fs(self, task_vars)
-            fs = self._shared_cache['fs']
-        else:
-            fs = self._shared_cache['fs']
-            fs.set_op(self, task_vars)
-
+        fs = Fs(self._task.args.copy(), task_vars) #type: ignore
         ret = {}
-        
+
         if fs.is_op('actions'):
             ret = fs.actions()
         elif fs.is_op('post_test'):

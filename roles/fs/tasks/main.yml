@@ -19,10 +19,10 @@
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
     fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-    fs__copy: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name a.a.blank') }}"
-    fs__copy_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name a.a.filled') }}"
-    fs__template: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name a.a.blank') }}"
-    fs__template_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name a.a.filled') }}"
+    fs__copy: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name ayb.u.blank') }}"
+    fs__copy_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name ayb.u.filled') }}"
+    fs__template: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name ayb.u.blank') }}"
+    fs__template_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name ayb.u.filled') }}"
     fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
     fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
   vars:
@@ -32,8 +32,13 @@
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       fs__exec_actions: "{{ fs__exec_actions }}"
-#       # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
+#       fs__file: "{{ fs__file }}"
+#       # fs__copy: "{{ fs__copy }}"
+#       fs__copy_test: "{{ fs__copy_test }}"
+#       # fs__template: "{{ fs__template }}"
+#       fs__template_test: "{{ fs__template_test }}"
+#       # fs__mount: "{{ fs__mount }}"
+#       # fs__capabilities: "{{ fs__capabilities }}"
 #   tags: always
 
 - name: Include File Tasks

@@ -5,8 +5,15 @@
     entry: "{{ item }}"
     deploy: "{{ fs__exec_test_deploy }}"
     test: "{{ fs__exec_test_test }}"
+    handlers: "{{ fs__exec_post_test.response.handlers | default([]) }}"
   register: fs__exec_post_test
   tags: always
+
+# - name: Debug fs__exec_post_test
+#   ansible.builtin.debug:
+#     msg:
+#       fs__exec_post_test: "{{ fs__exec_post_test }}"
+#   tags: always
 
 - name: Restore Backup File on Test Failure
   become: "{{ item._module.become | default(omit, true) }}"

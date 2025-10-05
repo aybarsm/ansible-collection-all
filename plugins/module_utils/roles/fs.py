@@ -1,24 +1,15 @@
+from typing import Mapping, Sequence
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction, PassThroughAggregator as Aggregator
-
-Validate = Aggregator.tools.validate
-Data = Aggregator.tools.data
-Str = Aggregator.tools.str
-Helper = Aggregator.tools.helper
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
 
 class Fs(PluginAction):
-    _CONF = {
-        'req_dirs': {
-            'skip': ['/bin', '/boot', '/dev', '/etc', '/home', '/lib', '/lib64', '/mnt', '/media', '/opt', '/proc', '/root', '/run', '/sbin', '/srv', '/sys', '/tmp', '/usr', '/var']
-        }
-    }
-
-    def __init__(self, action, vars):
-        super().__init__(action, vars)
+    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
+        super().__init__(args, vars)
     
     def actions(self):
-        self._meta['req_dirs'] = {}
-        self._meta['actions'] = []
+        self._meta_set('req_dirs', {})
+        self._meta_set('actions', [])
         self._resolve_common_actions()
         self._resolve_static_actions()
         self._resolve_shared_actions('copy')
@@ -28,23 +19,15 @@ class Fs(PluginAction):
         self._resolve_shared_actions('capabilities')
         self._resolve_required_directory_actions()
         
-        actions = self._meta['actions'].copy()
-        del self._meta['actions']
-        self._meta['req_dirs'] = {}
-        self.reset()
-        return actions
+        return self.meta('actions', [])
 
     def post_test(self):
-        if 'handlers' not in self._meta:
-            self._meta['handlers'] = {}
-        
-        if self.host() not in self._meta['handlers']:
-            self._meta['handlers'][self.host()] = []
-
         entry = self.args('entry')
         deploy = self.args('deploy')
         test = self.args('test')
-        ret = {}
+        ret = {
+            'handlers': self.host_arg_vars('exec_post_test', append=['response', 'handlers'], default=[])
+        }
         
         backup_file = Data.get(deploy, 'backup_file')
         if Validate.filled(backup_file) and not Data.get(entry, 'backup', False):
@@ -52,12 +35,11 @@ class Fs(PluginAction):
                 'path': backup_file,
             }
 
-        dest = Data.get(deploy, 'dest')
-        if Data.get(test, 'rc') == 0:
-            if Validate.filled(Data.get(entry, '_meta.handler._module.name')):
-                handler = Data.get(entry, '_meta.handler')
-                self._meta['handlers'][self.host()].append(handler.copy())
+        if Data.get(test, 'skipped') != True and Data.get(test, 'rc') == 0:
+            if Validate.filled(Data.get(entry, '_meta.handler._module.name', '')):
+                Data.append(ret, 'handlers', Data.get(entry, '_meta.handler', {}))
         else:
+            dest = Data.get(deploy, 'dest')
             if Validate.filled(backup_file):
                 ret['restore'] = {
                     'src': backup_file,
@@ -67,44 +49,38 @@ class Fs(PluginAction):
                 ret['delete'] = {
                     'path': dest,
                 }
-
-        self.reset()
+        
         return ret
 
     def handlers(self):
-        self._resolve_handlers()
-        handlers = self._resolve_duplicate_handlers()
-        del self._meta['handlers']
-
-        return handlers
+        return self._resolve_handlers()
 
     def _resolve_handlers(self):
-        if 'handlers' not in self._meta:
-            self._meta['handlers'] = {}
+        ret = {}
+        register_names = Data.difference(list(self.args('vars').keys()), ['exec_post_test'])
+        
+        for host in self.play_batch():
+            ret[host] = self.host_arg_vars('exec_post_test', append=['response', 'handlers'], default=[], host=host)
+            for register_name in register_names:
+                    results = Data.only_with(self.host_arg_vars(register_name, append=['results'], default=[], host=host), 'changed', 'failed', 'item')
+                    
+                    if Validate.blank(results):
+                        continue
 
-        for register_name in list(self.args('vars').values()):
-            for host in self.play_batch():
-                results = Data.only_with(self.host_vars(host, f'{register_name}.results', []), 'changed', 'failed', 'item')
-                
-                if Validate.blank(results):
-                    continue
+                    results = Data.iterate(results, lambda result: self._is_result_handler_eligible(result))
 
-                results = Data.iterate(results, lambda result: self._is_result_handler_eligible(result))
+                    if Validate.blank(results):
+                        continue
 
-                if Validate.blank(results):
-                    continue
+                    results = Data.iterate(results, lambda result: result['item']['_meta']['handler'], mode = 'map')
+                    ret[host].extend(results)
 
-                results = Data.iterate(results, lambda result: result['item']['_meta']['handler'], mode = 'map')
-                
-                if host not in self._meta['handlers']:
-                    self._meta['handlers'][host] = []                
-                
-                self._meta['handlers'][host].extend(results.copy())
+        return self._resolve_duplicate_handlers(ret)
     
-    def _resolve_duplicate_handlers(self):
+    def _resolve_duplicate_handlers(self, handlers_all: Mapping):
         ret = []
         
-        for host, handlers in self._meta['handlers'].items():
+        for host, handlers in handlers_all.items():
             host_handlers = {}
             handler_reboot = {}
             for handler in handlers:
@@ -162,7 +138,7 @@ class Fs(PluginAction):
     
     def _require_dir(self, path, hosts):
         for host in Helper.to_iterable(hosts):
-            self._meta['req_dirs'][host].append(path)
+            self._meta_append(f'req_dirs.{host}', path)
     
     def _fs_action(self, discovery, mod, hosts, item):
         if mod not in ['copy', 'template', 'file', 'mount', 'capabilities']:
@@ -189,9 +165,6 @@ class Fs(PluginAction):
 
         
         for host in Helper.to_iterable(hosts):
-            if host not in self._meta['req_dirs']:
-                self._meta['req_dirs'][host] = []
-
             filters = self.host_role_vars(host, 'filter', {})
 
             if not is_req and Validate.filled(filters) and not Validate.str_is_regex(dest, filters, prepare = True):
@@ -214,6 +187,9 @@ class Fs(PluginAction):
                 entry_defaults = {}
 
             entry = entry_defaults.copy()
+
+            if discovery == 'manual':
+                entry = Data.combine(item, entry, recursive = True)
             
             if mod == 'template':
                 entry['dest'] = dest
@@ -236,12 +212,8 @@ class Fs(PluginAction):
             if is_req:
                 entry['state'] = 'directory'
                 entry['recurse'] = True
-                # if 'handler' in entry['_meta']:
-                #     del entry['_meta']['handler']
-                # if 'test' in entry['_meta']:
-                #     del entry['_meta']['test']
             
-            self._meta['actions'].append(entry)
+            self._meta_append('actions', entry)
 
             if mod in ['copy', 'template', 'mount']:
                 req_dir = dest if mod == 'mount' else Helper.dirname(dest)
@@ -254,7 +226,7 @@ class Fs(PluginAction):
             if Validate.blank(paths):
                 continue
             for path in paths:
-                if path in self.conf('req_dirs.skip', []):
+                if path in self.conf('roles.fs.req_dirs.skip', []):
                     continue
                 self._fs_action('req', 'file', host, {'path': path})
     
@@ -282,9 +254,16 @@ class Fs(PluginAction):
                 
         return Str.to_md5('|'.join(parts))
 
-    def conf(self, key = '', default = None):
-        return self._get_value(self._CONF, key, default)
+    def _handler_add(self, host: str, handlers: Mapping | Sequence)-> None:
+        for handler in Helper.to_iterable(handlers):
+            if Validate.blank(Data.get(handler, '_module.name')):
+                continue
+            
+            self.cache_append(f'roles.fs.handlers.{host}', handler)
     
+    def _handlers(self)-> Mapping:
+        return self.cache('roles.fs.handers', {})
+
     def path_root(self):
         return self.args('path_root')
     
@@ -384,7 +363,7 @@ class Fs(PluginAction):
             }
         elif op in ['post_test']:
             related = {
-                'entry': {'required': True, 'type': 'dict'},
+                'entry': {'required': True, 'type': 'dict', 'allow_unknown': True},
                 'deploy': {
                     'required': True,
                     'type': 'dict',
@@ -399,13 +378,33 @@ class Fs(PluginAction):
                     'required': True,
                     'type': 'dict',
                     'allow_unknown': True,
+                    'anyof': [
+                        {
+                            'schema': {
+                                'changed': {'required': True, 'type': 'boolean'},
+                                'failed': {'required': True, 'type': 'boolean'},
+                                'skipped': {'required': False, 'type': 'boolean', 'default': False, 'allowed': [False]},
+                                'rc': {'required': True, 'type': 'integer'},
+                            }
+                        },
+                        {
+                            'schema': {
+                                'changed': {'required': False, 'type': 'boolean'},
+                                'failed': {'required': False, 'type': 'boolean'},
+                                'skipped': {'required': True, 'type': 'boolean', 'allowed': [True]},
+                                'rc': {'required': False, 'type': 'integer'},
+                            }
+                        },
+                    ]
+                },
+                'vars': {
+                    'required': False,
+                    'type': 'dict',
+                    'default': {},
                     'schema': {
-                        'changed': {'required': True, 'type': 'boolean'},
-                        'failed': {'required': True, 'type': 'boolean'},
-                        'skipped': {'required': False, 'type': 'boolean', 'default': False},
-                        'rc': {'required': True, 'type': 'integer'},
+                        'exec_post_test': {'required': False, 'type': 'string', 'default': 'fs__exec_post_test'},
                     }
-                }
+                },
             }
         elif op in ['handlers']:
             related = {
@@ -414,11 +413,12 @@ class Fs(PluginAction):
                     'type': 'dict',
                     'default': {},
                     'schema': {
-                        'file': {'required': False, 'type': 'string', 'default': 'fs__exec_file'},
-                        'copy': {'required': False, 'type': 'string', 'default': 'fs__exec_copy'},
-                        'template': {'required': False, 'type': 'string', 'default': 'fs__exec_template'},
-                        'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
-                        'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
+                        'exec_file': {'required': False, 'type': 'string', 'default': 'fs__exec_file'},
+                        'exec_copy': {'required': False, 'type': 'string', 'default': 'fs__exec_copy'},
+                        'exec_template': {'required': False, 'type': 'string', 'default': 'fs__exec_template'},
+                        'exec_mount': {'required': False, 'type': 'string', 'default': 'fs__exec_mount'},
+                        'exec_capabilities': {'required': False, 'type': 'string', 'default': 'fs__exec_capabilities'},
+                        'exec_post_test': {'required': False, 'type': 'string', 'default': 'fs__exec_post_test'},
                     }
                 },
             }

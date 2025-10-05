@@ -1,13 +1,32 @@
 {% set hostnames = groups['all'] | difference(['vars', 'localhost']) %}
+{% set _meta_init = {
+    'play': {
+        'ts': now().utcnow(),
+        'id_raw': ([inventory_file, ([playbook_dir, ansible_play_name] | path_join), (ansible_play_hosts | join(','))] | join('|')),
+    }
+} %}
 {% set _meta = {
     'service_type_regex': ('^([' + (groups.keys() | map('regex_escape') | join('|')) + ']+' + ('-' | regex_escape) + ')'),
     'data': (lookup('file', _p_data) | from_json if _p_data is aybarsm.utils.file_exists else {}),
+    'play': {
+        'ts': _meta_init.play.ts,
+        'id': [(_meta_init.play.id_raw | md5), (_meta_init.play.ts | aybarsm.utils.ts_mod('long_safe'))] | join('_'),
+        'id_raw': _meta_init.play.id_raw,
+    }
 } %}
 {% set ret = {
     'hosts': {},
     'ip': [],
     'services': {'mapped': {}, 'listed': []},
     'subnets': (_meta.data.common.ip.subnets | dict2items | map(attribute='value') | map('dict2items') | flatten | map(attribute='value') | flatten | default([])),
+    'play': {
+        'ts': _meta.play.ts,
+        'id': _meta.play.id,
+        'id_raw': _meta.play.id_raw,
+        'id_uuid': _meta.play.id_raw | to_uuid,
+        'id_hash': _meta.play.id_raw | md5,
+        'cache_file': (_meta.play.id + '.json') | aybarsm.utils.path_tmp('ansible', 'play_cache'),
+    }
 } %}
 {# BEGIN: Iterate hosts #}
 {% for host in hostnames %}

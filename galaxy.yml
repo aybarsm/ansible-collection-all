@@ -7,3 +7,5 @@ authors:
 description: BLRM specific all-in-one collection
 tags: [tools, infrastructure]
 repository: https://git.blrm.net/aybarsm/ansible-collection-all
+dependencies:
+  aybarsm.utils: "*"
