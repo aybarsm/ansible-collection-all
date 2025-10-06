@@ -14,4 +14,4 @@ class ActionModule(ActionBase):
         # elif action.is_op('handlers'):
         #     ret = action.handlers()
 
-        return {'response': ret}
+        return {'result': ret}
