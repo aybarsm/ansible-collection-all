@@ -55,17 +55,16 @@ class Pdns(PluginAction):
                 struct_zone = Helper.to_safe_json(lookup.run([zone_file], variables=self.vars(), **lookup_kwargs))
                 struct_zone = dict(struct_zone[0] if Validate.is_sequence(struct_zone) else struct_zone)
             
-            struct = Data.combine(zone_defaults.copy(), struct_base, recursive=True, list_merge='append_rp')
             meta_zone = struct_zone.pop('_meta', {})
-            meta_zone = Data.combine(meta_base, meta_zone, recursive=True)
-            add_zone = Helper.to_iterable(Data.get(meta_zone, 'add', []))
+            struct = Data.combine(Data.get(meta_base, 'defaults.zone', {}), struct_base, recursive=True, list_merge='append_rp')
+            add_zone = set(Helper.to_iterable(Data.get(meta_zone, 'add', [])) + Helper.to_iterable(Data.get(meta_base, 'add', [])))
             
             if Validate.filled(add_zone):
                 for additional_key in add_zone:
                     additional = Data.get(meta_base, f'additionals.{additional_key}', {})
                     struct = Data.combine(struct, additional, recursive=True, list_merge='append_rp')
 
-            struct = Data.combine(struct, struct_zone, recursive=True, list_merge='prepend_rp')
+            struct = Data.combine(struct, zone_defaults.copy(), Data.get(meta_zone, 'defaults.zone', {}), struct_zone, recursive=True, list_merge='prepend_rp')
 
             rrsets_zone = struct.pop('rrsets', [])
             if 'auth_record' not in ansible_run_tags:
@@ -79,17 +78,10 @@ class Pdns(PluginAction):
                 if Validate.filled(records_only) and not Validate.str_is_regex(rrsets_zone[idx]['name'], records_only, prepare=True):
                     continue
                 
-                struct['rrsets'].append(Data.combine(rrset_defaults.copy(), rrsets_zone[idx], recursive=True, list_merge='prepend_rp'))
+                struct['rrsets'].append(Data.combine(Data.get(meta_base, 'defaults.rrset', {}), rrset_defaults.copy(), Data.get(meta_base, 'defaults.rrset', {}), rrsets_zone[idx], recursive=True, list_merge='prepend_rp'))
 
             ret.append(struct)
-            # meta = Data.get(resolved, 'meta', {})
-            # Data.forget(resolved, '_meta')
-            # 
-            # ret.append([zone, zone_file])
-            
-        # ret = []
-        
-        # return {'filtered': filtered, 'zones': zones}
+
         return ret
     
     @staticmethod

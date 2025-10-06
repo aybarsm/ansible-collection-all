@@ -3,5 +3,3 @@ pdns__path_template_auth_zone_base: ~
 pdns__path_template_auth_zones: ~
 pdns__filter_auth_zone: []
 pdns__filter_auth_record: []
-pdns__auth_defaults_zone: {}
-pdns__auth_defaults_rrset: {}
