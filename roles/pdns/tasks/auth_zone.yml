@@ -1,39 +1,34 @@
-- name: Check Zones Exist
-  kpfleming.powerdns_auth.zone:
-    api_key: "{{ item.api_key | default(pdns__auth_api_key) | default(omit) }}"
-    api_spec_path: "{{ item.api_spec_path | default(pdns__auth_api_spec_path) | default(omit) }}"
-    api_url: "{{ item.api_url | default(pdns__auth_api_url) | default(omit) }}"
-    server_id: "{{ item.server_id | default(pdns__auth_server_id) | default(omit) }}"
-    name: "{{ item.name }}"
-    state: exists
-  when: pdns__auth_zone_auto_serial | default(false)
-  loop: "{{ pdns__auth_zone | aybarsm.utils.wo_meta }}"
-  register: pdns__check_auth_zone
-  tags: always
-
-- name: Update Zone Serial Info
-  ansible.builtin.set_fact:
-    pdns__auth_zone: "{{ __pdns__auth_zone }}"
-  vars: 
-    __pdns__auth_zone: >-
-      {%- set ret = [] -%}
-      {%- for __check_result in pdns__check_auth_zone.results | aybarsm.utils.dq('zone.exists a.b.truthy') -%}
-      {%-   set _ = ret.append(pdns__auth_zone | aybarsm.utils.dq('name eq ?', __check_result.zone.name, _first=true) | combine({'properties': {'soa': {'serial': __check_result.zone.serial}}}, recursive=true)) -%}
-      {%- endfor -%}
-      {{ ret + (pdns__auth_zone | rejectattr('name', 'in', (ret | map(attribute='name')))) }}
-  when: pdns__check_auth_zone.results | default([]) | aybarsm.utils.dq('zone.exists a.b.truthy') | length > 0
-
 - name: Manage Powerdns Auth Zone
-  kpfleming.powerdns_auth.zone:
-    api_key: "{{ item.api_key | default(pdns__auth_api_key) | default(omit) }}"
-    api_spec_path: "{{ item.api_spec_path | default(pdns__auth_api_spec_path) | default(omit) }}"
-    api_url: "{{ item.api_url | default(pdns__auth_api_url) | default(omit) }}"
-    metadata: "{{ item.metadata | default(omit) }}"
-    name: "{{ item.name }}"
-    properties: "{{ item.properties | default(omit) }}"
-    server_id: "{{ item.server_id | default(pdns__auth_server_id) | default(omit) }}"
-    state: "{{ item.state | default(omit) }}"
-  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ pdns__auth_zone | aybarsm.utils.wo_meta }}"
+  aybarsm.utils.pdns_auth_zone:
+    url_base: "{{ item.url_base | default(pdns__auth_api_url, true) }}"
+    docs_source: "{{ item.docs_source | default(pdns__auth_api_docs_path, true) }}"
+    api_key: "{{ item.api_key | default(pdns__auth_api_key, true) }}"
+    server_id: "{{ item.server_id | default(pdns__auth_api_server_id, true) }}"
+    docs_validate_certs: "{{ item.docs_validate_certs | default(pdns__auth_api_docs_validate_certs | default(omit, true), true) }}"
+    docs_cache_expires: "{{ item.docs_cache_expires | default(pdns__auth_api_docs_cache_expires | default(omit, true), true) }}"
+    url_username: "{{ item.url_username | default(pdns__auth_api_url_username | default(omit, true), true) }}"
+    url_password: "{{ item.url_password | default(pdns__auth_api_url_password | default(omit, true), true) }}"
+    validate_certs: "{{ item.validate_certs | default(pdns__auth_api_validate_certs | default(omit, true), true) }}"
+    use_proxy: "{{ item.use_proxy | default(pdns__auth_api_use_proxy | default(omit, true), true) }}"
+    http_agent: "{{ item.http_agent | default(pdns__auth_api_http_agent | default(omit, true), true) }}"
+    force_basic_auth: "{{ item.force_basic_auth | default(pdns__auth_api_force_basic_auth | default(omit, true), true) }}"
+    client_cert: "{{ item.client_cert | default(pdns__auth_api_client_cert | default(omit, true), true) }}"
+    client_key: "{{ item.client_key | default(pdns__auth_api_client_key | default(omit, true), true) }}"
+    ca_path: "{{ item.ca_path | default(pdns__auth_api_ca_path | default(omit, true), true) }}"
+    use_gssapi: "{{ item.use_gssapi | default(pdns__auth_api_use_gssapi | default(omit, true), true) }}"
+    force: "{{ item.force | default(pdns__auth_api_force | default(omit, true), true) }}"
+    timeout: "{{ item.timeout | default(pdns__auth_api_timeout | default(omit, true), true) }}"
+    unix_socket: "{{ item.unix_socket | default(pdns__auth_api_unix_socket | default(omit, true), true) }}"
+    unredirected_headers: "{{ item.unredirected_headers | default(pdns__auth_api_unredirected_headers | default(omit, true), true) }}"
+    use_netrc: "{{ item.use_netrc | default(pdns__auth_api_use_netrc | default(omit, true), true) }}"
+    ciphers: "{{ item.ciphers | default(pdns__auth_api_ciphers | default(omit, true), true) }}"
+    decompress: "{{ item.decompress | default(pdns__auth_api_decompress | default(omit, true), true) }}"
+    zone_id: "{{ item.zone_id | default(omit, true) }}"
+    state: "{{ item.state }}"
+    zone_struct: "{{ item.zone_struct | default(omit, true) }}"
+    rrsets: "{{ item.rrsets | default(omit, true) }}"
+  loop: "{{ pdns__auth_zone }}"
   register: pdns__exec_auth_zone
+  delegate_to: localhost
+  run_once: true
   tags: always

@@ -98,3 +98,20 @@
   ignore_errors: "{{ item._module.ignore_errors | default(omit, true) }}"
   register: handler__exec_systemd_service
   tags: always
+
+- name: Run ansible.builtin.reboot Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.reboot:
+    boot_time_command: "{{ item.boot_time_command | default(omit) }}"
+    connect_timeout: "{{ item.connect_timeout | default(omit) }}"
+    msg: "{{ item.msg | default(omit) }}"
+    post_reboot_delay: "{{ item.post_reboot_delay | default(omit) }}"
+    pre_reboot_delay: "{{ item.pre_reboot_delay | default(omit) }}"
+    reboot_command: "{{ item.reboot_command | default(omit) }}"
+    reboot_timeout: "{{ item.reboot_timeout | default(omit) }}"
+    search_paths: "{{ item.search_paths | default(omit) }}"
+    test_command: "{{ item.test_command | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  register: handler__exec_reboot
+  when: handler__reboot | default(false) is aybarsm.utils.truthy
+  tags: always

@@ -1,7 +1,41 @@
 ---
-- name: Set Host Docker Facts
+- name: Init Docker Actions
+  aybarsm.all.role_docker:
+    op: actions
+    tags:
+      run: "{{ fs__tags | default([]) }}"
+      skip: "{{ fs__skip_tags | default([]) }}"
+  register: docker__exec_actions
+  delegate_to: localhost
+  run_once: true
+  tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       docker__exec_actions: "{{ docker__exec_actions }}"
+#   tags: always
+
+- name: Set Host Docker Action Facts
   ansible.builtin.set_fact:
-    __docker: "{{ lookup('template', docker__template_facts) }}"
+    docker__action_host: "{{ __action_host }}"
+    docker__container: "{{ __action_host | selectattr('_meta.mod', 'eq', 'container') }}"
+    docker__network: "{{ __action_host | selectattr('_meta.mod', 'eq', 'network') }}"
+  vars:
+    __action_host: "{{ docker__exec_actions.result | selectattr('_meta.host', 'eq', _hn) }}"
+  tags: always
+
+- name: Include aybars.all.fs Role
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    apply:
+      tags: "{{ fs__tags }}"
+  vars:
+    fs__filter_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_filter') | map(attribute='value') }}"
+    fs__defaults_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_default') }}"
+    # fs__tags: "{{ (ansible_run_tags | list) + ['file', 'copy', 'template'] }}"
+    fs__tags: "{{ (ansible_run_tags | list) + ['template'] }}"
+  when: fs__filter_external is aybarsm.utils.filled
   tags: always
 
 - name: Include Debian Based Deploy Tasks
@@ -18,27 +52,6 @@
     apply:
       tags: always
   tags: daemon_config
-
-- name: Include Daemon Config Tasks
-  ansible.builtin.include_tasks:
-    file: daemon_config.yml
-    apply:
-      tags: always
-  tags: daemon_config
-
-- name: Include aybars.all.fs Role
-  ansible.builtin.include_role:
-    name: aybarsm.all.fs
-    apply:
-      tags: "{{ fs__runtime_tags }}"
-  vars:
-    fs__runtime_tags:
-      - container
-      - file
-      - copy
-      - template
-  when: __docker.exec.fs
-  tags: always
 
 - name: Include Docker Plugin Tasks
   ansible.builtin.include_tasks:

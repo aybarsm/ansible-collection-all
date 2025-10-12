@@ -2,6 +2,7 @@ fs__path_root: "{{ ansible_config_file | dirname }}/files"
 fs__template_actions: templates/actions.j2
 fs__template_handlers: templates/handlers.j2
 fs__run_handlers: false
+fs__run_tests: true
 fs__file: []
 fs__copy: []
 fs__template: []

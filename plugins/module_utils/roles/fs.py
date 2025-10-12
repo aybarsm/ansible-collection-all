@@ -2,7 +2,7 @@ from typing import Mapping, Sequence
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
-
+from jinja2.runtime import TemplateReference
 class Fs(PluginAction):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
@@ -21,24 +21,23 @@ class Fs(PluginAction):
         
         return self.meta('actions', [])
 
-    def post_test(self):
+    def post_test(self):                
         entry = self.args('entry')
         deploy = self.args('deploy')
         test = self.args('test')
+        
         ret = {
             'handlers': self.host_arg_vars('exec_post_test', append=['response', 'handlers'], default=[])
         }
+
+        if Data.get(deploy, 'changed') != True:
+            return ret
+        
+        if Data.get(entry, '_meta.has_handler'):
+            Data.append(ret, 'handlers', Data.get(entry, '_meta.handler', {}))
         
         backup_file = Data.get(deploy, 'backup_file')
-        if Validate.filled(backup_file) and not Data.get(entry, 'backup', False):
-            ret['delete'] = {
-                'path': backup_file,
-            }
-
-        if Data.get(test, 'skipped') != True and Data.get(test, 'rc') == 0:
-            if Validate.filled(Data.get(entry, '_meta.handler._module.name', '')):
-                Data.append(ret, 'handlers', Data.get(entry, '_meta.handler', {}))
-        else:
+        if Data.get(test, 'skipped') != True and Data.get(test, 'rc') != 0:
             dest = Data.get(deploy, 'dest')
             if Validate.filled(backup_file):
                 ret['restore'] = {
@@ -49,6 +48,10 @@ class Fs(PluginAction):
                 ret['delete'] = {
                     'path': dest,
                 }
+        elif Validate.filled(backup_file) and Data.get(entry, 'backup', False) != True:
+            ret['delete'] = {
+                'path': backup_file,
+            }
         
         return ret
 
@@ -63,10 +66,9 @@ class Fs(PluginAction):
             ret[host] = self.host_arg_vars('exec_post_test', append=['response', 'handlers'], default=[], host=host)
             for register_name in register_names:
                     results = Data.only_with(self.host_arg_vars(register_name, append=['results'], default=[], host=host), 'changed', 'failed', 'item')
-                    
                     if Validate.blank(results):
                         continue
-
+                    
                     results = Data.iterate(results, lambda result: self._is_result_handler_eligible(result))
 
                     if Validate.blank(results):
@@ -74,19 +76,17 @@ class Fs(PluginAction):
 
                     results = Data.iterate(results, lambda result: result['item']['_meta']['handler'], mode = 'map')
                     ret[host].extend(results)
-
+        
         return self._resolve_duplicate_handlers(ret)
     
     def _resolve_duplicate_handlers(self, handlers_all: Mapping):
         ret = []
-        
+
         for host, handlers in handlers_all.items():
             host_handlers = {}
             handler_reboot = {}
             for handler in handlers:
-                module = Data.get(handler, '_module.name')
-                
-                if module == 'reboot':
+                if Data.get(handler, '_module.name') == 'reboot':
                     handler_reboot = Data.combine(handler_reboot, handler, {'_meta': {'host': host}}, recursive = True)
                     continue
                 
@@ -101,6 +101,33 @@ class Fs(PluginAction):
         
         return ret
 
+    def _resolve_auto_action_item(self, hosts, src: str, dest: str)-> None:
+        dest = Str.start(str(dest).strip(), '/')
+
+        for host in Helper.to_iterable(hosts):
+            if not Validate.is_dir(src):
+                mod = 'template' if src.endswith('.j2') else 'copy'
+                if self.is_dest_eligible(host, dest):
+                    self._fs_action('auto', mod, host, {'src': src, 'dest': dest})
+                continue
+            
+            contents_dir = Helper.fs_glob(src, recursive=True)
+            for path in contents_dir:
+                content_dest = Str.start(Helper.join_paths(dest, path.relative_to(src)), '/')
+                if not self.is_dest_eligible(host, content_dest):
+                    continue
+
+                if path.is_dir():
+                    files_dir = Helper.fs_glob(src, recursive=False, dirs=False)
+                    if Validate.blank(files_dir):
+                        self._require_dir(content_dest, host)
+                    
+                    continue
+                
+                content_src = str(path.resolve())
+                mod = 'template' if content_src.endswith('.j2') else 'copy'
+                self._fs_action('auto', mod, hosts, {'src': content_src, 'dest': content_dest})
+
     def _resolve_common_actions(self):
         for common in self.common():
             hosts = list(set(Helper.to_iterable(common['h'])).intersection(self.play_batch()))
@@ -108,25 +135,21 @@ class Fs(PluginAction):
                 continue
             for src_base in common['p']:
                 src_base = {src_base: src_base} if Validate.is_string(src_base) else src_base
-                for src, dst in src_base.items():
-                    src = Helper.join_paths(self.common_dir(), src)
+                for src, dest in src_base.items():
+                    src = str(Helper.join_paths(self.common_dir(), src))
                     if not Validate.path_exists(src):
                         raise AnsibleActionFail(f"Source path [{src}] does not exist")
-                    is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
-                    mod = 'template' if is_template else 'copy'
-                    self._fs_action('auto', mod, hosts, {'src': src, 'dest': dst})
+                    
+                    self._resolve_auto_action_item(hosts, src, dest)
     
     def _resolve_static_actions(self):
         for host in self.play_batch():
             src = Helper.join_paths(self.path_root(), host)
-            if Validate.dir_exists(src):
-                for f in Helper.path_rglob(src):
-                    if f.is_dir():
-                        continue
-                    
-                    is_template = not Validate.is_dir(src) and str(src).endswith('.j2')
-                    mod = 'template' if is_template else 'copy'
-                    self._fs_action('auto', mod, host, {'src': str(f.resolve()), 'dest': str(f.relative_to(src))})
+            
+            if not Validate.dir_exists(src):
+                continue
+            
+            self._resolve_auto_action_item(host, src, '/')
 
     def _resolve_shared_actions(self, mod):
         if not self.mod_eligible(mod):
@@ -146,11 +169,11 @@ class Fs(PluginAction):
 
         if not self.mod_eligible(mod):
             return
-        
+
         v = Validator(self._get_validation_schema_entry(mod, item), allow_unknown=True) # type: ignore
         if v.validate(item) != True: # type: ignore
             raise AnsibleActionFail(v.errors) # type: ignore
-
+        
         is_req = mod == 'file' and discovery == 'req'
         src = Data.get(item, 'src', '')
         dest = Data.get(item, 'dest', '')
@@ -163,24 +186,22 @@ class Fs(PluginAction):
         else:
             dest = Data.get(item, 'path', '')
 
-        
         for host in Helper.to_iterable(hosts):
-            filters = self.host_role_vars(host, 'filter', {})
-
-            if not is_req and Validate.filled(filters) and not Validate.str_is_regex(dest, filters, prepare = True):
+            if not is_req and not self.is_dest_in_filters(host, dest):
                 continue
 
-            exempt = self.host_role_vars(host, 'exempt', {})
-            if not is_req and Validate.filled(exempt) and Validate.str_is_regex(dest, exempt, prepare = True):
+            if not is_req and self.is_dest_exempt(host, dest):
                 if Validate.filled(src) and Validate.file_exists(src):
+                    filtered = self._get_externalisable('filter', host)
+                    exempt = self._get_externalisable('exempt', host)
                     dir_dest = Helper.dirname(dest)
-                    dir_filtered = Validate.filled(filters) and not Validate.str_is_regex(dir_dest, filters, prepare = True)
+                    dir_filtered = Validate.filled(filtered) and not Validate.str_is_regex(dir_dest, filtered, prepare = True)
                     dir_exempt = Validate.filled(exempt) and Validate.str_is_regex(dir_dest, exempt, prepare = True)
                     if dir_filtered == False and dir_exempt == False:
                         self._require_dir(dir_dest, host)
                 continue
-
-            defaults = self.host_role_vars(host, 'defaults', {})
+                        
+            defaults = self._get_externalisable('defaults', host)
             if Validate.filled(defaults):
                 entry_defaults = Data.combine_match(dest, defaults, '_p', recursive=True)
             else:
@@ -214,6 +235,8 @@ class Fs(PluginAction):
                 entry['recurse'] = True
             
             self._meta_append('actions', entry)
+            Data.set(entry, '_meta.has_test', Validate.filled(Data.get(entry, '_meta.test._module.name')))
+            Data.set(entry, '_meta.has_handler', Validate.filled(Data.get(entry, '_meta.handler._module.name')))
 
             if mod in ['copy', 'template', 'mount']:
                 req_dir = dest if mod == 'mount' else Helper.dirname(dest)
@@ -254,16 +277,6 @@ class Fs(PluginAction):
                 
         return Str.to_md5('|'.join(parts))
 
-    def _handler_add(self, host: str, handlers: Mapping | Sequence)-> None:
-        for handler in Helper.to_iterable(handlers):
-            if Validate.blank(Data.get(handler, '_module.name')):
-                continue
-            
-            self.cache_append(f'roles.fs.handlers.{host}', handler)
-    
-    def _handlers(self)-> Mapping:
-        return self.cache('roles.fs.handers', {})
-
     def path_root(self):
         return self.args('path_root')
     
@@ -280,6 +293,11 @@ class Fs(PluginAction):
         if Validate.blank(host):
             host = self.host()
         return self.host_vars(host, self.args('vars.run_handlers', 'fs__run_handlers'), False) == True #type: ignore
+
+    def run_tests_host(self, host = None):
+        if Validate.blank(host):
+            host = self.host()
+        return self.host_vars(host, self.args('vars.run_handlers', 'fs__run_tests'), False) == True #type: ignore
     
     def handler_eligible(self, entry):
         op_name = Data.get(entry, '_meta.handler.module', '')
@@ -289,24 +307,25 @@ class Fs(PluginAction):
         op_name = Data.get(entry, '_meta.test.module', '')
         return op_name in ['command', 'shell']
     
-    def mod_eligible(self, mod):
-        if Validate.blank(self.meta('tags', [])):
-            ansible_tags = list(self.vars('ansible_run_tags', []))
-            fs_tags = list(self.vars(self.args('tags', 'fs__tags'), [])) #type: ignore
-            Data.set(self._meta, 'tags', list(set(ansible_tags + fs_tags)))
-
-        if Validate.blank(self.meta('skip_tags', [])):
-            ansible_skip_tags = list(self.vars('ansible_skip_tags', []))
-            fs_skip_tags = list(self.vars(self.args('skip_tags', 'fs__skip_tags'), [])) #type: ignore
-            Data.set(self._meta, 'skip_tags', list(set(ansible_skip_tags + fs_skip_tags)))
+    def _get_externalisable(self, target: str, host: str)-> list:
+        vals_host = self.host_arg_vars(target, host=host, default=[])
+        vals_external = self.args(f'external_{target}', [])
         
-        if 'all' in self.meta('tags', []):
-            return True
-        
-        if mod in self.meta('skip_tags', []):
-            return False
-            
-        return mod in self.meta('tags', [])
+        try:
+            return list(set(vals_host + vals_external))
+        except Exception as e:
+            return list(vals_external + vals_host)
+    
+    def is_dest_in_filters(self, host: str, dest: str)-> bool:
+        fs_filters = self._get_externalisable('filter', host)
+        return Validate.blank(fs_filters) or Validate.str_is_regex(dest, fs_filters, prepare = True)
+    
+    def is_dest_exempt(self, host: str, dest: str)-> bool:
+        fs_exempt = self._get_externalisable('exempt', host)
+        return Validate.filled(fs_exempt) and Validate.str_is_regex(dest, fs_exempt, prepare = True)
+    
+    def is_dest_eligible(self, host: str, dest: str)-> bool:
+        return self.is_dest_in_filters(host, dest) and not self.is_dest_exempt(host, dest)
     
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
@@ -315,6 +334,13 @@ class Fs(PluginAction):
         if op == 'actions':
             inventory = Data.get(vars, 'groups.all')
             related = {
+                'tags': {'required': False, 'type': 'dict', 'default': {}, 'schema': {
+                    'run': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
+                    'skip': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
+                }},
+                'external_filter': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
+                'external_exempt': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
+                'external_defaults': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'dict', 'allow_unknown': True}},
                 'path_root': {'required': True, 'type': 'string', 'dir_exists': True},
                 'common_name': {'required': False, 'type': 'string', 'default': 'common'},
                 'common': {
@@ -355,8 +381,6 @@ class Fs(PluginAction):
                         'template': {'required': False, 'type': 'string', 'default': 'fs__template'},
                         'mount': {'required': False, 'type': 'string', 'default': 'fs__mount'},
                         'capabilities': {'required': False, 'type': 'string', 'default': 'fs__capabilities'},
-                        'tags': {'required': False, 'type': 'string', 'default': 'fs__tags'},
-                        'skip_tags': {'required': False, 'type': 'string', 'default': 'fs__skip_tags'},
                         'run_handlers': {'required': False, 'type': 'string', 'default': 'fs__run_handlers'},
                     }
                 },

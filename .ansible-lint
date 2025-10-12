@@ -1,0 +1,5 @@
+skip_list:
+  - yaml[line-length]
+  - run-once[task]
+  - no-handler
+  - yaml[new-line-at-end-of-file]

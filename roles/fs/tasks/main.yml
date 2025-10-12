@@ -4,6 +4,12 @@
     op: actions
     path_root: "{{ fs__path_root }}"
     common: "{{ _files }}"
+    tags:
+      run: "{{ fs__tags | default([]) }}"
+      skip: "{{ fs__skip_tags | default([]) }}"
+    external_filter: "{{ fs__filter_external | default([]) }}"
+    external_exempt: "{{ fs__exempt_external | default([]) }}"
+    external_defaults: "{{ fs__defaults_external | default([]) }}"
   register: fs__exec_actions
   delegate_to: localhost
   run_once: true
@@ -13,29 +19,34 @@
 #   ansible.builtin.debug:
 #     msg:
 #       fs__exec_actions: "{{ fs__exec_actions }}"
+#       # fs__filter: "{{ fs__filter }}"
 #       # fs__exec_post_test: "{{ fs__exec_actions.response | default('na') }}"
 #   tags: always
 
 - name: Set Host Filesystem Action Facts
   ansible.builtin.set_fact:
-    fs__file: "{{ fs__host | selectattr('_meta.mod', 'eq', 'file') }}"
-    fs__copy: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name ayb.u.blank') }}"
-    fs__copy_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq copy && _meta.test._module.name ayb.u.filled') }}"
-    fs__template: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name ayb.u.blank') }}"
-    fs__template_test: "{{ fs__host | aybarsm.utils.dq('_meta.mod eq template && _meta.test._module.name ayb.u.filled') }}"
-    fs__mount: "{{ fs__host | selectattr('_meta.mod', 'eq', 'mount') }}"
-    fs__capabilities: "{{ fs__host | selectattr('_meta.mod', 'eq', 'capabilities') }}"
+    fs__host_all: "{{ fs__host_all }}"
+    fs__file: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'file') }}"
+    fs__copy: "{{ fs__copy_all | selectattr('_meta.has_test', 'aybarsm.utils.falsy') if fs__run_tests else fs__copy_all }}"
+    fs__copy_test: "{{ fs__copy_all | selectattr('_meta.has_test', 'aybarsm.utils.truthy') if fs__copy_all else [] }}"
+    fs__template: "{{ fs__template_all | selectattr('_meta.has_test', 'aybarsm.utils.falsy') if fs__run_tests else fs__template_all }}"
+    fs__template_test: "{{ fs__template_all | selectattr('_meta.has_test', 'aybarsm.utils.truthy') if fs__template_all else [] }}"
+    fs__mount: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'mount') }}"
+    fs__capabilities: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'capabilities') }}"
   vars:
-    fs__host: "{{ fs__exec_actions.response | selectattr('_meta.host', 'eq', _hn) }}"
+    fs__host_all: "{{ fs__exec_actions.response | selectattr('_meta.host', 'eq', _hn) }}"
+    fs__copy_all: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'copy') }}"
+    fs__template_all: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'template') }}"
   tags: always
 
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       fs__file: "{{ fs__file }}"
-#       # fs__copy: "{{ fs__copy }}"
+#       # __fs__host_all: "{{ __fs__host_all }}"
+#       # fs__file: "{{ fs__file }}"
+#       fs__copy: "{{ fs__copy }}"
 #       fs__copy_test: "{{ fs__copy_test }}"
-#       # fs__template: "{{ fs__template }}"
+#       fs__template: "{{ fs__template }}"
 #       fs__template_test: "{{ fs__template_test }}"
 #       # fs__mount: "{{ fs__mount }}"
 #       # fs__capabilities: "{{ fs__capabilities }}"
@@ -112,7 +123,7 @@
     handler__shell: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'shell') }}"
     handler__service: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'service') }}"
     handler__systemd_service: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'systemd_service') }}"
-    handler__reboot: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'reboot') }}"
+    handler__reboot: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'reboot') | first }}"
   when:
     - fs__run_handlers
     - fs__handlers__host | default([]) is aybarsm.utils.filled

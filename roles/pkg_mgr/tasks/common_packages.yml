@@ -5,7 +5,5 @@
     state: "{{ item.state | default(omit) }}"
     use: "{{ item.use | default(omit) }}"
   register: pkg_mgr__packages_common_apply
-  when:
-    - pkg_mgr__packages_all | type_debug == 'list'
-    - pkg_mgr__packages_all | length > 0
+  when: pkg_mgr__packages_all | default([]) is aybarsm.utils.filled
   loop: "{{ pkg_mgr__packages_all }}"

@@ -94,6 +94,8 @@ class Pdns(PluginAction):
             if process_records:
                 for idx, rrset in enumerate(rrsets_zone):
                     rrsets_zone[idx]['name'] = self._normalize_zone_rrset_name(zone, rrset['name'])
+                    if 'records' not in rrsets_zone[idx]:
+                        rrsets_zone[idx]['records'] = []
                     
                     if rrset['type'] != 'SOA' and Validate.filled(records_only) and not Validate.str_is_regex(rrsets_zone[idx]['name'], records_only, prepare=True):
                         continue
@@ -104,23 +106,13 @@ class Pdns(PluginAction):
 
 
             if Validate.blank(zone_id):
-                zone_module['state'] = 'present'
-                if Validate.filled(struct['rrsets']):
-                    if Validate.blank(Data.get(zone_module, 'timeout')):
-                        zone_module['timeout'] = 10 * len(struct['rrsets'])
-                    else:
-                        del struct['rrsets']
-                
-                zone_module['zone_struct'] = struct.copy()
-                ret.append(zone_module.copy())
+                ret.append(Data.combine(zone_module, {'state': 'present', 'zone_struct': struct.copy()}))
             else:
                 rrsets_zone = struct.pop('rrsets', [])
                 if process_zones:
                     ret.append(Data.combine(zone_module, {'state': 'update', 'zone_struct': struct.copy()}))
                 
                 if process_records and Validate.filled(rrsets_zone):
-                    if Validate.blank(Data.get(zone_module, 'timeout')):
-                        zone_module['timeout'] = 10 * len(struct['rrsets'])
                     ret.append(Data.combine(zone_module, {'state': 'rrsets', 'rrsets': rrsets_zone.copy()}))
 
         return ret
@@ -181,6 +173,9 @@ class Pdns(PluginAction):
             if rrset['type'] == 'TXT' and rrset['changetype'] != 'DELETE':
                 for idx, record in enumerate(rrset.get('records', [])):
                     rrset['records'][idx]['content'] = Str.wrap(record['content'], '"', '"')
+                
+            if str(rrset['changetype']).lower() in ['add', 'new']:
+                del rrset['changetype']
             
             Data.forget(rrset, '_meta')
             ret.append(rrset)
