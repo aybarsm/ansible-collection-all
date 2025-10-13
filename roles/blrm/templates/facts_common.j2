@@ -41,17 +41,26 @@
 {%      set ip_map_hostname = (ip_map.id | default(host + (ip_map.ids | default('')))) %}
 {%      set ip_map_fqdn = ip_map_hostname + ('.' + _domain if _domain | default('') is aybarsm.utils.filled else '') %}
 {%      for proto in ['v4', 'v6'] if (ip_map[proto] | default('')) is aybarsm.utils.filled %}
+{%          set ip_map_subnet = ip_map[proto] | ansible.utils.ipaddr('address/prefix') %}
+{%          set ip_map_adress = ip_map_subnet | ansible.utils.ipaddr('address') %}
 {# BEGIN: Configure the host primary/identifier ips #}
 {%          if ip_map.primary | default(false) and h_values.ip['id_' + proto] is undefined %}
 {%              set _ = h_values.ip.update({('id_' + proto): (ip_map[proto] | ansible.utils.ipaddr('address'))}) %}
 {%          endif %}
 {# END: Configure the host primary/identifier ips #}
 {# BEGIN: Configure the host bound ips and subnets #}
-{%          if ip_map.bind | default('') is aybarsm.utils.filled %}
-{%              set _ = h_values.ip.all.extend([
-                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('network/prefix')), 'type': 'subnet', 'proto': proto} if (ip_map['subnet_' + proto] | default(true)) and (ip_map[proto] | ansible.utils.ipaddr('network/prefix')) is aybarsm.utils.filled_type('string') else {}),
-                    ({'id': (ip_map[proto] | ansible.utils.ipaddr('address')), 'type': 'addr', 'prefix': (ip_map[proto] | ansible.utils.ipaddr('prefix')), 'proto': proto, 'hostname': ip_map_hostname, 'fqdn': ip_map_fqdn, 'primary': (ip_map.primary | default(false))} if (ip_map[proto] | ansible.utils.ipaddr('address')) is aybarsm.utils.filled_type('string') else {}),
-] | reject('aybarsm.utils.blank') | map('aybarsm.utils.combine_reverse', ip_map, {'pub': false})) %}
+{%          if ip_map.bind | default('') is aybarsm.utils.filled and ip_map_adress is string and ip_map_adress is aybarsm.utils.filled %}
+{%              set _ = h_values.ip.all.append({
+    'proto': proto,
+    'subnet': ip_map_subnet,
+    'address': ip_map_adress,
+    'prefix': ip_map_subnet | ansible.utils.ipaddr('prefix'),
+    'network': ip_map_subnet | ansible.utils.ipaddr('network'),
+    'hostname': ip_map_hostname,
+    'fqdn': ip_map_fqdn,
+    'primary': ip_map.primary | default(false),
+    'pub': ip_map_adress is ansible.utils.public,
+}) %}
 {%          endif %}
 {%      endfor %}
 {# END: Configure the host bound ips and subnets #}
