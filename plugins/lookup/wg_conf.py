@@ -73,43 +73,23 @@ def _resolve_allowed_ips(peer: Fluent)-> list:
 
 def _resolve_routing_entry(addr_entry: str)-> dict:
     addr = Str.before(addr_entry, '/')
-    prefix = int(Str.after_last(addr_entry, '/'))
-    # addr = Helper.ipaddr(addr_entry, 'address')
-    # subnet = Helper.ipaddr(addr_entry, 'address/prefix')
-    # network = Helper.ipaddr(addr_entry, 'network')
-    # network_subnet = Helper.ipaddr(addr_entry, 'network/prefix')
-    
-    # # is_v4 = Validate.is_ip_v4(addr_entry)
-    # prefix = int(Helper.ipaddr(addr_entry, 'prefix'))
-
-    # use_val = network if subnet == False else subnet
-    
-    # addr = Helper.ipaddr(addr_entry, 'address')
-    
-    # subnet = network if subnet == False else subnet
-    # prefix = int(Helper.ipaddr(subnet, 'prefix'))
-    
-
+    prefix = Str.after_last(addr_entry, '/') if '/' in addr_entry else None
+    is_v4 = Validate.is_ip_v4(addr)
+    prefix = int(prefix if prefix else (32 if is_v4 else 128))
+    subnet = f'{addr}/{str(prefix)}'
+  
     return {
-        # 'addr_salt': addr_salt,
-        'addr_entry': addr_entry,
+        'subnet': subnet,
         'addr': addr,
         'prefix': prefix,
-        # 'subnet': subnet,
-        # 'network': network,
-        # 'subnet': subnet,
-        # 'network_subnet': network_subnet,
-        # 'is_v4': is_v4,
-        # 'proto': 'v4' if is_v4 else 'v6',
-        # 'cmd': {
-        #     'prefix': 'ip' if is_v4 else 'ip -6',
-        #     'addr': addr if ((is_v4 and prefix == 32) or (not is_v4 and prefix == 128)) else subnet
-        # }
+        'is_v4': is_v4,
+        'proto': 'v4' if is_v4 else 'v6',
+        'cmd': 'ip' if is_v4 else 'ip -6',
     }
 
 def _resolve_routing_cmd(routing: dict, cfg: Fluent, action: str, via: str = '')-> str:
     cmd = [
-        routing['cmd']['prefix'],
+        routing['cmd'],
         'route',
         action,
         routing['subnet'],
@@ -174,26 +154,21 @@ class LookupModule(LookupBase):
                 peer_via = {'v4': '', 'v6': ''}
                 for peer_addr_entry in peer_addrs:
                     peer_routing = _resolve_routing_entry(peer_addr_entry)
-                    # Helper.dump(['peer_routing', peer_routing])
-                    # if Validate.str_endswith(peer_routing['addr'], '.0', '::'):
-                    #     Helper.dump(['peer_routing', peer_routing])
                     
-                    # if Validate.blank(peer_via[peer_routing['proto']]):
-                    #     peer_via[peer_routing['proto']] = peer_routing['addr']
+                    if Validate.blank(peer_via[peer_routing['proto']]):
+                        peer_via[peer_routing['proto']] = peer_routing['addr']
 
-                    # cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add'))
-                    # cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del'))
+                    cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add'))
+                    cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del'))
                 
                 for peer_route_entry in peer_routes:
                     peer_routing = _resolve_routing_entry(peer_route_entry)
-                    Helper.dump(['peer_routing', peer_cfg.get('host'), peer_routing])
-                    # if Validate.str_endswith(peer_routing['addr'], '.0', '::'):
-                    #     Helper.dump(['peer_routing', peer_cfg.get('host'), peer_routing])
-                    # if Validate.blank(peer_via[peer_routing['proto']]):
-                    #     continue
+
+                    if Validate.blank(peer_via[peer_routing['proto']]):
+                        continue
                     
-                    # cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add', peer_via[peer_routing['proto']]))
-                    # cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del', peer_via[peer_routing['proto']]))
+                    cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add', peer_via[peer_routing['proto']]))
+                    cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del', peer_via[peer_routing['proto']]))
 
             ret.set(f'peers.{peer_cfg.get('host')}', peer.copy())
             # ret.append('_meta', _resolve_meta(peer_cfg))

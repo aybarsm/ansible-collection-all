@@ -1,5 +1,5 @@
+import re
 from typing import Any, Mapping
-from ansible import inventory
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str
@@ -9,20 +9,23 @@ class Blrm(PluginAction):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
     
-    def facts(self):
+    def facts_common(self):
         self._set('ret', {
             'hosts': {}, 
             'ip': [], 
-            'services': {'mapped': {}, 'listed': []}, 
+            'services': [],
             'subnets': [],
             'play': Helper.play_meta(self.vars()),
-            'data': Helper.json_load(self.args('data_path')),
+            'data': Helper.json_load(self.args('config.data_path')),
         })
 
         inventory = self.inventory()
         for host in inventory:
             self._resolve_host_ethers(host)
             self._resolve_host_ip_map(host)
+            # self._resolve_host_vars(host)
+        
+        self._resolve_services()
 
         # self._forget('ret._meta')
         # self._set('ret.data', self._('data', {}).copy())
@@ -99,12 +102,116 @@ class Blrm(PluginAction):
         
         # if entry.filled('mac') and Validate.filled():
         #     device = Data.
+    
+    def _resolve_services(self)-> None:
+        group_names = Data.reject(list(self.vars('groups', {}).keys()), lambda group_name: group_name in ['all', 'ungrouped'] or str(group_name).startswith('_'))        
+        service_type_regex = '^([' + '|'.join(map(lambda group_name: re.escape(group_name), group_names)) + ']+\\-)'
+
+        for id, cfg in self._('ret.data.common.services', {}).items():
+            service = cfg.copy()
+            Data.forget(service, ['v4', 'v6'])
+            service['id'] = id
+            
+            if Validate.blank(service.get('host', '')):
+                if Validate.blank(service.get('addr', [])):
+                    raise ValueError(f'Invalid service [{id}] configuration with missing host and addresss')
+
+                inventory = self.inventory()
+                for addr in service.get('addr', []):
+                    addr = Str.before(addr, '/')
+                    
+                    if addr in ['0.0.0.0', '::']:
+                        continue
+                    
+                    is_v4 = Validate.is_ip_v4(addr)
+                    proto = 'v4' if is_v4 else 'v6'
+                    
+                    if Validate.blank(service.get(proto)):
+                        service[proto] = addr
+                    
+                    subnet = addr + '/' + ('32' if is_v4 else '128')
+                    
+                    for inventory_host in inventory:
+                        host_subnets = self._(f'ret.data.{inventory_host}.ip.subnets', [])
+                        if Validate.blank(host_subnets):
+                            continue
+                        
+                        host_service = Data.first(host_subnets, lambda host_subnet: Validate.is_supernet_of(host_subnet, subnet))
+                        if Validate.filled(host_service):
+                            service['host'] = inventory_host
+                            break
+
+            if Validate.blank(service.get('host', '')):
+                raise ValueError('Invalid service [{id}] configuration: could not resolve host')
+
+            if Validate.blank(service.get('type', '')):
+                service['type'] = re.sub(r'^([a-zA-Z]+)[\d]+$', '\\1', re.sub(rf'{service_type_regex}', '', id))
+            
+            service['v4'] = service.get('v4', Data.first(service.get('addr', []), lambda ip: Validate.is_ip_v4(Str.before(ip, '/'))))
+            service['v6'] = service.get('v6', Data.first(service.get('addr', []), lambda ip: Validate.is_ip_v6(Str.before(ip, '/'))))
+            service['mac'] = service.get('mac', Helper.random_mac(self.args('config.mac_addr_prefix'), id))
+            service['fqdn'] = str(service.get('fqdn', Str.finish(id, Str.start(self.domain(), '.')))).strip('.')
+            service['zone'] = Str.finish(str(service.get('zone', self.domain())).strip('.'), '.')
+            service['record'] = Str.finish(str(service['fqdn']).strip('.'), '.')
+            self._append('ret.services', service.copy())
+    
+    def _resolve_host_vars(self, host: str)-> None:
+        suffixes = self.args('vars_suffixes', [])
+        config = self.args('vars_config', {})
+        
+        if Validate.blank(suffixes) or Validate.blank(config):
+            return
+        
+        ph = self._('ret.play.placeholder')
+        
+        for cfg in config:
+            type_ = cfg.get('type', '')
+
+            if type_ not in ['list', 'dict', 'list_of_dicts', 'bool']:
+                raise ValueError(f'Invalid var config type [{type_}]')
+            
+            ret = None
+            default_ = None
+            if type_ in ['list', 'list_of_dicts']:
+                default_ = []
+                ret = []
+            elif type_ == 'dict':
+                default_ = {}
+                ret = []
+
+            for var_name in Helper.to_iterable(cfg.get('name', [])):
+                if Validate.blank(var_name):
+                    raise ValueError(f'Blank var name')
+                
+                for suffix in suffixes:
+                    val = Helper.first_filled(self.host_vars(var_name), self.vars(var_name), default_)
+                    
+                    if Validate.blank(val):
+                        continue
+
+                    if suffix == 'cli':
+                        val = val if Validate.is_mapping(val) or Validate.is_sequence(val) else Helper.to_text(val)
+                        val = Helper.to_safe_json(val) if type_ != 'bool' else val
+                        
+                    if type_ == 'bool':
+                        ret = True if Validate.is_truthy(val) else (False if Validate.is_falsy(val) else ret)
+                        break
+                    
+                    if type_ == 'dict':
+                        ret.append(val) #type: ignore
+                    else:
+                        ret.extend(val) #type: ignore
+                
+                self._set(f'ret.hosts.{host}.vars.{var_name}', ret)
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
-        if op == 'facts':
+        if op == 'facts_common':
             ret = {
-                'data_path': {'required': True, 'type': 'string', 'file_exists': True},
+                'config': {'required': True, 'type': 'dict', 'allow_unknown': True, 'schema': {
+                    'data_path': {'required': True, 'type': 'string', 'file_exists': True},
+                    'mac_addr_prefix': {'required': True, 'type': 'string'},
+                }},
                 # 'tags': {'required': False, 'type': 'dict', 'default': {}, 'schema': {
                 #     'run': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
                 #     'skip': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},

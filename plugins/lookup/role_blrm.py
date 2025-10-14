@@ -20,11 +20,26 @@ DOCUMENTATION = """
             choices:
                 facts_common: Common Facts
                 facts_host: Host Facts
-        data_path:
-            description: BLRM Data Json File Path
+        config:
+            description: Operation Config
             required: True
-            type: string
+            type: dict
 """
+
+# data_path:
+#     description: BLRM Data Json File Path
+#     required: True
+#     type: string
+# vars_suffixes:
+#     description: BLRM Multi level variable suffixes
+#     type: list
+#     elements: string
+#     required: False
+# vars_config:
+#     description: BLRM Multi level variables config
+#     required: False
+#     type: list
+#     elements: dict
 
 RETURN = """
     _dict:
@@ -36,7 +51,7 @@ class LookupModule(LookupBase):
         ret = {}
         role = Blrm(kwargs.copy(), variables.copy())
 
-        if role.is_op('facts'):
-            ret = role.facts()
+        if role.is_op('facts_common'):
+            ret = role.facts_common()
 
         return [ret]

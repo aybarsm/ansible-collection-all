@@ -36,13 +36,13 @@
   run_once: true
   tags: always
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       actions: "{{ pdns__exec_actions.result }}"
-#   delegate_to: localhost
-#   run_once: true
-#   tags: always
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      actions: "{{ pdns__exec_actions.result }}"
+  delegate_to: localhost
+  run_once: true
+  tags: always
 
 # - name: Exec Pdns Auth Zone
 #   ansible.builtin.debug:
