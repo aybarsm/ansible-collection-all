@@ -1,6 +1,5 @@
 {% set ret = {
     'vars': {},
-    '_meta': [],
 } %}
 {% for blrm_var in blrm__vars | default([]) %}
 {%  set is_cli = blrm_var.cli | default(false) %}

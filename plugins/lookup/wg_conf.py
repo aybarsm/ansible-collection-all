@@ -64,57 +64,150 @@ def _resolve_meta(cfg: Fluent, defaults: Mapping = {})-> dict:
     return ret.all()
 
 def _resolve_allowed_ips(peer: Fluent)-> list:
-    ret = _resolve_addresses(peer)
+    ret = peer.get('addr', [])
+    
     if peer.filled('routes'):
         ret.extend(peer.get('routes'))
     
     return list(sorted(set(Helper.subnets_collapse(ret))))
 
+def _resolve_routing_entry(addr_entry: str)-> dict:
+    addr = Str.before(addr_entry, '/')
+    prefix = int(Str.after_last(addr_entry, '/'))
+    # addr = Helper.ipaddr(addr_entry, 'address')
+    # subnet = Helper.ipaddr(addr_entry, 'address/prefix')
+    # network = Helper.ipaddr(addr_entry, 'network')
+    # network_subnet = Helper.ipaddr(addr_entry, 'network/prefix')
+    
+    # # is_v4 = Validate.is_ip_v4(addr_entry)
+    # prefix = int(Helper.ipaddr(addr_entry, 'prefix'))
+
+    # use_val = network if subnet == False else subnet
+    
+    # addr = Helper.ipaddr(addr_entry, 'address')
+    
+    # subnet = network if subnet == False else subnet
+    # prefix = int(Helper.ipaddr(subnet, 'prefix'))
+    
+
+    return {
+        # 'addr_salt': addr_salt,
+        'addr_entry': addr_entry,
+        'addr': addr,
+        'prefix': prefix,
+        # 'subnet': subnet,
+        # 'network': network,
+        # 'subnet': subnet,
+        # 'network_subnet': network_subnet,
+        # 'is_v4': is_v4,
+        # 'proto': 'v4' if is_v4 else 'v6',
+        # 'cmd': {
+        #     'prefix': 'ip' if is_v4 else 'ip -6',
+        #     'addr': addr if ((is_v4 and prefix == 32) or (not is_v4 and prefix == 128)) else subnet
+        # }
+    }
+
+def _resolve_routing_cmd(routing: dict, cfg: Fluent, action: str, via: str = '')-> str:
+    cmd = [
+        routing['cmd']['prefix'],
+        'route',
+        action,
+        routing['subnet'],
+        ('dev' if Validate.blank(via) else 'via'),
+        (cfg.get('bind') if Validate.blank(via) else via),
+    ]
+
+    if cfg.get('routing_cmd_ignore_errors', False) == True:
+        cmd.append('|| true')
+    
+    return ' '.join(cmd)
+
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        ret = Fluent({'interface': {}, 'peers': {}, '_meta': {}})
+        # ret = Fluent({'interface': [], 'peers': {}, '_meta': {}})
+        ret = Fluent({'interface': [], 'peers': {}})
         cfg = Fluent(kwargs.pop('config', {}))
         is_quick = cfg.get('quick', False) == True
-        ret.set('interface.PrivateKey', cfg.get('auth'))
         
-        interface_addresses = _resolve_addresses(cfg)
+        if cfg.filled('auth'):
+            ret.append('interface', f'PrivateKey = {cfg.get('auth')}')
+        
         if is_quick:
-            ret.set('interface.Address', ', '.join(interface_addresses)) #type: ignore
+            if cfg.filled('addr'):
+                ret.append('interface', f'Address = {', '.join(Helper.to_iterable(cfg.get('addr')))}')
             
             if cfg.filled('table'):
-                ret.set('interface.Table', cfg.get('table'))
+                ret.append('interface', f'Table = {cfg.get('table')}')
             
             if cfg.filled('dns'):
-                ret.set('interface.DNS', cfg.get('dns'))
+                ret.append('interface', f'DNS = {cfg.get('dns')}')                
             
             if cfg.filled('mtu'):
-                ret.set('interface.MTU', cfg.get('mtu'))
-
-            for action in ['PreUp', 'PostUp', 'PreDown', 'PostDown']:
-                for cmd in Helper.to_iterable(cfg.get(action, [])):
-                    ret.set(f'interface.{action}', cmd)
+                ret.append('interface', f'MTU = {cfg.get('mtu')}')
         
         if cfg.filled('port'):
-            ret.set('interface.ListenPort', cfg.get('port'))
+            ret.append('interface', f'ListenPort = {cfg.get('port')}')
         
-        ret.append('_meta', _resolve_meta(cfg, {'peer': False}))
+        # ret.append('_meta', _resolve_meta(cfg, {'peer': False}))
         
         for peer_cfg in cfg.get('peers', []):
-            peer = Fluent()
             peer_cfg = Fluent(peer_cfg)
-            peer.set('PublicKey', peer_cfg.get('auth'))
+            peer = []
+            
+            if peer_cfg.filled('auth'):
+                peer.append(f'PublicKey = {peer_cfg.get('auth')}')
             
             if peer_cfg.filled('ep'):
-                peer.set('Endpoint', peer_cfg.get('ep'))
+                ep_port = peer_cfg.get('port') if peer_cfg.filled('port') else cfg.get('port') if cfg.filled('port') else '51820'
+                peer.append(f'Endpoint = {peer_cfg.get('ep')}:{ep_port}')
             
-            keepalive = peer.get('keepalive') if peer.filled('keepalive') else cfg.get('keepalive')
+            keepalive = peer_cfg.get('keepalive') if peer_cfg.filled('keepalive') else cfg.get('keepalive')
             if Validate.filled(keepalive):
-                peer.set('PersistentKeepalive', keepalive)
+                peer.append(f'PersistentKeepalive = {str(keepalive)}')
             
-            peer.set('AllowedIPs', ', '.join(_resolve_allowed_ips(peer_cfg)))
+            peer_addrs = set(peer_cfg.get('addr', []))
+            peer_routes = set([peer_route for peer_route in Helper.subnets_collapse(peer_cfg.get('routes', [])) if peer_route not in peer_addrs])
 
-            ret.set(f'peers.{peer_cfg.get('host')}', peer.all())
-            ret.append('_meta', _resolve_meta(peer_cfg, {'peer': True}))
+            peer.append(f'AllowedIPs = {', '.join(list(peer_addrs) + list(peer_routes))}')
 
+            if is_quick and cfg.get('routing', False) == True:
+                peer_via = {'v4': '', 'v6': ''}
+                for peer_addr_entry in peer_addrs:
+                    peer_routing = _resolve_routing_entry(peer_addr_entry)
+                    # Helper.dump(['peer_routing', peer_routing])
+                    # if Validate.str_endswith(peer_routing['addr'], '.0', '::'):
+                    #     Helper.dump(['peer_routing', peer_routing])
+                    
+                    # if Validate.blank(peer_via[peer_routing['proto']]):
+                    #     peer_via[peer_routing['proto']] = peer_routing['addr']
+
+                    # cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add'))
+                    # cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del'))
+                
+                for peer_route_entry in peer_routes:
+                    peer_routing = _resolve_routing_entry(peer_route_entry)
+                    Helper.dump(['peer_routing', peer_cfg.get('host'), peer_routing])
+                    # if Validate.str_endswith(peer_routing['addr'], '.0', '::'):
+                    #     Helper.dump(['peer_routing', peer_cfg.get('host'), peer_routing])
+                    # if Validate.blank(peer_via[peer_routing['proto']]):
+                    #     continue
+                    
+                    # cfg.append('PostUp', _resolve_routing_cmd(peer_routing, cfg, 'add', peer_via[peer_routing['proto']]))
+                    # cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del', peer_via[peer_routing['proto']]))
+
+            ret.set(f'peers.{peer_cfg.get('host')}', peer.copy())
+            # ret.append('_meta', _resolve_meta(peer_cfg))
+        
+        # if is_quick:
+        #     if cfg.get('routing', False) == True:
+        #         for member in ret.get('_meta'):
+        #             if member.get('peer', True) == False:
+        #                 continue
+
+        #             for 
+
+        for action in ['PreUp', 'PostUp', 'PreDown', 'PostDown']:
+            for cmd in sorted(set(Helper.to_iterable(cfg.get(action, [])))):
+                ret.append(f'interface', f'{action} = {cmd}')
 
         return [ret.all()]

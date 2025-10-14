@@ -1,10 +1,17 @@
 ---
 - name: Set Facts - Primary
   ansible.builtin.set_fact:
-    blrm__facts: "{{ lookup('template', blrm__template_facts_common) }}"
+    blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts', data_path=_p_data) }}"
   delegate_to: localhost
   run_once: true
   tags: always
+
+# - name: Set Facts - Primary
+#   ansible.builtin.set_fact:
+#     blrm__facts: "{{ lookup('template', blrm__template_facts_common) }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
 
 - name: Set Facts - Host
   ansible.builtin.set_fact:

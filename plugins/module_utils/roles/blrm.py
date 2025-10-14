@@ -26,7 +26,7 @@ class Blrm(PluginAction):
 
         # self._forget('ret._meta')
         # self._set('ret.data', self._('data', {}).copy())
-        self._forget('ret.data')
+        # self._forget('ret.data')
 
         return self._('ret', {}).copy()
     
