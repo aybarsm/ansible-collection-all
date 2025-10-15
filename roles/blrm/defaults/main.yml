@@ -1,5 +1,6 @@
 ---
 blrm__vars: []
+blrm__var_glue: '_'
 blrm__var_suffixes: ['cli', 'host', 'group', 'all', 'data']
 
 blrm__template_facts_common: templates/facts_common.j2

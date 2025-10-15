@@ -48,10 +48,6 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        ret = {}
         role = Blrm(kwargs.copy(), variables.copy())
-
-        if role.is_op('facts_common'):
-            ret = role.facts_common()
-
-        return [ret]
+        
+        return [role.get_result(self)]

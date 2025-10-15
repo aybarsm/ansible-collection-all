@@ -1,5 +1,5 @@
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str
@@ -8,6 +8,17 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.tool_fluent import F
 class Blrm(PluginAction):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
+        self._module = None
+    
+    def get_result(self, module = None):
+        self._module = module
+
+        if self.is_op('facts_common'):
+            return self.facts_common()
+        elif self.is_op('facts_host'):
+            return self.facts_host()
+        else:
+            return {}
     
     def facts_common(self):
         self._set('ret', {
@@ -23,15 +34,28 @@ class Blrm(PluginAction):
         for host in inventory:
             self._resolve_host_ethers(host)
             self._resolve_host_ip_map(host)
-            # self._resolve_host_vars(host)
         
         self._resolve_services()
-
-        # self._forget('ret._meta')
-        # self._set('ret.data', self._('data', {}).copy())
-        # self._forget('ret.data')
+        self._resolve_subnets()
 
         return self._('ret', {}).copy()
+
+    def facts_host(self):
+        host = self.args('config.host')
+        var_facts_common = self.args('config.vars.facts_common')
+
+        self._set('ret', Helper.first_filled(self.host_vars(host, var_facts_common, {}), self.vars(var_facts_common, {}), default={}))
+        
+        if Validate.blank(self._('ret', {})):
+            raise ValueError('Could not resolve common facts')
+        
+        self._resolve_host_vars(self.args('config.host'))
+
+        ret = {
+            'vars': self._(f'ret.hosts.{host}.vars', {}).copy(),
+        }
+
+        return ret.copy()
     
     def _resolve_host_ethers(self, host: str)-> None:
         ethers = []
@@ -45,8 +69,7 @@ class Blrm(PluginAction):
     
     def _resolve_host_ip_map(self, host: str)-> None:
         ret = []
-        ethers = self._(f'hosts.{host}.ethers', [])
-        # Helper.dump(ethers)
+        ethers = self._(f'hosts.{host}.ethers', [])        
 
         for ip_map in self._(f'ret.data.{host}.ip.map', []):
             entry = dict(ip_map).copy()
@@ -65,6 +88,10 @@ class Blrm(PluginAction):
                 entry['device'] = None
 
             Data.forget(entry, 'ids')
+
+            if Validate.filled(entry.get('cfg', [])):
+                entry['cfg'] = list(set(entry['cfg']))
+
             self._set(f'ret.hosts.{host}.iface.{entry['bind']}', entry.copy())
             
             for addr in entry.get('addr', []):
@@ -75,7 +102,7 @@ class Blrm(PluginAction):
                     raise ValueError(f'Invalid IP [{address}] address.')
                 
                 proto = 'v4' if Validate.is_ip_v4(address) else 'v6'
-                if entry.get('primary', False) == True and Validate.blank(self._(f'ret.hosts.{host}.ip.id_{proto}')):
+                if Validate.is_truthy(entry.get('primary', False)) and Validate.blank(self._(f'ret.hosts.{host}.ip.id_{proto}')):
                     self._set(f'ret.hosts.{host}.ip.id_{proto}', address)
 
                 item = {
@@ -86,10 +113,8 @@ class Blrm(PluginAction):
                     'network': Helper.ipaddr(subnet, 'network'),
                     'gw': Data.first(entry.get('gw', []), lambda ip: (proto == 'v4' and Validate.is_ip_v4(ip)) or (proto == 'v6' and Validate.is_ip_v6(ip))),
                     'pub': Validate.is_ip_public(address),
-                    'primary': entry.get('primary', False) == True,
+                    'primary': Validate.is_truthy(entry.get('primary', False)),
                 }
-
-                # self._append(f'ret.hosts.{host}.iface.{entry['bind']}.ip', item.copy())
                 
                 item = Data.combine(entry.copy(), item, recursive=True)
                 Data.forget(item, 'addr')
@@ -99,9 +124,6 @@ class Blrm(PluginAction):
         if Validate.filled(ret):
             self._append('ret.ip', ret, extend=True)
             self._set(f'ret.hosts.{host}.ip.all', ret)
-        
-        # if entry.filled('mac') and Validate.filled():
-        #     device = Data.
     
     def _resolve_services(self)-> None:
         group_names = Data.reject(list(self.vars('groups', {}).keys()), lambda group_name: group_name in ['all', 'ungrouped'] or str(group_name).startswith('_'))        
@@ -154,55 +176,114 @@ class Blrm(PluginAction):
             service['zone'] = Str.finish(str(service.get('zone', self.domain())).strip('.'), '.')
             service['record'] = Str.finish(str(service['fqdn']).strip('.'), '.')
             self._append('ret.services', service.copy())
+            self._set(f'ret.hosts.{service['host']}.services.{service['type']}', service.copy())
+    
+    def _resolve_subnets(self)-> None:
+        subnets = self._('ret.data.common.ip.subnets', [])
+        add = Data.pluck(self._('ret.ip', []), 'subnet')
+
+        for host in self.inventory():
+            host_subnets = self._(f'ret.data.{host}.ip.subnets', [])
+            if Validate.filled(host_subnets):
+                add.extend(host_subnets)
+        
+        for subnet in Helper.subnets_collapse(set(add)):
+            addr = Str.before(subnet, '/')
+            is_v4 = Validate.is_ip_v4(addr)
+            if Validate.is_ip_public(addr):
+                subnet = addr + ('/32' if is_v4 else '/128')
+            else:
+                subnet = Helper.ipaddr(subnet, 'network/prefix')
+            
+            subnets.append(subnet)
+        
+        self._set('ret.subnets', list(sorted(Helper.subnets_collapse(set(subnets)))))
     
     def _resolve_host_vars(self, host: str)-> None:
-        suffixes = self.args('vars_suffixes', [])
-        config = self.args('vars_config', {})
-        
+        suffixes = self.args('config.vars.suffixes', [])
+        config = self.args('config.vars.config', {})
+        glue = self.args('config.vars.glue', '_')
+        templar = self._module._templar #type: ignore
+
         if Validate.blank(suffixes) or Validate.blank(config):
             return
-        
-        ph = self._('ret.play.placeholder')
         
         for cfg in config:
             type_ = cfg.get('type', '')
 
             if type_ not in ['list', 'dict', 'list_of_dicts', 'bool']:
-                raise ValueError(f'Invalid var config type [{type_}]')
-            
-            ret = None
-            default_ = None
-            if type_ in ['list', 'list_of_dicts']:
-                default_ = []
-                ret = []
-            elif type_ == 'dict':
-                default_ = {}
-                ret = []
+                raise ValueError(f'Invalid var config type [{type_}] for [{', '.join(Helper.to_iterable(cfg.get('name')))}]')
 
             for var_name in Helper.to_iterable(cfg.get('name', [])):
                 if Validate.blank(var_name):
                     raise ValueError(f'Blank var name')
                 
+                ret = []
+                if type_ in ['list', 'list_of_dicts']:
+                    default_ = []
+                elif type_ == 'dict':
+                    default_ = {}
+                else:
+                    default_ = None
+                
                 for suffix in suffixes:
-                    val = Helper.first_filled(self.host_vars(var_name), self.vars(var_name), default_)
-                    
+                    var_name_suffix = f'{var_name}{glue}{suffix}'
+                    val = Helper.first_filled(self.host_vars(host, var_name_suffix), self.vars(var_name_suffix), default_)
+
                     if Validate.blank(val):
                         continue
-
-                    if suffix == 'cli':
-                        val = val if Validate.is_mapping(val) or Validate.is_sequence(val) else Helper.to_text(val)
-                        val = Helper.to_safe_json(val) if type_ != 'bool' else val
-                        
-                    if type_ == 'bool':
-                        ret = True if Validate.is_truthy(val) else (False if Validate.is_falsy(val) else ret)
-                        break
                     
-                    if type_ == 'dict':
+                    val = templar.template(val)
+                    
+                    if suffix == 'cli':
+                        val = Helper.to_text(val, strip_quotes=True)
+                        val = Helper.to_safe_json(val) if type_ != 'bool' else val
+
+                    if type_ == 'bool':
+                        val = True if Validate.is_truthy(val) else (False if Validate.is_falsy(val) else None)
+                    
+                    if type_ in ['list', 'list_of_dicts']:
+                        val = Helper.to_iterable(val)
+
+                    if type_ in ['bool', 'dict']:
                         ret.append(val) #type: ignore
                     else:
                         ret.extend(val) #type: ignore
                 
-                self._set(f'ret.hosts.{host}.vars.{var_name}', ret)
+                if Validate.blank(ret):
+                    continue
+                
+                ret_new = []
+                if type_ == 'dict':
+                    combine_args = cfg.get('combine', {})
+                    combine_args['reverse'] = True
+                    ret_new = Data.combine(*ret, **combine_args) #type: ignore
+                elif type_ == 'list_of_dicts':
+                    filterable = cfg.get('filter')
+                    
+                    if Validate.is_truthy(filterable):
+                        ret = Data.reject(ret, lambda item: Validate.is_truthy(item.get('_skip')) or Validate.is_falsy(item.get('_keep')), default=[])
+                    
+                    if Validate.blank(ret):
+                        continue
+
+                    unique_attr = cfg.get('unique')
+                    
+                    if Validate.filled(unique_attr):
+                        ret_new = Data.unique_by(ret, Helper.to_iterable(unique_attr))
+                    
+                elif type_ == 'bool':
+                    ret_new = Helper.first_filled(*ret, default=None)                    
+                    if ret_new == None:
+                        continue
+                elif type_ == 'list':
+                    is_unique = cfg.get('unique')
+                    if Validate.is_truthy(is_unique):
+                        ret_new = list(set(ret))
+                    else:
+                        ret_new = Helper.copy(ret)
+
+                self._set(f'ret.hosts.{host}.vars.{var_name}', ret_new)
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
@@ -212,23 +293,20 @@ class Blrm(PluginAction):
                     'data_path': {'required': True, 'type': 'string', 'file_exists': True},
                     'mac_addr_prefix': {'required': True, 'type': 'string'},
                 }},
-                # 'tags': {'required': False, 'type': 'dict', 'default': {}, 'schema': {
-                #     'run': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
-                #     'skip': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
-                # }},
-                # 'vars': {
-                #     'required': False,
-                #     'type': 'dict',
-                #     'default': {},
-                #     'schema': {
-                #         'container': {'required': False, 'type': 'string', 'default': 'docker__container'},
-                #         'network': {'required': False, 'type': 'string', 'default': 'docker__network'},
-                #         'filters': {'required': False, 'type': 'dict', 'default': {}, 'schema': {
-                #             'container': {'required': False, 'type': 'string', 'default': 'docker__filter_container'},
-                #             'network': {'required': False, 'type': 'string', 'default': 'docker__filter_network'},
-                #         }},
-                #     }
-                # },
+            }
+        elif op == 'facts_host':
+            inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
+
+            ret = {
+                'config': {'required': True, 'type': 'dict', 'allow_unknown': True, 'schema': {
+                    'host': {'required': True, 'type': 'string', 'allowed': inventory},
+                    'vars': {'required': True, 'type': 'dict', 'allow_unknown': True, 'schema': {
+                        'facts_common': {'required': True, 'type': 'string'},
+                        'suffixes': {'required': False, 'type': 'list', 'schema': {'type': 'string'}, 'default': ['cli', 'host', 'group', 'all', 'data']},
+                        'config': {'required': False, 'type': 'list', 'schema': {'type': 'dict', 'allow_unknown': True}},
+                        'glue': {'required': False, 'type': 'string', 'default': '_'},
+                    }}
+                }},
             }
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
