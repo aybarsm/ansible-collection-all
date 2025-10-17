@@ -193,45 +193,15 @@ class Blrm(PluginAction):
                 subnets.append(Helper.ip_as_segments(f'{add['addr']}/{prefix}'))
             else:
                 subnets.append(Helper.copy(add))
-        
-        # Helper.dump(Data.first(subnets, lambda subnet_: subnet_['proto'] == 'v4' and subnet_['cidr'] == '::1/128'))
        
-        ret = {}
         for proto in ['v4', 'v6']:
-            subnets_proto = Helper.ip_cidr_merge(set(Data.pluck(Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto), 'cidr')))
-            Data.append(ret, 'all', Helper.copy(subnets_proto), extend=True)
-            Data.set(ret, f'{proto}.all', Helper.copy(subnets_proto))
+            subnets_proto = list(set(Helper.ip_cidr_merge(Data.pluck(Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto), 'cidr')))) #type: ignore
+            self._append('ret.subnets.all', Helper.copy(subnets_proto), extend=True)
+            self._set(f'ret.subnets.{proto}.all', Helper.copy(subnets_proto))
             
             for subnet_proto in Helper.as_validated_ip_segments(subnets_proto):
                 sub_segment = 'pub' if Data.get(subnet_proto, 'ctrl.pub') == True else 'pri'
-                Data.append(ret, f'{proto}.{sub_segment}', subnet_proto['cidr'])
-        
-        Helper.dump(ret)
-
-            
-            # Data.where(subnets, lambda subnet_: subnet_['proto'] == proto)
-
-        #     # if proto == 'v4':
-        #     #     Helper.dump(Data.first(subnets_proto, lambda subnet_: subnet_['raw'] == '192.168.0.0/16'))
-        #     # subnets_proto = 
-        #     subnets_proto = Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto)
-
-            # Helper.dump({'proto': proto, 'merged': })
-            
-        #     # for subnet in subnets_proto:
-        #     #     supernets = list(subnets_proto - set([subnet]))
-        #     #     ret_subnet = []
-        #     #     for supernet in supernets:
-        #     #         try:
-        #     #             ret_subnet.append(Validate.is_subnet_of(subnet, supernet))
-        #     #         except Exception as e:
-        #     #             Helper.dump({'supernet': supernet, 'subnet': subnet})
-        #     #             raise e
-        #         # Helper.dump({'subnet': subnet, 'supernets': supernets})
-        #         # if not any([Validate.is_subnet_of(subnet, supernet) for supernet in supernets]):
-        #         #     ret.append(subnet)
-        
-        # self._set('ret.subnets', list(sorted(set(ret))))
+                self._append(f'ret.subnets.{proto}.{sub_segment}', subnet_proto['cidr'])
     
     def _resolve_host_vars(self, host: str)-> None:
         suffixes = self.args('config.vars.suffixes', [])
