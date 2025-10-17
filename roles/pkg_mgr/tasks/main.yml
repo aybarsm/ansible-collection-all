@@ -22,6 +22,12 @@
   tags: repo
   when: ansible_os_family | lower == 'debian'
 
+- name: Include APT Deb822 Repo Tasks
+  ansible.builtin.include_tasks:
+    file: apt/deb822_repo.yml
+  tags: repo
+  when: ansible_os_family | lower == 'debian'
+
 - name: Include APT Package Tasks
   ansible.builtin.include_tasks:
     file: apt/package.yml

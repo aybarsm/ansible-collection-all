@@ -1,5 +1,5 @@
 ---
-- name: Manage APT Repositories
+- name: Running ansible.builtin.apt_repository Module
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.apt_repository:
     codename: "{{ item.codename | default(omit) }}"

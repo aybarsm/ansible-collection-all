@@ -25,7 +25,7 @@ class Blrm(PluginAction):
             'hosts': {}, 
             'ip': [], 
             'services': [],
-            'subnets': [],
+            'subnets': {},
             'play': Helper.play_meta(self.vars()),
             'data': Helper.json_load(self.args('config.data_path')),
         })
@@ -93,27 +93,36 @@ class Blrm(PluginAction):
                 entry['cfg'] = list(set(entry['cfg']))
 
             self._set(f'ret.hosts.{host}.iface.{entry['bind']}', entry.copy())
-            
-            for addr in entry.get('addr', []):
-                subnet = Helper.ipaddr(addr, 'address/prefix')
-                address = Helper.ipaddr(subnet, 'address')
 
-                if not Validate.is_ip(address):
-                    raise ValueError(f'Invalid IP [{address}] address.')
-                
-                proto = 'v4' if Validate.is_ip_v4(address) else 'v6'
+            addresses = Helper.as_validated_ip_segments(
+                entry.get('addr', []), 
+                lambda item_: ValueError(f'Invalid IP addr [{item_['raw']}] configuration for host [{host}] ip map bind [{entry['bind']}]')
+            )
+
+            gateways = Helper.as_validated_ip_segments(
+                entry.get('gw', []), 
+                lambda item_: ValueError(f'Invalid gateway IP addr [{item_['raw']}] configuration for host [{host}] ip map bind [{entry['bind']}]')
+            )
+            
+            for addr in addresses:
+                proto = addr.get('proto')
                 if Validate.is_truthy(entry.get('primary', False)) and Validate.blank(self._(f'ret.hosts.{host}.ip.id_{proto}')):
-                    self._set(f'ret.hosts.{host}.ip.id_{proto}', address)
+                    self._set(f'ret.hosts.{host}.ip.id_{proto}', addr['addr'])
+
+                gw = Data.first(gateways, lambda gw_: gw_['proto'] == proto, default={})
 
                 item = {
+                    'host': host,
                     'proto': proto,
-                    'subnet': subnet,
-                    'address': address,
-                    'prefix': Helper.ipaddr(subnet, 'prefix'),
-                    'network': Helper.ipaddr(subnet, 'network'),
-                    'gw': Data.first(entry.get('gw', []), lambda ip: (proto == 'v4' and Validate.is_ip_v4(ip)) or (proto == 'v6' and Validate.is_ip_v6(ip))),
-                    'pub': Validate.is_ip_public(address),
+                    'subnet': addr['cidr'],
+                    'address': addr['addr'],
+                    'prefix': addr['prefix'],
+                    'network': addr['net']['cidr'],
+                    'gw': gw.get('addr'),
+                    'pub': addr['ctrl']['pub'],
                     'primary': Validate.is_truthy(entry.get('primary', False)),
+                    '_': Helper.copy(addr),
+                    '_gw': gw,
                 }
                 
                 item = Data.combine(entry.copy(), item, recursive=True)
@@ -128,76 +137,101 @@ class Blrm(PluginAction):
     def _resolve_services(self)-> None:
         group_names = Data.reject(list(self.vars('groups', {}).keys()), lambda group_name: group_name in ['all', 'ungrouped'] or str(group_name).startswith('_'))        
         service_type_regex = '^([' + '|'.join(map(lambda group_name: re.escape(group_name), group_names)) + ']+\\-)'
+        inventory_ip = self._('ret.ip', [])
 
         for id, cfg in self._('ret.data.common.services', {}).items():
-            service = cfg.copy()
-            Data.forget(service, ['v4', 'v6'])
-            service['id'] = id
+            entry = cfg.copy()
+            Data.forget(entry, ['v4', 'v6'])
+            entry['id'] = id
             
-            if Validate.blank(service.get('host', '')):
-                if Validate.blank(service.get('addr', [])):
+            if Validate.blank(entry.get('host', '')):
+                if Validate.blank(entry.get('addr', [])):
                     raise ValueError(f'Invalid service [{id}] configuration with missing host and addresss')
 
-                inventory = self.inventory()
-                for addr in service.get('addr', []):
-                    addr = Str.before(addr, '/')
+                addresses = Helper.as_validated_ip_segments(
+                    entry.get('addr', []), 
+                    lambda item_: ValueError(f'Invalid IP addr [{item_['raw']}] configuration for service [{entry['id']}]')
+                )
+                
+                for addr in addresses:                    
+                    proto = addr['proto']
+                    if Validate.blank(entry.get(proto)):
+                        entry[proto] = addr['addr']
                     
-                    if addr in ['0.0.0.0', '::']:
-                        continue
-                    
-                    is_v4 = Validate.is_ip_v4(addr)
-                    proto = 'v4' if is_v4 else 'v6'
-                    
-                    if Validate.blank(service.get(proto)):
-                        service[proto] = addr
-                    
-                    subnet = addr + '/' + ('32' if is_v4 else '128')
-                    
-                    for inventory_host in inventory:
-                        host_subnets = self._(f'ret.data.{inventory_host}.ip.subnets', [])
-                        if Validate.blank(host_subnets):
-                            continue
-                        
-                        host_service = Data.first(host_subnets, lambda host_subnet: Validate.is_supernet_of(host_subnet, subnet))
-                        if Validate.filled(host_service):
-                            service['host'] = inventory_host
-                            break
+                    h_ip = Data.first(
+                        inventory_ip, 
+                        lambda i_ip_: Validate.filled(Data.get(i_ip_, '_.net.cidr')) and Data.get(i_ip_, '_.proto') == proto and Validate.is_supernet_of(Data.get(i_ip_, '_.net.cidr'), addr['cidr']),
+                        default={}
+                    )
 
-            if Validate.blank(service.get('host', '')):
-                raise ValueError('Invalid service [{id}] configuration: could not resolve host')
+                    entry['host'] = h_ip.get('host')
+                    if Validate.filled(entry['host']):
+                        break
 
-            if Validate.blank(service.get('type', '')):
-                service['type'] = re.sub(r'^([a-zA-Z]+)[\d]+$', '\\1', re.sub(rf'{service_type_regex}', '', id))
+            if Validate.blank(entry.get('host')):
+                raise ValueError(f'Invalid service [{id}] configuration: could not resolve host')
+
+            if Validate.blank(entry.get('type', '')):
+                entry['type'] = re.sub(r'^([a-zA-Z]+)[\d]+$', '\\1', re.sub(rf'{service_type_regex}', '', id))
             
-            service['v4'] = service.get('v4', Data.first(service.get('addr', []), lambda ip: Validate.is_ip_v4(Str.before(ip, '/'))))
-            service['v6'] = service.get('v6', Data.first(service.get('addr', []), lambda ip: Validate.is_ip_v6(Str.before(ip, '/'))))
-            service['mac'] = service.get('mac', Helper.random_mac(self.args('config.mac_addr_prefix'), id))
-            service['fqdn'] = str(service.get('fqdn', Str.finish(id, Str.start(self.domain(), '.')))).strip('.')
-            service['zone'] = Str.finish(str(service.get('zone', self.domain())).strip('.'), '.')
-            service['record'] = Str.finish(str(service['fqdn']).strip('.'), '.')
-            self._append('ret.services', service.copy())
-            self._set(f'ret.hosts.{service['host']}.services.{service['type']}', service.copy())
+            entry['mac'] = entry.get('mac', Helper.random_mac(self.args('config.mac_addr_prefix'), id))
+            entry['fqdn'] = str(entry.get('fqdn', Str.finish(id, Str.start(self.domain(), '.')))).strip('.')
+            entry['zone'] = Str.finish(str(entry.get('zone', self.domain())).strip('.'), '.')
+            entry['record'] = Str.finish(str(entry['fqdn']).strip('.'), '.')
+            self._append('ret.services', entry.copy())
+            self._set(f'ret.hosts.{entry['host']}.services.{entry['type']}', entry.copy())
     
     def _resolve_subnets(self)-> None:
-        subnets = self._('ret.data.common.ip.subnets', [])
-        add = Data.pluck(self._('ret.ip', []), 'subnet')
-
-        for host in self.inventory():
-            host_subnets = self._(f'ret.data.{host}.ip.subnets', [])
-            if Validate.filled(host_subnets):
-                add.extend(host_subnets)
+        subnets = Helper.as_validated_ip_segments(
+            self._('ret.data.common.ip.subnets', []), 
+            lambda item_: ValueError(f'Invalid IP entry [{item_['raw']}] in data.common.subnets'),
+        )
         
-        for subnet in Helper.subnets_collapse(set(add)):
-            addr = Str.before(subnet, '/')
-            is_v4 = Validate.is_ip_v4(addr)
-            if Validate.is_ip_public(addr):
-                subnet = addr + ('/32' if is_v4 else '/128')
+        for add in Data.pluck(self._('ret.ip', []), '_'):
+            if Data.get(add, 'ctrl.pub') == True:
+                prefix = '32' if add['proto'] == 'v4' else '128'
+                subnets.append(Helper.ip_as_segments(f'{add['addr']}/{prefix}'))
             else:
-                subnet = Helper.ipaddr(subnet, 'network/prefix')
-            
-            subnets.append(subnet)
+                subnets.append(Helper.copy(add))
         
-        self._set('ret.subnets', list(sorted(Helper.subnets_collapse(set(subnets)))))
+        # Helper.dump(Data.first(subnets, lambda subnet_: subnet_['proto'] == 'v4' and subnet_['cidr'] == '::1/128'))
+       
+        ret = {}
+        for proto in ['v4', 'v6']:
+            subnets_proto = Helper.ip_cidr_merge(set(Data.pluck(Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto), 'cidr')))
+            Data.append(ret, 'all', Helper.copy(subnets_proto), extend=True)
+            Data.set(ret, f'{proto}.all', Helper.copy(subnets_proto))
+            
+            for subnet_proto in Helper.as_validated_ip_segments(subnets_proto):
+                sub_segment = 'pub' if Data.get(subnet_proto, 'ctrl.pub') == True else 'pri'
+                Data.append(ret, f'{proto}.{sub_segment}', subnet_proto['cidr'])
+        
+        Helper.dump(ret)
+
+            
+            # Data.where(subnets, lambda subnet_: subnet_['proto'] == proto)
+
+        #     # if proto == 'v4':
+        #     #     Helper.dump(Data.first(subnets_proto, lambda subnet_: subnet_['raw'] == '192.168.0.0/16'))
+        #     # subnets_proto = 
+        #     subnets_proto = Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto)
+
+            # Helper.dump({'proto': proto, 'merged': })
+            
+        #     # for subnet in subnets_proto:
+        #     #     supernets = list(subnets_proto - set([subnet]))
+        #     #     ret_subnet = []
+        #     #     for supernet in supernets:
+        #     #         try:
+        #     #             ret_subnet.append(Validate.is_subnet_of(subnet, supernet))
+        #     #         except Exception as e:
+        #     #             Helper.dump({'supernet': supernet, 'subnet': subnet})
+        #     #             raise e
+        #         # Helper.dump({'subnet': subnet, 'supernets': supernets})
+        #         # if not any([Validate.is_subnet_of(subnet, supernet) for supernet in supernets]):
+        #         #     ret.append(subnet)
+        
+        # self._set('ret.subnets', list(sorted(set(ret))))
     
     def _resolve_host_vars(self, host: str)-> None:
         suffixes = self.args('config.vars.suffixes', [])

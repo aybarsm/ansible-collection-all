@@ -171,15 +171,6 @@ class LookupModule(LookupBase):
                     cfg.append('PreDown', _resolve_routing_cmd(peer_routing, cfg, 'del', peer_via[peer_routing['proto']]))
 
             ret.set(f'peers.{peer_cfg.get('host')}', peer.copy())
-            # ret.append('_meta', _resolve_meta(peer_cfg))
-        
-        # if is_quick:
-        #     if cfg.get('routing', False) == True:
-        #         for member in ret.get('_meta'):
-        #             if member.get('peer', True) == False:
-        #                 continue
-
-        #             for 
 
         for action in ['PreUp', 'PostUp', 'PreDown', 'PostDown']:
             for cmd in sorted(set(Helper.to_iterable(cfg.get(action, [])))):
