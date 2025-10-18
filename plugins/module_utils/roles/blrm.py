@@ -65,11 +65,11 @@ class Blrm(PluginAction):
             ethers = Data.where(self.host_ansible_facts(host, '', {}), lambda item, key: key in ifaces and Validate.is_mapping(item) and Validate.filled(item.get('device')) and item.get('type') == 'ether', {})
             ethers = list(dict(ethers).values())
         
-        self._set(f'hosts.{host}.ethers', ethers)
+        self._set(f'ret.hosts.{host}.ethers', Helper.copy(ethers))
     
     def _resolve_host_ip_map(self, host: str)-> None:
         ret = []
-        ethers = self._(f'hosts.{host}.ethers', [])        
+        ethers = self._(f'ret.hosts.{host}.ethers', [])
 
         for ip_map in self._(f'ret.data.{host}.ip.map', []):
             entry = dict(ip_map).copy()
@@ -82,8 +82,8 @@ class Blrm(PluginAction):
             if Validate.filled(entry.get('mac')):
                 ether = Data.first(ethers, lambda dev: dev.get('perm_macaddress', '') == entry['mac'] or dev.get('macaddress', '') == entry['mac'], {})
                 entry['device'] = ether.get('device')
-                if Validate.filled(entry['device']) and Validate.blank(self._(f'ret.hosts.{host}.ethers.{entry['device']}')):
-                    self._set(f'ret.hosts.{host}.ethers.{entry['device']}', ether.copy())
+                # if Validate.filled(entry['device']) and Validate.blank(self._(f'ret.hosts.{host}.ethers.{entry['device']}')):
+                #     self._set(f'ret.hosts.{host}.ethers.{entry['device']}', ether.copy())
             else:
                 entry['device'] = None
 
@@ -207,6 +207,7 @@ class Blrm(PluginAction):
         suffixes = self.args('config.vars.suffixes', [])
         config = self.args('config.vars.config', {})
         glue = self.args('config.vars.glue', '_')
+        defaults = self.args('config.vars.defaults', {})
         templar = self._module._templar #type: ignore
 
         if Validate.blank(suffixes) or Validate.blank(config):
@@ -255,8 +256,10 @@ class Blrm(PluginAction):
                         ret.extend(val) #type: ignore
                 
                 if Validate.blank(ret):
+                    if var_name in defaults:
+                        self._set(f'ret.hosts.{host}.vars.{var_name}', defaults[var_name])
                     continue
-                
+
                 ret_new = []
                 if type_ == 'dict':
                     combine_args = cfg.get('combine', {})
@@ -309,6 +312,7 @@ class Blrm(PluginAction):
                         'suffixes': {'required': False, 'type': 'list', 'schema': {'type': 'string'}, 'default': ['cli', 'host', 'group', 'all', 'data']},
                         'config': {'required': False, 'type': 'list', 'schema': {'type': 'dict', 'allow_unknown': True}},
                         'glue': {'required': False, 'type': 'string', 'default': '_'},
+                        'defaults': {'required': False, 'type': 'dict', 'allow_unknown': True},
                     }}
                 }},
             }

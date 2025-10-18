@@ -40,6 +40,15 @@
 - name: Debug
   ansible.builtin.debug:
     msg:
+      fs__run_tests: "{{ fs__run_tests | default('na') }}"
+      fs__run_handlers: "{{ fs__run_handlers | default('na') }}"
+      hvars_fs__run_handlers: "{{ h_vars.fs__run_handlers | default('na') }}"
+      hvars_fs__run_tests: "{{ h_vars.fs__run_tests | default('na') }}"
+  tags: debug_cli
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
       # __fs__host_all: "{{ __fs__host_all }}"
       fs__run_tests: "{{ fs__run_tests | default('na') }}"
       fs__file: "{{ fs__file }}"

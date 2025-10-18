@@ -1,12 +1,24 @@
 ---
 - name: Set Facts - Primary
   ansible.builtin.set_fact:
-    blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts_common', config={'data_path': _p_data, 'mac_addr_prefix': _mac_addr_prefix}) }}"
+    blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts_common', config=lookup_cfg) }}"
+  vars:
+    lookup_cfg:
+      data_path: "{{ _p_data }}"
+      mac_addr_prefix: "{{ _mac_addr_prefix }}"
   delegate_to: localhost
   run_once: true
   tags: always
 
 - name: Set Facts - Host
   ansible.builtin.set_fact:
-    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host', config={'host': _hn, 'vars': {'facts_common': 'blrm__facts', 'suffixes': blrm__var_suffixes, 'config': blrm__vars, 'glue': blrm__var_glue}}) }}"
+    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host', config=lookup_cfg) }}"
+  vars:
+    lookup_cfg:
+      host: "{{ inventory_hostname }}"
+      vars:
+        facts_common: 'blrm__facts'
+        suffixes: "{{ blrm__var_suffixes }}"
+        config: "{{ blrm__vars }}"
+        defaults: "{{ blrm__var_defaults }}"
   tags: always
