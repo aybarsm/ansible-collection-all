@@ -39,6 +39,7 @@ class Wireguard(PluginAction):
         
         self._set('conf_group', Helper.copy(conf_group))
         conf = Data.combine(conf_group, conf_iface, recursive=True)
+        interface_table = Data.get(conf, 'interface.table')
         self._set('conf', Helper.copy(conf))
         
         type_ = conf.get('type')
@@ -46,172 +47,216 @@ class Wireguard(PluginAction):
             raise ValueError(f'Invalid Wireguard type [{type_}] for [{host}] [{iface}]. Available: quick, go')
 
         self._set('type', type_)
+        is_quick = type_ == 'quick'
         self._set('is_quick', type_ == 'quick')
+        has_quick_hooks = is_quick and interface_table == 'off'
+        self._set('has_quick_hooks', has_quick_hooks)
+        has_cmd_hooks = type_ == 'go'
+        self._set('has_cmd_hooks', has_cmd_hooks)
+        has_hooks = has_quick_hooks or has_cmd_hooks
+        self._set('has_hooks', has_hooks)        
 
-        cmd_suffix = ' > /dev/null 2>&1 || true' if Data.get(conf, 'interface.ignore_cmd_errors') == True else ''
-        self._set('cmd_suffix', cmd_suffix)
-
-        self._set('ret', self._resolve_wg_peer_conf(host, iface))
+        self._resolve_wg_interface_conf(host, iface)
         for peer_host, peer_iface in conf.get('peers', {}).items():
             if peer_host == host:
                 continue
-            peer_conf = self._resolve_wg_peer_conf(peer_host, peer_iface)
-            self._set(f'ret.peers.{Data.get(peer_conf, '_meta.host')}', peer_conf)
+            self._resolve_wg_peer_conf(peer_host, peer_iface)
+        
+        for peer_host in sorted(self._('ret.peers', {}).keys()):
+            peer_conf_key = f'ret.peers.{peer_host}'
+            peer_conf = Helper.copy(self._(f'ret.peers.{peer_host}'))
+            self._forget(peer_conf_key)
+            self._set(peer_conf_key, Helper.dictsort(peer_conf))
+        
+        if has_hooks:
+            cmd_suffix = str(Data.get(conf, 'hooks.cmd_suffix', '')).strip()
+            for hook_main in ['pre', 'post']:
+                for hook_sub in ['up', 'down']:
+                    key_hook = f'{str(hook_main).title()}{str(hook_sub).title()}' if has_quick_hooks else '_cmd'
+
+                    hooks_rel = self._(f'ret._meta.hooks.{hook_main}.{hook_sub}', [])
+                    if Validate.blank(hooks_rel):
+                        continue
+                    
+                    hooks_rel = Helper.group_by(hooks_rel, 'priority')
+                    for prio in sorted(Data.map(list(hooks_rel.keys()), lambda key_: int(key_)), reverse=True):
+                        hooks = Data.map(
+                            sorted(Data.pluck(hooks_rel[str(prio)], 'cmd')),
+                            lambda hook_: re.sub(r'\s+', ' ', f'{hook_} {cmd_suffix}').strip()
+                        )
+                        self._append(f'ret.interface.{key_hook}', hooks, extend=True) 
+
+        self._forget('ret._meta')
 
         return self._('ret', {}).copy()
+    
+    def _resolve_wg_interface_conf(self, host: str, iface: str)-> None:
+        conf = self._('conf', {})
+        conf = Fluent(conf)
+        type_ = self._('type')
+        is_quick = self._('is_quick')
+        has_quick_hooks = self._('has_quick_hooks')
+        has_cmd_hooks = self._('has_cmd_hooks')
+        has_hooks = self._('has_hooks')
+        auth = self._template(self._(f'secrets.{host}.{iface}', {}))
 
-    def _resolve_wg_peer_conf(self, host: str, iface: str)-> dict:
-        if host == self._('host'):
-            conf = self._('conf', {})
-        else:
-            conf = Data.combine(self._('conf_group', {}), self._template(self._(f'facts.hosts.{host}.iface.{iface}', {})), recursive=True)
+        self._set('ret.interface.PrivateKey', auth.get('pri', ''))
+            
+        if conf.filled('interface.ep.port'):
+            self._set('ret.interface.ListenPort', str(conf.get('interface.ep.port')))
+        
+        iface_addrs = self._resolve_wg_iface_addresses(host, iface)
+        if Validate.blank(iface_addrs):
+            raise ValueError(f'Wireguard addresses could not be resolved for [{host}] [{iface}].')
+                
+        if Validate.filled(iface_addrs):
+            iface_cidrs = list(sorted(set(Data.pluck(iface_addrs, 'cidr'))))
+            
+            if is_quick:
+                self._set('ret.interface.Address', ', '.join(iface_cidrs))
+            
+            if has_cmd_hooks:
+                iface_cidrs_cmd = Data.map(
+                    iface_cidrs,
+                    lambda cidr_: {'priority': 100, 'cmd': f'ip addr add {cidr_} dev {iface}'}
+                )
+                self._append('ret._meta.hooks.pre.up', iface_cidrs_cmd, extend=True)
+                self._append('ret._meta.hooks.pre.up', {'priority': 90, 'cmd': f'ip link set up dev {iface}'})
+
+        if is_quick and conf.filled('interface.table'):
+            self._set('ret.interface.Table', str(conf.get('interface.table')))
+
+    def _resolve_wg_peer_conf(self, host: str, iface: str)-> None:
+        conf = Data.combine(self._('conf_group', {}), self._template(self._(f'facts.hosts.{host}.iface.{iface}', {})), recursive=True)
         
         conf = Fluent(conf)
-        type_ = self._('type', 'quick')
-        is_quick = self._('is_quick', True)
-        is_peer = host != self.args('config.host')
-        cmd_suffix = self._('cmd_suffix', '')
+        type_ = self._('type')
+        is_quick = self._('is_quick')
+        has_quick_hooks = self._('has_quick_hooks')
+        has_cmd_hooks = self._('has_cmd_hooks')
+        has_hooks = self._('has_hooks')
         auth = self._template(self._(f'secrets.{host}.{iface}', {}))
-        iface_addr = []
-        via_addr = []
-        routes_addr = []
-        allowed_addr = []
+        wg_iface = self._('iface')
         
-        ret = Fluent({
-            '_meta': {
-                'host': host,
-            }
-        })
-
-        ret.set('interface.PrivateKey', auth.get('pri', ''))
-        ret.set('peer.PublicKey', auth.get('pub', ''))
+        self._set(f'ret.peers.{host}.PublicKey', auth.get('pub', ''))
+        
+        if conf.filled('peer.keepalive'):
+            self._set(f'ret.peers.{host}.PersistentKeepalive', str(conf.get('peer.keepalive')))
 
         if conf.filled('interface.ep.port'):
             ep_port = str(conf.get('interface.ep.port'))
-            ret.set('interface.ListenPort', ep_port)
-            ep_addr = {}
-            
+
+            if conf.blank('interface.ep.addr') and conf.blank('interface.ep.iface'):
+                raise ValueError(f'Blank Wireguard endpoint address for [{host}] [{iface}].')
+
+            ep_proto = str(conf.get('interface.ep.proto'))
+            if ep_proto not in ['v4', 'v6']:
+                raise ValueError(f'Invalid Wireguard endpoint address proto [{ep_proto}] for [{host}] [{iface}]. Available: v4, v6')
+
+            ep_addrs = []
             if conf.filled('interface.ep.addr'):
-                ep_addr = Helper.ip_as_segments(conf.get('interface.ep.addr'))
-                if Data.get(ep_addr, 'ctrl.valid') != True:
-                    raise ValueError(f'Invalid Wireguard endpoint address [{ep_addr['raw']}] for [{host}] [{iface}]')
-            elif conf.filled('interface.ep.iface'):
-                ep_proto = conf.get('interface.ep.proto')
-                if ep_proto not in ['v4', 'v6']:
-                    raise ValueError(f'Invalid Wireguard endpoint address proto [{ep_proto}] for [{host}] [{iface}]. Available: v4, v6')
-                
-                ep_iface = conf.get('interface.ep.iface')
-
-                ep_addr = Data.first(
-                    self._template(self._(f'facts.hosts.{host}.ip.all', [])), 
-                    lambda ip_: ip_['host'] == host and ip_['proto'] == ep_proto and ip_['bind'] == ep_iface, 
-                    default={}
+                ep_addrs = Helper.as_validated_ip_segments(
+                    Helper.to_iterable(conf.get('interface.ep.addr')),
+                    lambda item_: ValueError(f'Invalid Wireguard endpoint address [{item_['raw']}] for host [{host}] [{iface}]')
                 )
-
-                if Validate.blank(ep_addr):
-                    raise ValueError(f'Wireguard endpoint address iface [{ep_iface}] could not be resolved with proto [{ep_proto}] for [{host}] [{iface}]')
-
-            if Validate.filled(Data.get(ep_addr, '_.addr')):
-                ret.set('peer.Endpoint', f'{Data.get(ep_addr, '_.addr')}:{ep_port}')
-        
-        if is_quick and conf.filled('interface.table'):
-            ret.set('interface.Table', conf.get('interface.table'))
-        
-        if conf.filled('peer.keepalive'):
-            ret.set('peer.PersistentKeepalive', str(conf.get('peer.keepalive')))
-
-        if conf.filled('addr'):
-            iface_addr = Data.where(
-                self._template(self._(f'facts.hosts.{host}.ip.all', [])),
-                lambda ip_: ip_['host'] == host and ip_['bind'] == iface, 
-                default=[]
-            )
-
-            iface_cidrs = Data.pluck(iface_addr, '_.cidr')
-            if is_quick:
-                ret.set('interface.Address', ', '.join(iface_cidrs))
-            else:
-                ret.append('interface._cmd', Data.map(iface_cidrs, lambda cidr_: f'ip add {cidr_} dev {iface}{cmd_suffix}'), extend=True)
-
-            iface_addr = Data.pluck(iface_addr, '_')
-        elif conf.filled('routing.via.addr'):
-            via_addr = Helper.as_validated_ip_segments(
-                Helper.to_iterable(conf.get('routing.via.addr', [])),
-                lambda item_: ValueError(f'Invalid Wireguard via IP address entry [{item_['raw']}] for [{host}] [{iface}]'),
-            )
-        elif conf.filled('routing.via.iface'):
-            via_iface = conf.get('routing.via.iface')
-
-            via_addr = Data.where(
-                self._template(self._(f'facts.hosts.{host}.ip.all', [])),
-                lambda ip_: ip_['host'] == host and ip_['bind'] == via_iface,
-                default=[]
-            )
-
-            if Validate.blank(via_addr):
-                raise ValueError(f'Wireguard via address iface [{via_iface}] could not be resolved for [{host}] [{iface}]')
+                
+            elif conf.filled('interface.ep.iface'):
+                ep_iface = conf.get('interface.ep.iface')
+                ep_addrs = Data.pluck(Data.where(
+                    self._template(self._(f'facts.hosts.{host}.ip.all', [])),
+                    lambda ip_: ip_['bind'] == ep_iface,
+                    [],
+                ), '_')
             
-            via_addr = Data.pluck(via_addr, '_')
+            ep_addr = Data.first(
+                ep_addrs,
+                lambda ip_: ip_['proto'] == ep_proto,
+                default = {},
+            )
+
+            if Validate.blank(ep_addr):
+                raise ValueError(f'Wireguard endpoint address could not be resolved for [{host}] [{iface}].')
+            
+            self._set(f'ret.peers.{host}.Endpoint', f'{ep_addr['addr']}:{ep_port}')
+
+        iface_addrs = self._resolve_wg_iface_addresses(host, iface)
+        if Validate.blank(iface_addrs):
+            raise ValueError(f'Wireguard addresses could not be resolved for [{host}] [{iface}].')
         
-        routes_addr = Helper.first_filled(
+        routes = Helper.first_filled(
             conf.get('routing.routes', []), 
             self._template(self._(f'facts.data.{host}.ip.subnets', {}))
         )
-        
-        if Validate.filled(routes_addr):
-            routes_addr = Helper.as_validated_ip_segments(
-                routes_addr,
-                lambda item_: ValueError(f'Invalid Wireguard routed IP address entry [{item_['raw']}] for [{host}] [{iface}]'),
+
+        if Validate.filled(routes):
+            routes = Helper.as_validated_ip_segments(
+                routes,
+                lambda ip_: ValueError(f'Invalid Wireguard routed IP address entry [{ip_['raw']}] for [{host}] [{iface}]'),
             )
-
+        
+        if Validate.is_truthy(conf.get('routing.include_private')):
+            routes.extend(Data.pluck(Data.where(
+                self._template(self._(f'facts.hosts.{host}.ip.all', [])),
+                lambda ip_: Validate.is_truthy(Data.get(ip_, '_.ctrl.pri')),
+                default=[]
+            ), '_'))
+        
+        allowed_cidrs = []
+        via = {'v4': {}, 'v6': {}}
         for proto in ['v4', 'v6']:
-            proto_via_addr = ''
-            proto_via_cidr = ''
+            proto_cidrs = set(Data.pluck(Data.where(
+                (iface_addrs + routes),
+                lambda ip_: ip_['proto'] == proto
+            ), 'cidr'))
+
+            if Validate.filled(proto_cidrs):
+                allowed_cidrs.extend(Helper.ip_cidr_merge(proto_cidrs, action='collapse')) #type: ignore
+            
+            if not has_hooks:
+                continue
+
             cmd_prefix = 'ip' if proto == 'v4' else 'ip -6'
+            proto_cmd = f'{cmd_prefix} route %s %s %s %s'
+            for addr_ in iface_addrs:
+                if addr_['proto'] != proto:
+                    continue
 
-            for addr in (iface_addr + via_addr):
-                if addr['proto'] == proto and ret.blank(proto_via_addr):
-                    proto_via_addr = addr['addr']
-                    proto_via_cidr = addr['cidr']
+                if Validate.blank(Data.get(via, f'{proto}.addr')):
+                    via[proto] = {'addr': addr_['addr'], 'cidr': addr_['cidr']}
+                    self._append(f'ret._meta.hooks.post.up', {'priority': 75, 'cmd': proto_cmd % ('add', addr_['cidr'], 'dev', wg_iface)})
+                    # self._append(f'ret._meta.hooks.pre.down', {'priority': 25, 'cmd': proto_cmd % ('del', addr_['cidr'], 'dev', wg_iface)})
                 else:
-                    routes_addr.insert(0, Helper.copy(addr))
+                    routes.append(Helper.copy(addr_))
             
-            proto_routes = Data.pluck(Data.where(
-                routes_addr,
-                lambda route_: route_['proto'] == proto and route_['cidr'] != proto_via_cidr
-            ), 'cidr')
+            via_addr = Data.get(via, f'{proto}.addr')
+
+            proto_routes = Data.where(
+                routes,
+                lambda ip_: ip_['proto'] == proto,
+                default = []
+            )
+        
+            proto_route_cidrs = Data.difference(Helper.ip_cidr_merge(Data.pluck(proto_routes, 'cidr'), action='collapse'), [via[proto]['cidr']]) #type: ignore
             
-            proto_allowed = [entry_ for entry_ in set([proto_via_cidr] + proto_routes) if Validate.filled(entry_)]
-            if Validate.filled(proto_allowed):
-                allowed_addr.extend(proto_allowed)
+            if Validate.filled(proto_route_cidrs) and Validate.blank(via_addr):
+                raise ValueError(f'Wireguard route via IP address could not be resolved for [{host}] [{iface}]')
+            
+            for route_cidr_ in proto_route_cidrs:
+                self._append(f'ret._meta.hooks.post.up', {'priority': 5, 'cmd': proto_cmd % ('add', route_cidr_, 'via', via_addr)})
+                # self._append(f'ret._meta.hooks.pre.down', {'priority': 25, 'cmd': proto_cmd % ('del', addr_['cidr'], 'dev', wg_iface)})
 
-            if is_peer and Validate.filled(proto_via_cidr):
-                proto_cmd = f'{cmd_prefix} route %s %s %s %s{cmd_suffix}'
-                if is_quick and conf.get('interface.table') == 'off':
-                    self._prepend('ret.interface.PostUp', proto_cmd % ('add', proto_via_cidr, 'dev', iface))
-                    self._prepend('ret.interface.PreDown', proto_cmd % ('del', proto_via_cidr, 'dev', iface))
-                    for proto_route in proto_routes:
-                        self._append('ret.interface.PostUp', proto_cmd % ('add', proto_route, 'via', proto_via_addr))
-                        self._append('ret.interface.PreDown', proto_cmd % ('del', proto_route, 'via', proto_via_addr))
-                elif type_ == 'go':
-                    self._prepend('ret.interface._cmd', proto_cmd % ('add', proto_via_cidr, 'dev', iface))
-                    for proto_route in proto_routes:
-                        self._append('ret.interface._cmd', proto_cmd % ('add', proto_route, 'via', proto_via_addr))
-        
-        if Validate.filled(allowed_addr):
-            allowed_addr = [entry_ for entry_ in set(allowed_addr) if Validate.filled(entry_)]
-            ret.append('peer.AllowedIPs', allowed_addr, extend=True, unique=True, sort=True)
-        
-        if not is_peer:
-            for action in ['PreUp', 'PostUp', 'PreDown', 'PostDown']:
-                if conf.filled(action):
-                    ret.append(f'interface.{action}', Helper.to_iterable(conf.get(action)), extend=True)
-                
-                # if ret.filled(f'interface.{action}'):
-                #     ret.set(f'interface.{action}', list(sorted(ret.get(f'interface.{action}', []))))
+        if Validate.filled(allowed_cidrs):
+            self._set(f'ret.peers.{host}.AllowedIPs', ', '.join(sorted(allowed_cidrs)))
 
-        return ret.all()
-    
+    def _resolve_wg_iface_addresses(self, host: str, iface: str)-> list:
+        ret = Data.where(
+            self._template(self._(f'facts.hosts.{host}.ip.all', [])),
+            lambda ip_: ip_.get('bind') == iface,
+            default = [],
+        )
+        
+        return Data.pluck(ret, '_') if Validate.filled(ret) else ret
+
     def _template(self, data, **kwargs)-> Any:
         return self._module._templar.template(data, **kwargs) if Validate.filled(data) else data #type: ignore
 
