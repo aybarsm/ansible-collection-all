@@ -196,7 +196,7 @@ class Blrm(PluginAction):
        
         for proto in ['v4', 'v6']:
             subnets_proto = Data.pluck(Data.where(subnets, lambda subnet_: Validate.filled(subnet_['cidr']) and subnet_['proto'] == proto), 'cidr')
-            subnets_proto = list(set(Helper.ip_cidr_merge(subnets_proto,action='collapse'))) #type: ignore
+            subnets_proto = list(set(Helper.ip_cidr_merge(subnets_proto))) #type: ignore
             self._append('ret.subnets.all', Helper.copy(subnets_proto), extend=True)
             self._set(f'ret.subnets.{proto}.all', Helper.copy(subnets_proto))
             

@@ -197,7 +197,7 @@ class Wireguard(PluginAction):
         if Validate.is_truthy(conf.get('routing.include_private')):
             routes.extend(Data.pluck(Data.where(
                 self._template(self._(f'facts.hosts.{host}.ip.all', [])),
-                lambda ip_: Validate.is_truthy(Data.get(ip_, '_.ctrl.pri')),
+                lambda ip_: Validate.filled(ip_.get('bind')) and Validate.is_truthy(Data.get(ip_, '_.ctrl.pri')),
                 default=[]
             ), '_'))
         
@@ -210,8 +210,8 @@ class Wireguard(PluginAction):
             ), 'cidr'))
 
             if Validate.filled(proto_cidrs):
-                allowed_cidrs.extend(Helper.ip_cidr_merge(proto_cidrs, action='collapse')) #type: ignore
-            
+                allowed_cidrs.extend(Helper.ip_cidr_merge(proto_cidrs)) #type: ignore
+
             if not has_hooks:
                 continue
 
@@ -235,13 +235,13 @@ class Wireguard(PluginAction):
                 lambda ip_: ip_['proto'] == proto,
                 default = []
             )
-        
-            proto_route_cidrs = Data.difference(Helper.ip_cidr_merge(Data.pluck(proto_routes, 'cidr'), action='collapse'), [via[proto]['cidr']]) #type: ignore
+            
+            proto_route_cidrs = Helper.ip_cidr_merge(set(Data.difference(Data.pluck(proto_routes, 'cidr'), [via[proto]['cidr']])))
             
             if Validate.filled(proto_route_cidrs) and Validate.blank(via_addr):
                 raise ValueError(f'Wireguard route via IP address could not be resolved for [{host}] [{iface}]')
             
-            for route_cidr_ in proto_route_cidrs:
+            for route_cidr_ in proto_route_cidrs: #type: ignore
                 self._append(f'ret._meta.hooks.post.up', {'priority': 5, 'cmd': proto_cmd % ('add', route_cidr_, 'via', via_addr)})
                 # self._append(f'ret._meta.hooks.pre.down', {'priority': 25, 'cmd': proto_cmd % ('del', addr_['cidr'], 'dev', wg_iface)})
 
