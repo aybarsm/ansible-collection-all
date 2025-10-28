@@ -39,6 +39,7 @@ class Wireguard(PluginAction):
         
         self._set('conf_group', Helper.copy(conf_group))
         conf = Data.combine(conf_group, conf_iface, recursive=True)
+        conf['peers'] = Helper.first_filled(conf_iface.get('peers', {}), conf_group.get('peers', {}), default={})
         interface_table = Data.get(conf, 'interface.table')
         self._set('conf', Helper.copy(conf))
         

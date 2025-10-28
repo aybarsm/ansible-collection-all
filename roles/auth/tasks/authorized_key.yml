@@ -1,0 +1,19 @@
+---
+- name: Run ansible.posix.authorized_key Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.posix.authorized_key:
+    comment: "{{ item.comment | default(omit) }}"
+    exclusive: "{{ item.exclusive | default(omit) }}"
+    follow: "{{ item.follow | default(omit) }}"
+    key: "{{ item.key }}"
+    key_options: "{{ item.key_options | default(omit) }}"
+    manage_dir: "{{ item.manage_dir | default(omit) }}"
+    path: "{{ item.path | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    user: "{{ item.user }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+  loop: "{{ auth__authorized_key }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit) }}"
+  register: auth__exec_authorized_key
+  when: auth__authorized_key is aybarsm.utils.filled
+  tags: always

@@ -1,0 +1,4 @@
+---
+linux__sysctl: []
+linux__path_sysctl: /etc/sysctl.d/50-blrm.conf
+linux__template_sysctl: templates/sysctl.conf.j2

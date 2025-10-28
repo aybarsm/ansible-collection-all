@@ -1,0 +1,30 @@
+- name: Run community.general.ssh_config Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.general.ssh_config:
+    add_keys_to_agent: "{{ item.add_keys_to_agent | default(omit) }}"
+    controlmaster: "{{ item.controlmaster | default(omit) }}"
+    controlpath: "{{ item.controlpath | default(omit) }}"
+    controlpersist: "{{ item.controlpersist | default(omit) }}"
+    dynamicforward: "{{ item.dynamicforward | default(omit) }}"
+    forward_agent: "{{ item.forward_agent | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    host: "{{ item.host }}"
+    host_key_algorithms: "{{ item.host_key_algorithms | default(omit) }}"
+    hostname: "{{ item.hostname | default(omit) }}"
+    identities_only: "{{ item.identities_only | default(omit) }}"
+    identity_file: "{{ item.identity_file | default(omit) }}"
+    other_options: "{{ item.other_options | default(omit) }}"
+    port: "{{ item.port | default(omit) }}"
+    proxycommand: "{{ item.proxycommand | default(omit) }}"
+    proxyjump: "{{ item.proxyjump | default(omit) }}"
+    remote_user: "{{ item.remote_user | default(omit) }}"
+    ssh_config_file: "{{ item.ssh_config_file | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    strict_host_key_checking: "{{ item.strict_host_key_checking | default(omit) }}"
+    user: "{{ item.user | default(omit) }}"
+    user_known_hosts_file: "{{ item.user_known_hosts_file | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ auth__ssh_config }}"
+  when: auth__ssh_config | default([]) | length > 0
+  register: auth__apply_ssh_config
+  tags: always

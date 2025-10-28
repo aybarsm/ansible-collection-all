@@ -1,0 +1,21 @@
+---
+- name: Run community.general.sudoers Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.general.sudoers:
+    commands: "{{ item.commands | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    host: "{{ item.host | default(omit) }}"
+    name: "{{ item.name }}"
+    noexec: "{{ item.noexec | default(omit) }}"
+    nopassword: "{{ item.nopassword | default(omit) }}"
+    runas: "{{ item.runas | default(omit) }}"
+    setenv: "{{ item.setenv | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    sudoers_path: "{{ item.sudoers_path | default(omit) }}"
+    user: "{{ item.user | default(omit) }}"
+    validation: "{{ item.validation | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ auth__sudoers }}"
+  when: auth__sudoers | default([]) | length > 0
+  register: auth__apply_sudoers
+  tags: always

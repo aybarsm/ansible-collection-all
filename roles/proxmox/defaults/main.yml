@@ -1,0 +1,5 @@
+---
+proxmox__node_hostname: "{{ ansible_hostname | default(inventory_hostname_short, true) }}"
+proxmox__node_domain: ''
+proxmox__node_roles: []
+proxmox__pve_cluster_config: {}

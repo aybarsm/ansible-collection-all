@@ -130,7 +130,14 @@ class Fs(PluginAction):
 
     def _resolve_common_actions(self):
         for common in self.common():
-            hosts = list(set(Helper.to_iterable(common['h'])).intersection(self.play_batch()))
+            hosts = Helper.to_iterable(common['h']) if Validate.filled(common.get('h', [])) else []
+            
+            if Validate.filled(common.get('g', [])):
+                for group in Helper.to_iterable(common['g']):
+                    hosts.extend(Helper.to_iterable(self.vars(f'groups.{group}', [])))
+
+            hosts = list(set(hosts).intersection(self.play_batch()))
+
             if Validate.blank(hosts):
                 continue
             for src_base in common['p']:
@@ -333,6 +340,9 @@ class Fs(PluginAction):
         
         if op == 'actions':
             inventory = Data.get(vars, 'groups.all')
+            # groups = list(dict(Data.all_except(Data.get(vars, 'groups', {}), meta=True)).keys()) #type: ignore
+            groups = list(Data.get(vars, 'groups', {}).keys())
+
             related = {
                 'tags': {'required': False, 'type': 'dict', 'default': {}, 'schema': {
                     'run': {'required': False, 'type': 'list', 'default': [], 'schema': {'type': 'string'}},
@@ -348,24 +358,62 @@ class Fs(PluginAction):
                     'type': 'list',
                     'schema': {
                         'type': 'dict',
-                        'schema': {
-                            'h': {
-                                'required': True,
-                                'anyof': [
-                                    {'type': 'string', 'allowed': inventory},
-                                    {'type': 'list', 'schema': {'type': 'string', 'allowed': inventory}},
-                                ]
-                            },
-                            'p': {
-                                'type': 'list',
+                        'anyof': [
+                            {
                                 'schema': {
-                                    'anyof': [
-                                        {'type': 'string'},
-                                        {'type': 'dict'},
-                                    ]
+                                    'h': {
+                                        'required': True,
+                                        'anyof': [
+                                            {'type': 'string', 'allowed': inventory},
+                                            {'type': 'list', 'schema': {'type': 'string', 'allowed': inventory}},
+                                        ]
+                                    },
+                                    'g': {
+                                        'required': False,
+                                        'anyof': [
+                                            {'type': 'string', 'allowed': groups},
+                                            {'type': 'list', 'schema': {'type': 'string', 'allowed': groups}},
+                                        ]
+                                    },
+                                    'p': {
+                                        'type': 'list',
+                                        'schema': {
+                                            'anyof': [
+                                                {'type': 'string'},
+                                                {'type': 'dict'},
+                                            ]
+                                        }
+                                    },
                                 }
                             },
-                        }
+                            {
+                                'schema': {
+                                    'h': {
+                                        'required': False,
+                                        'anyof': [
+                                            {'type': 'string', 'allowed': inventory},
+                                            {'type': 'list', 'schema': {'type': 'string', 'allowed': inventory}},
+                                        ]
+                                    },
+                                    'g': {
+                                        'required': True,
+                                        'anyof': [
+                                            {'type': 'string', 'allowed': groups},
+                                            {'type': 'list', 'schema': {'type': 'string', 'allowed': groups}},
+                                        ]
+                                    },
+                                    'p': {
+                                        'type': 'list',
+                                        'schema': {
+                                            'anyof': [
+                                                {'type': 'string'},
+                                                {'type': 'dict'},
+                                            ]
+                                        }
+                                    },
+                                }
+                            },
+                        ],
                     }
                 },
                 'vars': {

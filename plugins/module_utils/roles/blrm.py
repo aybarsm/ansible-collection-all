@@ -32,6 +32,7 @@ class Blrm(PluginAction):
 
         inventory = self.inventory()
         for host in inventory:
+            self._set(f'ret.hosts.{host}.tags', Helper.copy(self._(f'ret.data.{host}.tags', [])))
             self._resolve_host_ethers(host)
             self._resolve_host_ip_map(host)
         
@@ -70,14 +71,21 @@ class Blrm(PluginAction):
     def _resolve_host_ip_map(self, host: str)-> None:
         ret = []
         ethers = self._(f'ret.hosts.{host}.ethers', [])
+        hn_sb = re.sub(r'^(.*?)(0)([1-9])-(.*?)(0)([1-9])$', '\\1\\3-\\4\\6', host)
 
         for ip_map in self._(f'ret.data.{host}.ip.map', []):
             entry = dict(ip_map).copy()
             if Validate.blank(entry.get('bind')):
                 continue
-
-            entry['hostname'] = entry.get('id') if Validate.filled(entry.get('id')) else (host + entry.get('ids', ''))
+            
+            entry_ids = Str.start(str(entry.get('ids')).strip().strip('-').strip(), '-') if Validate.filled(entry.get('ids', '')) else ''
+            entry['hostname'] = entry.get('id') if Validate.filled(entry.get('id')) else (host + entry_ids)
             entry['fqdn'] = entry.get('fqdn') if Validate.filled(entry.get('fqdn')) else Str.finish(entry['hostname'], f'.{self.domain(host)}')
+
+            if host != hn_sb:
+               hostname_alt = hn_sb + entry_ids
+               Data.set(entry, '_alt.hostname', hostname_alt)
+               Data.set(entry, '_alt.fqdn', Str.finish(hostname_alt, f'.{self.domain(host)}'))
 
             if Validate.filled(entry.get('mac')):
                 ether = Data.first(ethers, lambda dev: dev.get('perm_macaddress', '') == entry['mac'] or dev.get('macaddress', '') == entry['mac'], {})
@@ -267,6 +275,7 @@ class Blrm(PluginAction):
                     combine_args['reverse'] = True
                     ret_new = Data.combine(*ret, **combine_args) #type: ignore
                 elif type_ == 'list_of_dicts':
+                    ret_new = Helper.copy(ret)
                     filterable = cfg.get('filter')
                     
                     if Validate.is_truthy(filterable):
@@ -278,8 +287,29 @@ class Blrm(PluginAction):
                     unique_attr = cfg.get('unique')
                     
                     if Validate.filled(unique_attr):
-                        ret_new = Data.unique_by(ret, Helper.to_iterable(unique_attr))
+                        ret_new = Data.unique_by(ret_new, Helper.to_iterable(unique_attr))
                     
+                    combine_attrs = cfg.get('combine_by')
+                    if Validate.filled(combine_attrs):
+                        ph = Helper.placeholder(mod='hashed')
+                        combine_attrs = Helper.to_iterable(combine_attrs)
+                        ret_iter = Helper.copy(ret_new)
+                        ret_combine = {}
+                        for ret_item in ret_iter:
+                            combine_key = []
+                            
+                            for combine_attr in combine_attrs:
+                                combine_key.append(Helper.to_text(Data.get(ret_item, combine_attr, ph)))
+                            
+                            Data.append(ret_combine, Str.to_md5('|'.join(combine_key)), ret_item)
+                        
+                        combine_args = cfg.get('combine', {})
+                        combine_args['reverse'] = True
+
+                        ret_new = []
+                        for combine_values in ret_combine.values():
+                            ret_new.append(Data.combine(*combine_values, **combine_args)) #type: ignore
+
                 elif type_ == 'bool':
                     ret_new = Helper.first_filled(*ret, default=None)                    
                     if ret_new == None:

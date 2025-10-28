@@ -1,0 +1,19 @@
+---
+- name: Run ansible.builtin.group Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.group:
+    force: "{{ item.force | default(omit) }}"
+    gid: "{{ item.gid | default(omit) }}"
+    gid_max: "{{ item.gid_max | default(omit) }}"
+    gid_min: "{{ item.gid_min | default(omit) }}"
+    local: "{{ item.local | default(omit) }}"
+    name: "{{ item.name }}"
+    non_unique: "{{ item.non_unique | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    system: "{{ item.system | default(omit) }}"
+  loop: "{{ auth__group }}"
+  register: auth__exec_group
+  delegate_to: "{{ item._module.delegate_to | default(omit) }}"
+  no_log: "{{ auth__no_log is defined and auth__no_log is truthy }}"
+  when: auth__group is aybarsm.utils.filled
+  tags: always
