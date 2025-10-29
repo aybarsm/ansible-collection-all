@@ -1,4 +1,15 @@
 ---
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       pkg_mgr__repo: "{{ pkg_mgr__repo | default('na') }}"
+#       pkg_mgr__repo_key: "{{ pkg_mgr__repo_key | default('na') }}"
+#       pkg_mgr__package: "{{ pkg_mgr__package | default('na') }}"
+#       pkg_mgr__shell: "{{ pkg_mgr__shell | default('na') }}"
+#       pkg_mgr__repo_preferences: "{{ pkg_mgr__repo_preferences | default('na') }}"
+#       pkg_mgr__deb822_repo: "{{ pkg_mgr__deb822_repo | default('na') }}"
+#   tags: always
+
 - name: Include Shell Tasks
   ansible.builtin.include_tasks:
     file: shell.yml

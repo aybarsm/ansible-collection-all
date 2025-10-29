@@ -2,4 +2,15 @@
 proxmox__node_hostname: "{{ ansible_hostname | default(inventory_hostname_short, true) }}"
 proxmox__node_domain: ''
 proxmox__node_roles: []
-proxmox__pve_cluster_config: {}
+
+proxmox__pve_cluster_name: ''
+proxmox__pve_cluster_hosts: []
+proxmox__pve_cluster_initatitor: ''
+proxmox__pve_cluster_links: []
+proxmox__pve_certificate_chain: ''
+proxmox__pve_certificate_key: ''
+
+proxmox__url_repo_enterprise: https://enterprise.proxmox.com/debian
+proxmox__url_repo_no_subscription: http://download.proxmox.com/debian
+proxmox__url_repo_key: "{{ proxmox__url_repo_enterprise }}/proxmox-release-{{ ansible_distribution_release }}.gpg"
+proxmox__path_repo_key: /usr/share/keyrings/proxmox-archive-keyring.gpg

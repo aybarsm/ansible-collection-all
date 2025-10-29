@@ -1,8 +1,7 @@
 from __future__ import annotations
 from typing import Mapping, Optional
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper
-from ansible_collections.aybarsm.utils.plugins.module_utils.tool_fluent import Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Fluent
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.blrm import Blrm
 
 DOCUMENTATION = """

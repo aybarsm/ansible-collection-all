@@ -1,1 +1,43 @@
 ---
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       op: facts_x509
+#       data_path: "{{ crypto__x509_path_data }}"
+#       domains: "{{ crypto__x509_domains }}"
+#       servers: "{{ crypto__x509_servers }}"
+#       clients: "{{ crypto__x509_clients }}"
+#       defaults:
+#         csr: "{{ crypto__x509_defaults_csr }}"
+#         privatekey: "{{ crypto__x509_defaults_privatekey }}"
+#       file_extensions:
+#         csr: "{{ crypto__file_ext_csr }}"
+#         privatekey: "{{ crypto__file_ext_privatekey }}"
+#         cert: "{{ crypto__file_ext_cert }}"
+#         chain: "{{ crypto__file_ext_chain }}"
+#   register: crypto__exec_facts_x509
+#   delegate_to: "{{ crypto__x509_delegate_to }}"
+#   run_once: true
+#   tags: always
+
+- name: Facts X509
+  aybarsm.all.role_crypto:
+    op: facts_x509
+    data_path: "{{ crypto__x509_path_data }}"
+    csrs: "{{ crypto__x509_csrs }}"
+    privatekeys: "{{ crypto__x509_privatekeys }}"
+    # domains: "{{ crypto__x509_domains }}"
+    # servers: "{{ crypto__x509_servers }}"
+    # clients: "{{ crypto__x509_clients }}"
+    # defaults:
+    #   csr: "{{ crypto__x509_defaults_csr }}"
+    #   privatekey: "{{ crypto__x509_defaults_privatekey }}"
+    file_extensions:
+      csr: "{{ crypto__file_ext_csr }}"
+      privatekey: "{{ crypto__file_ext_privatekey }}"
+      cert: "{{ crypto__file_ext_cert }}"
+      chain: "{{ crypto__file_ext_chain }}"
+  register: crypto__exec_facts_x509
+  delegate_to: "{{ crypto__x509_delegate_to }}"
+  run_once: true
+  tags: always

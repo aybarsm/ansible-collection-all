@@ -1,0 +1,11 @@
+---
+- name: Run ansible.builtin.user Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.user:
+    name: root
+    generate_ssh_key: true
+    ssh_key_comment: "root@{{ proxmox__node_hostname + ('.' + proxmox__node_domain if proxmox__node_domain is aybarsm.utils.filled else '') }}"
+    ssh_key_file: .ssh/id_ed25519
+    ssh_key_type: ed25519
+  register: proxmox__exec_init_user_root
+  tags: always

@@ -1,23 +1,49 @@
 ---
+crypto__delegate_to: ~
+crypto__file_ext_csr: .csr
+crypto__file_ext_privatekey: .key.pem
+crypto__file_ext_cert: .pem
+crypto__file_ext_chain: .chain.pem
+
 crypto__acme_zones: []
 crypto__acme_account: []
 crypto__acme_certificate_renewal_info_defaults: {}
-crypto__openssl_csr_defaults: {}
-crypto__openssl_privatekey_defaults: {}
+crypto__acme_defaults_csr: {}
+crypto__acme_defaults_privatekey: {}
 crypto__acme_url: ~
 crypto__acme_account_id: ~
 crypto__acme_directory: "{{ crypto__acme_url + '/directory' if crypto__acme_url else none }}"
-crypto__account_uri: "{{ crypto__acme_url + '/acme/acct/' + (crypto__acme_account_id | string) if crypto__acme_url and crypto__acme_account_id else none }}"
-crypto__order_uri: "{{ crypto__acme_url + '/acme/order/' + (crypto__acme_account_id | string) if crypto__acme_url and crypto__acme_account_id else none }}"
+crypto__acme_account_uri: "{{ crypto__acme_url + '/acme/acct/' + (crypto__acme_account_id | string) if crypto__acme_url and crypto__acme_account_id else none }}"
+crypto__acme_order_uri: "{{ crypto__acme_url + '/acme/order/' + (crypto__acme_account_id | string) if crypto__acme_url and crypto__acme_account_id else none }}"
 crypto__acme_version: 2
-crypto__delegate_to: ~
 crypto__acme_output_path: ~
-crypto__account_key_content: ~
-crypto__file_ext_private_key: .key
-crypto__file_ext_csr: .csr
-crypto__file_ext_cert: .pem
-crypto__paths_base: "{{ [crypto__acme_output_path] | product(crypto__acme_zones) | map('path_join') if crypto__acme_output_path and crypto__acme_zones | length > 0 else none }}"
-crypto__paths_private_key: "{{ crypto__paths_base | product([crypto__file_ext_private_key]) | map('join', '') if crypto__paths_base else [] }}"
-crypto__paths_csr: "{{ crypto__paths_base | product([crypto__file_ext_csr]) | map('join', '') if crypto__paths_base else [] }}"
-crypto__paths_cert: "{{ crypto__paths_base | product([crypto__file_ext_cert]) | map('join', '') if crypto__paths_base else [] }}"
-crypto__template_acme_challange_records: templates/acme_challenge_records.j2
+crypto__acme_account_key_content: ~
+crypto__acme_paths_base: "{{ [crypto__acme_output_path] | product(crypto__acme_zones) | map('path_join') if crypto__acme_output_path and crypto__acme_zones | length > 0 else none }}"
+crypto__acme_paths_privatekey: "{{ crypto__acme_paths_base | product([crypto__file_ext_privatekey]) | map('join', '') if crypto__acme_paths_base else [] }}"
+crypto__acme_paths_csr: "{{ crypto__acme_paths_base | product([crypto__file_ext_csr]) | map('join', '') if crypto__acme_paths_base else [] }}"
+crypto__acme_paths_cert: "{{ crypto__acme_paths_base | product([crypto__file_ext_cert]) | map('join', '') if crypto__acme_paths_base else [] }}"
+crypto__acme_template_challange_records: templates/acme_challenge_records.j2
+
+# crypto__ca_root_cert: ''
+# crypto__path_ca_root_cert: ''
+# crypto__ca_root_key: ''
+# crypto__path_ca_root_key: ''
+
+# crypto__ca_intermediate_cert: ''
+# crypto__path_ca_intermediate_cert: ''
+# crypto__ca_intermediate_key: ''
+# crypto__path_ca_intermediate_key: ''
+crypto__x509_delegate_to: localhost
+crypto__x509_path_data: ''
+crypto__x509_csrs: []
+crypto__x509_privatekeys: []
+
+# crypto__x509_ca_root_csr: {}
+# crypto__x509_ca_root_privatekey: {}
+# crypto__x509_ca_intermediate_csr: {}
+# crypto__x509_ca_intermediate_privatekey: {}
+# crypto__x509_defaults_csr: {}
+# crypto__x509_defaults_privatekey: {}
+# crypto__x509_domains: []
+# crypto__x509_servers: []
+# crypto__x509_clients: []

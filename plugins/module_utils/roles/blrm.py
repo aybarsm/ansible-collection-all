@@ -1,9 +1,8 @@
 import re
-from typing import Any, Mapping, Optional
+from typing import Mapping
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str
-from ansible_collections.aybarsm.utils.plugins.module_utils.tool_fluent import Fluent
 
 class Blrm(PluginAction):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
