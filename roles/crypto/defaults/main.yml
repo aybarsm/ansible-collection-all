@@ -35,10 +35,12 @@ crypto__acme_template_challange_records: templates/acme_challenge_records.j2
 # crypto__path_ca_intermediate_key: ''
 crypto__x509_delegate_to: localhost
 crypto__x509_path_data: ''
-crypto__x509_defaults_privatekey: {}
+crypto__x509_defaults_cert: {}
+crypto__x509_defaults_private_key: {}
 crypto__x509_defaults_csr: {}
 crypto__x509_certs: []
-
+crypto__x509_auto_adjust_dates: false
+crypto__x509_auto_renew_days: ~
 # crypto__x509_ca_root_csr: {}
 # crypto__x509_ca_root_privatekey: {}
 # crypto__x509_ca_intermediate_csr: {}

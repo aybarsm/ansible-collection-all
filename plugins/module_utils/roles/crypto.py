@@ -1,4 +1,5 @@
 import re, json, random
+import stat
 from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
@@ -8,11 +9,22 @@ from ansible.plugins.action import ActionBase
 class Crypto(PluginAction):
     _CONF = {
         'x509': {
-            'req_map': {
-                'private_key': '_private_key.path', 
-                'csr': '_csr.path', 
-                'cert': 'path', 
-                'chain': '_chain.dest',
+            'mod_map': {
+                'private_key': {
+                    'master': '_private_key',
+                    'file': 'path',
+                },
+                'csr': {
+                    'master': '_csr',
+                    'file': 'path',
+                }, 
+                'cert': {
+                    'file': 'path',
+                }, 
+                'chain': {
+                    'master': '_chain',
+                    'file': 'dest'
+                },
             }
         }
     }
@@ -26,6 +38,12 @@ class Crypto(PluginAction):
             self.certs_x509()
 
         return self._('ret', {})
+    
+    def _get_x509_defaults(self, cfg: Fluent)-> dict:
+        ret = cfg.get('x509_defaults_cert', {})
+        ret['_private_key'] = self._template(cfg.get('x509_defaults_private_key', {}))
+        ret['_csr'] = self._template(cfg.get('x509_defaults_csr', {}))
+        return ret
     
     def certs_x509(self)-> None:
         cfg = Fluent()
@@ -70,11 +88,6 @@ class Crypto(PluginAction):
             with_keys = True,
         ))
 
-        certs = list(Data.map(
-            self._resolve_certs_x509_auto() + cfg.get('x509_certs', []),
-            lambda cert: self._prepare_x509_cert(cert, cfg)
-        ))
-
         file_exts_regex = list(set(map(lambda file_ext: re.escape(file_ext), list(file_exts.values())))) #type: ignore
 
         module_args = {
@@ -92,61 +105,107 @@ class Crypto(PluginAction):
         )
 
         files_found = list(Data.pluck(files_find.get('files', []), 'path'))
-        
-        random.shuffle(certs)
-        self._resolve_certs_x509_stages(certs, files_found)
 
-        # self._set('ret', {
-        #     'certs': self._('x509.certs', []),
-        #     # 'ok': 'ok',
-        #     # 'certs': certs,
-        #     # 'files_found': files_found,
-        #     # 'stages': stages,
-        # })
+        certs = list(Data.map(
+            self._resolve_certs_x509_auto(cfg) + cfg.get('x509_certs', []),
+            lambda cert: self._prepare_x509_cert(cert, cfg, files_found)
+        ))
+        
+        # random.shuffle(certs)
+        self._resolve_certs_x509_actions(certs, cfg, files_found)
     
-    def _resolve_certs_x509_stages(self, certs: list, files_found: list)-> None:
+    def _resolve_certs_x509_actions(self, certs: list, cfg: Fluent, files_found: list)-> None:
         done_ = []
 
-        for idx, cert in enumerate(certs):
-            [roots, intermediates] = self._resolve_cert_x509_chain(cert, certs)
-
-            root_paths = Data.pluck(roots, 'path')
-            intermediate_paths = Data.pluck(intermediates, 'path')
-
-            if Validate.filled(root_paths):
-                Data.append(certs[idx], '_chain.root_certificates', root_paths, extend=True, unique=True)
+        for idx, cert_main in enumerate(certs):
+            provider = Data.get(certs[idx], 'provider')
+            provider_rev = 'ownca' if provider == 'selfsigned' else ('selfsigned' if provider == 'ownca' else None)
             
-            if Validate.filled(intermediate_paths):
-                Data.append(certs[idx], '_chain.intermediate_certificates', intermediate_paths, extend=True, unique=True)
+            if Validate.filled(provider_rev):
+                certs[idx] = Data.reject(
+                    certs[idx],
+                    lambda value, key: str(key).startswith(f'{provider_rev}_')
+                )
             
-            for lev, lev_certs in enumerate([roots, intermediates, [cert]]):
-                for lev_cert in lev_certs:
-                    for req, path_key in Crypto._CONF['x509']['req_map'].items():
-                        path = Data.get(cert, path_key)
-                        
-                        if Validate.blank(path) or path in done_:
-                            continue
+            common_name = Data.get(certs[idx], '_csr.common_name')
 
-                        if path in files_found:
-                            done_.append(path)
-                            continue
-                        
-                        self._append(f'ret.')
-                        
+            adjust_dates = Validate.is_truthy(Helper.first_filled(
+                Data.get(certs[idx], '_auto_adjust_dates'),
+                cfg.get('x509_auto_adjust_dates')
+            ))
+
+            renew_days = Helper.first_filled(
+                Data.get(certs[idx], '_auto_renew_days'),
+                cfg.get('x509_auto_renew_days')
+            )
+
+            if renew_days != None and (not Validate.is_int(renew_days) or renew_days < 1):
+                raise ValueError(f'Auto renew days must be integer and higer than 1 for X509 [{common_name}] cert.')
+
+            [root, intermediate] = self._resolve_cert_x509_chain(certs[idx], certs)
+
+            if Validate.filled(root.get('path')):
+                Data.append(certs[idx], '_chain.root_certificates', root.get('path'), unique=True)
             
-            # if Validate.filled(intermediates):
-            #     intermediate_paths = Data.pluck(intermediates, 'path')
-            #     Data.append(certs[idx], '_chain.intermediate_certificates', intermediates['path'])
-            
-            # if Validate.filled(intermediate):
-            #     Data.append(certs[idx], '_chain.intermediate_certificates', intermediate['path'])
+            if Validate.filled(intermediate.get('path')):
+                Data.append(certs[idx], '_chain.intermediate_certificates', intermediate.get('path'), unique=True)
 
-            # for stage, item in enumerate([root, intermediate, cert]):
-            #     reqs = self._resolve_cert_x509_requirements(item, files_found)
+            parent = Helper.first_filled(intermediate, root)
+            if provider == 'ownca' and parent:
+                Data.set(certs[idx], 'ownca_path', Data.get(parent, 'path'))
+                Data.set(certs[idx], 'ownca_privatekey_path', Data.get(parent, '_csr.privatekey_path'))
+                
+            for lev, cert in enumerate([root, intermediate, certs[idx]]):
+                if Validate.blank(cert):
+                    continue
 
+                common_name = Data.get(cert, '_csr.common_name')
+                
+                if self._exists_cert(cert) and not self._exists_private_key(cert):
+                    raise ValueError(f'X509 cert [{common_name}] exists without a private key!')
 
+                if self._path_private_key(cert) not in done_ and not self._exists_private_key(cert):
+                    private_key = Data.get(cert, '_private_key')
+                    Data.set(private_key, '_meta.mod', 'pivate_key')
+                    self._append('ret.actions', Helper.copy(private_key))
+                
+                if self._path_csr(cert) not in done_ and not self._exists_csr(cert):
+                    csr = Data.get(cert, '_csr')
+                    Data.set(csr, '_meta.mod', 'csr')
+                    self._append('ret.actions', Helper.copy(csr))
+                
+                # if not cert_exists:
+                #     cert_ = Data.all_except(cert, meta=True)
+                #     Data.set(cert_, '_meta.mod', 'cert')
+                #     self._append('ret.actions', Helper.copy(cert_))
 
-        self._set('x509.certs', Helper.copy(certs))
+                
+                # not_after = Data.get(cert, f'{cert['provider']}_not_after')
+                # not_before = Data.get(cert, f'{cert['provider']}_not_before')
+
+            #     for mod, cfg in Crypto._CONF['x509']['mod_map'].items():
+            #         master = cfg.get('master')
+            #         has_master = Validate.filled(master)
+
+            #         if has_master and master not in lev_cert:
+            #             continue
+                    
+            #         path_key = f'{master}.{cfg['file']}' if has_master else cfg['file']
+            #         file_ = Data.get(cert, path_key)
+                    
+            #         if Validate.blank(file_) or file_ in done_:
+            #             continue
+
+            #         if file_ in files_found:
+            #             done_.append(file_)
+            #             continue
+                    
+            #         entry = Helper.copy(lev_cert[master] if has_master else Data.all_except(lev_cert, meta=True))
+            #         Data.set(entry, '_meta.mod', mod)
+
+            #         self._append(f'ret.actions', entry)
+        
+        # self._set('ret.certs', certs)
 
     @staticmethod
     def _resolve_cert_x509_chain(cert: Mapping, certs: list)-> list:
@@ -154,40 +213,34 @@ class Crypto(PluginAction):
         if Validate.blank(common_name):
             raise ValueError('CSR common name cannot be blank for a X509 cert.')
 
-        roots = []
-        intermediates = []
+        root = {}
+        intermediate = {}
         
         provider = Data.get(cert, 'provider')
         parent_name = Data.get(cert, '_parent')
         if provider == 'selfsigned' or Validate.blank(parent_name):
-            return [roots, intermediates]
+            return [root, intermediate]
 
-        roots = Data.where(
+        root = Data.first(
             certs,
             lambda entry: Data.get(entry, 'provider') == 'selfsigned' and Data.get(entry, '_csr.common_name') == parent_name,
-            default=[],
+            default={},
         )
 
-        intermediates = Data.where(
+        intermediate = Data.first(
             certs,
             lambda entry: Data.get(entry, 'provider') == 'ownca' and Data.get(entry, '_csr.common_name') == parent_name,
-            default=[],
+            default={},
         )
         
-        if Validate.blank(roots) and Validate.filled(intermediates):
-            intermediates_root_names = Data.where(
-                Data.pluck(intermediates, '_parent'),
-                lambda entry: Validate.filled(entry),
-                default = [],
+        if Validate.blank(root) and Validate.filled(intermediate) and Validate.filled(intermediate.get('_parent')):
+            root = Data.first(
+                certs,
+                lambda entry: Data.get(entry, 'provider') == 'selfsigned' and Data.get(entry, '_csr.common_name') == intermediate.get('_parent'),
+                default={},
             )
-            if Validate.filled(intermediates_root_names):
-                roots = Data.where(
-                    certs,
-                    lambda entry: Data.get(entry, 'provider') == 'selfsigned' and Data.get(entry, '_csr.common_name') in intermediates_root_names,
-                    default=[],
-                )
 
-        return [roots, intermediates]
+        return [root, intermediate]
     
     @staticmethod
     def _resolve_cert_x509_requirements(cert: Mapping, files_found: list)-> dict:
@@ -203,17 +256,15 @@ class Crypto(PluginAction):
         
         return ret
     
-    def _prepare_x509_cert(self, cert: Mapping, cfg: Fluent)-> Mapping:
+    def _prepare_x509_cert(self, cert: Mapping, cfg: Fluent, files_found: list)-> Mapping:
         cert = dict(cert)
-        defaults_privatekey = cfg.get('x509_defaults_privatekey', {})
-        defaults_csr = cfg.get('x509_defaults_csr', {})
-        defaults = {}
+        defaults = self._get_x509_defaults(cfg)
 
-        if not Validate.is_falsy(Data.get(cert, '_meta.defaults.private_key')):
-            defaults['_private_key'] = Helper.copy(defaults_privatekey)
+        if Validate.is_falsy(Data.get(cert, '_meta.defaults.private_key')):
+            del defaults['_private_key']
         
-        if not Validate.is_falsy(Data.get(cert, '_meta.defaults.csr')):
-            defaults['_csr'] = Helper.copy(defaults_csr)
+        if Validate.is_falsy(Data.get(cert, '_meta.defaults.csr')):
+            del defaults['_csr']
 
         cert = Data.combine(defaults, cert, recursive=True)
         file_ = Data.get(cert, '_file')
@@ -247,49 +298,53 @@ class Crypto(PluginAction):
 
         data_path = cfg.get('x509_path_data')
         path_cert = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_cert')}')
-        path_privatekey = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_privatekey')}')
+        path_private_key = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_privatekey')}')
         path_csr = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_csr')}')
         path_chain = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_chain')}')
 
         implement = {
             'path': path_cert,
-            'privatekey_path': path_privatekey,
+            'privatekey_path': path_private_key,
             'csr_path': path_csr,
             '_private_key': {
-                'path': path_privatekey,
+                'path': path_private_key,
             },
             '_csr': {
                 'path': path_csr,
-                'privatekey_path': path_privatekey,
+                # 'privatekey_path': path_private_key,
             },
             '_chain': {
                 'dest': path_chain,
+            },
+            '_meta': {
+                'require': {
+                    'chain': Validate.filled(Data.get(cert, '_parent')),
+                },
+                'exists': {
+                    'private_key': path_private_key in files_found,
+                    'csr': path_csr in files_found,
+                    'cert': path_cert in files_found,
+                    'chain': path_chain in files_found,
+                }
             }
         }
 
         cert = Data.combine(cert, implement, recursive=True)
 
-        if Validate.blank(Data.get(cert, '_parent')):
+        if not self._require_chain(cert):
             Data.forget(cert, '_chain')
         
         return cert
 
-    def _resolve_certs_x509_auto(self)-> list:
-        defaults_privatekey = self._template(self.vars('crypto__x509_defaults_privatekey', {}))
-        defaults_csr = self._template(self.vars('crypto__x509_defaults_csr', {}))
-        defaults = {
-            '_private_key': Helper.copy(defaults_privatekey),
-            '_csr': Helper.copy(defaults_csr),
-            '_meta': {
-                'defaults': {
-                    'private_key': False,
-                    'csr': False,
-                }
-            }
-        }
+    def _resolve_certs_x509_auto(self, cfg: Fluent)-> list:
+        defaults = self._get_x509_defaults(cfg)
+        Data.set(defaults, '_meta.defaults.private_key', False)
+        Data.set(defaults, '_meta.defaults.csr', False)
+
         blrm_facts = self._template(self.vars('blrm__facts', {}))
         blrm_ips = Data.get(blrm_facts, 'ip', [])
         ret = []
+        
         for item in self._get_x509_ca_certs():
             item = Data.combine(defaults, item, recursive=True)
             Data.forget(item, '_csr.extended_key_usage')
@@ -344,6 +399,8 @@ class Crypto(PluginAction):
         return [
             {
                 'provider': 'selfsigned',
+                'selfsigned_not_after': '+7300d',
+                'selfsigned_not_before': '+0s',
                 '_file': 'ca.root',
                 '_private_key': {
                     'type': 'RSA',
@@ -362,7 +419,7 @@ class Crypto(PluginAction):
             },
             {
                 'provider': 'ownca',
-                'ownca_not_after': '+824d',
+                'ownca_not_after': '+3650d',
                 'ownca_not_before': '+0s',
                 '_parent': 'BLRM - CA - Root',
                 '_file': 'ca.intermediate',
@@ -383,6 +440,42 @@ class Crypto(PluginAction):
                 }
             },
         ]
+
+    @staticmethod
+    def _require_chain(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_meta.require.chain'))
+    
+    @staticmethod
+    def _exists_private_key(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_meta.exists.private_key'))
+    
+    @staticmethod
+    def _exists_csr(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_meta.exists.csr'))
+    
+    @staticmethod
+    def _exists_cert(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_meta.exists.cert'))
+
+    @staticmethod
+    def _exists_chain(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_meta.exists.chain'))
+    
+    @staticmethod
+    def _path_private_key(cert: Mapping)-> str:
+        return Data.get(cert, 'privatekey_path')
+
+    @staticmethod
+    def _path_csr(cert: Mapping)-> str:
+        return Data.get(cert, '_csr.path')
+    
+    @staticmethod
+    def _path_cert(cert: Mapping)-> str:
+        return Data.get(cert, 'path')
+    
+    @staticmethod
+    def _path_chain(cert: Mapping)-> str:
+        return Data.get(cert, '_chain.dest')
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
