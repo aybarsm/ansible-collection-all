@@ -1,5 +1,5 @@
 import re
-from typing import Mapping
+from typing import Any, Mapping
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str
@@ -321,6 +321,9 @@ class Blrm(PluginAction):
                         ret_new = Helper.copy(ret)
 
                 self._set(f'ret.hosts.{host}.vars.{var_name}', ret_new)
+    
+    def _template(self, data, **kwargs)-> Any:
+        return self._module._templar.template(data, **kwargs) if Validate.filled(data) else data #type: ignore
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')

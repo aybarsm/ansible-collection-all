@@ -1,9 +1,9 @@
 ---
 crypto__delegate_to: ~
-crypto__file_ext_csr: .csr
-crypto__file_ext_privatekey: .key.pem
-crypto__file_ext_cert: .pem
-crypto__file_ext_chain: .chain.pem
+crypto__file_ext_csr: csr
+crypto__file_ext_privatekey: key.pem
+crypto__file_ext_cert: pem
+crypto__file_ext_chain: chain.pem
 
 crypto__acme_zones: []
 crypto__acme_account: []
@@ -35,15 +35,14 @@ crypto__acme_template_challange_records: templates/acme_challenge_records.j2
 # crypto__path_ca_intermediate_key: ''
 crypto__x509_delegate_to: localhost
 crypto__x509_path_data: ''
-crypto__x509_csrs: []
-crypto__x509_privatekeys: []
+crypto__x509_defaults_privatekey: {}
+crypto__x509_defaults_csr: {}
+crypto__x509_certs: []
 
 # crypto__x509_ca_root_csr: {}
 # crypto__x509_ca_root_privatekey: {}
 # crypto__x509_ca_intermediate_csr: {}
 # crypto__x509_ca_intermediate_privatekey: {}
-# crypto__x509_defaults_csr: {}
-# crypto__x509_defaults_privatekey: {}
 # crypto__x509_domains: []
 # crypto__x509_servers: []
 # crypto__x509_clients: []
