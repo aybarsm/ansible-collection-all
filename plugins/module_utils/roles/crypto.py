@@ -164,15 +164,20 @@ class Crypto(PluginAction):
                 if self._exists_cert(cert) and not self._exists_private_key(cert):
                     raise ValueError(f'X509 cert [{common_name}] exists without a private key!')
 
-                if self._path_private_key(cert) not in done_ and not self._exists_private_key(cert):
-                    private_key = Data.get(cert, '_private_key')
-                    Data.set(private_key, '_meta.mod', 'pivate_key')
-                    self._append('ret.actions', Helper.copy(private_key))
+                # if self._path_private_key(cert) not in done_ and not self._exists_private_key(cert):
+                #     private_key = Data.get(cert, '_private_key')
+                #     Data.set(private_key, '_meta.mod', 'pivate_key')
+                #     self._append('ret.actions', Helper.copy(private_key))
                 
-                if self._path_csr(cert) not in done_ and not self._exists_csr(cert):
-                    csr = Data.get(cert, '_csr')
-                    Data.set(csr, '_meta.mod', 'csr')
-                    self._append('ret.actions', Helper.copy(csr))
+                # if self._path_csr(cert) not in done_ and not self._exists_csr(cert):
+                #     csr = Data.get(cert, '_csr')
+                #     Data.set(csr, '_meta.mod', 'csr')
+                #     self._append('ret.actions', Helper.copy(csr))
+                
+
+                
+                not_after = Data.get(cert, f'{cert['provider']}_not_after')
+                not_before = Data.get(cert, f'{cert['provider']}_not_before')
                 
                 # if not cert_exists:
                 #     cert_ = Data.all_except(cert, meta=True)
@@ -180,8 +185,7 @@ class Crypto(PluginAction):
                 #     self._append('ret.actions', Helper.copy(cert_))
 
                 
-                # not_after = Data.get(cert, f'{cert['provider']}_not_after')
-                # not_before = Data.get(cert, f'{cert['provider']}_not_before')
+                
 
             #     for mod, cfg in Crypto._CONF['x509']['mod_map'].items():
             #         master = cfg.get('master')
@@ -205,7 +209,7 @@ class Crypto(PluginAction):
 
             #         self._append(f'ret.actions', entry)
         
-        # self._set('ret.certs', certs)
+        self._set('ret.certs', certs)
 
     @staticmethod
     def _resolve_cert_x509_chain(cert: Mapping, certs: list)-> list:
@@ -311,7 +315,6 @@ class Crypto(PluginAction):
             },
             '_csr': {
                 'path': path_csr,
-                # 'privatekey_path': path_private_key,
             },
             '_chain': {
                 'dest': path_chain,
@@ -344,8 +347,12 @@ class Crypto(PluginAction):
         blrm_facts = self._template(self.vars('blrm__facts', {}))
         blrm_ips = Data.get(blrm_facts, 'ip', [])
         ret = []
-        
-        for item in self._get_x509_ca_certs():
+
+        for ca_type in ['root', 'intermediate']:
+            item = cfg.get(f'x509_ca_{ca_type}', {})
+            if Validate.blank(item):
+                continue
+
             item = Data.combine(defaults, item, recursive=True)
             Data.forget(item, '_csr.extended_key_usage')
             ret.append(Helper.copy(item))
@@ -354,7 +361,6 @@ class Crypto(PluginAction):
             item = {
                 'state': 'present',
                 'provider': 'ownca',
-                '_parent': 'BLRM - CA - Intermediate',
                 '_file': f'server.{server}',
                 '_csr': {
                     'common_name': server,
@@ -393,53 +399,6 @@ class Crypto(PluginAction):
             break
 
         return ret
-    
-    @staticmethod
-    def _get_x509_ca_certs()-> list:
-        return [
-            {
-                'provider': 'selfsigned',
-                'selfsigned_not_after': '+7300d',
-                'selfsigned_not_before': '+0s',
-                '_file': 'ca.root',
-                '_private_key': {
-                    'type': 'RSA',
-                    'size': 4096,
-                },
-                '_csr': {
-                    'common_name': 'BLRM - CA - Root',
-                    'key_usage': [
-                        'keyCertSign', 
-                        'cRLSign',
-                    ],
-                    'basic_constraints': [
-                        'CA:TRUE',
-                    ],
-                },
-            },
-            {
-                'provider': 'ownca',
-                'ownca_not_after': '+3650d',
-                'ownca_not_before': '+0s',
-                '_parent': 'BLRM - CA - Root',
-                '_file': 'ca.intermediate',
-                '_private_key': {
-                    'type': 'RSA',
-                    'size': 4096,
-                }, 
-                '_csr': {
-                    'common_name': 'BLRM - CA - Intermediate',
-                    'key_usage': [
-                        'keyCertSign', 
-                        'cRLSign',
-                    ],
-                    'basic_constraints': [
-                        'CA:TRUE',
-                        'pathlen:1',
-                    ],
-                }
-            },
-        ]
 
     @staticmethod
     def _require_chain(cert: Mapping)-> bool:
