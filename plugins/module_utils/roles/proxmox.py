@@ -2,11 +2,11 @@ import re, json
 from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
 from pydash import is_json
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str, Validator, Fluent
 from ansible.plugins.action import ActionBase
 
-class Proxmox(PluginAction):
+class Proxmox(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
         

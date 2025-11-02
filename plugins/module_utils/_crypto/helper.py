@@ -5,6 +5,34 @@ from typing import Mapping, Optional
 
 class CryptoHelper:
     @staticmethod
+    def x509_prepare_certs(certs: Mapping)-> dict:
+        certs = dict(certs)
+
+        for hash_ in certs.keys():
+            not_before_key = CryptoHelper.get_not_date_key(certs[hash_], True)
+            not_after_key = CryptoHelper.get_not_date_key(certs[hash_], False)
+            certs[hash_][not_before_key] = Helper.ts_mod(certs[hash_][not_before_key], mod='asn1')
+            certs[hash_][not_after_key] = Helper.ts_mod(certs[hash_][not_after_key], mod='asn1')
+        
+        return certs
+    
+    @staticmethod
+    def _x509_resolve_hierarchy_priority(certs: Mapping, **kwargs)-> dict:
+        certs = dict(certs)
+        for priority, entry_name in enumerate(['root', 'intermediate_root', 'intermediate', 'cert']):
+            entry = kwargs.get(entry_name, {})
+            if Validate.blank(entry):
+                continue
+
+            for map_key in ['private_key', 'csr', 'cert', 'chain']:
+                priority_key = f'_priority.{map_key}'
+                priority_current = Data.get(entry, priority_key)
+                if Validate.blank(priority_current) or priority_current > priority:
+                    Data.set(certs, f'{entry['_hash']}.{priority_key}', priority)
+
+        return certs
+    
+    @staticmethod
     def x509_resolve_hierarchy(certs: Mapping)-> dict:
         certs = dict(certs)
 
@@ -18,6 +46,14 @@ class CryptoHelper:
             root = CryptoHelper.get_x509_root(cert, certs)
             intermediate = CryptoHelper.get_x509_intermediate(cert, certs)
             intermediate_root = CryptoHelper.get_x509_root(intermediate, certs) if Validate.filled(intermediate) else {}
+
+            certs = CryptoHelper._x509_resolve_hierarchy_priority(
+                certs,
+                root=root, 
+                intermediate=intermediate, 
+                intermediate_root=intermediate_root,
+                cert=cert
+            )
 
             cert = CryptoHelper._x509_resolve_hierarchy_base(
                 cert, 
@@ -85,15 +121,16 @@ class CryptoHelper:
         Data.set(cert, f'_was.{not_before_key}', Data.get(cert, not_before_key))
         Data.set(cert, f'_was.{not_after_key}', Data.get(cert, not_after_key))
         Data.set(cert, not_before_key, Data.get(parent, parent_not_before_key) + timedelta(minutes=1))
-        Data.set(cert, not_after_key, Data.get(parent, parent_not_after_key) + timedelta(minutes=1))
+        Data.set(cert, not_after_key, Data.get(parent, parent_not_after_key) - timedelta(minutes=1))
         Data.set(cert, '_is.date_adjusted', True)
 
         return Helper.copy(cert)
     
     @staticmethod
-    def x509_resolve_cert(cert: Mapping, cfg: Fluent, files_found: list)-> dict:
+    def x509_resolve_cert(cert: Mapping, cfg: Fluent, files_found: list, module = None, vars = None, ts = None)-> dict:
         cert = dict(cert)
         defaults = cfg.get('x509_defaults')
+        ts = Helper.ts() if ts == None else ts
 
         if Validate.is_falsy(Data.get(cert, '_defaults_skip.private_key')):
             del defaults['_private_key']
@@ -157,6 +194,7 @@ class CryptoHelper:
             },
             '_csr': {
                 'path': path_csr,
+                'privatekey_path': path_private_key,
             },
             '_chain': {
                 'dest': path_chain,
@@ -165,13 +203,22 @@ class CryptoHelper:
             '_is': {
                 'date_adjust': is_date_adjust,
                 'date_adjusted': False,
+                'renewal_required': False,
+                'renewal': False,
             },
             '_exists': {
                 'private_key': path_private_key in files_found,
                 'csr': path_csr in files_found,
                 'cert': path_cert in files_found,
                 'chain': path_chain in files_found,
-            }
+            },
+            '_priority': {
+                'private_key': None,
+                'csr': None,
+                'cert': None,
+                'chain': None,
+            },
+            '_current': {},
         }
 
         cert = Data.combine(cert, implement, recursive=True)
@@ -183,24 +230,72 @@ class CryptoHelper:
             )
         
         not_before_key = CryptoHelper.get_not_date_key(cert, True)
+        not_before_raw = Data.get(cert, not_before_key, '+0s')
+        Data.set(cert, f'_was.originally.{not_before_key}', not_before_raw)
+        not_before_relative = Helper.crypto_get_relative_time_option(
+            input_string = Data.get(cert, not_before_key, '+0s'),
+            input_name = not_before_key,
+            with_timezone = True,
+            now = Helper.copy(ts),
+        )
+        
         not_after_key = CryptoHelper.get_not_date_key(cert, False)
+        not_after_raw = Data.get(cert, not_after_key)
+        Data.set(cert, f'_was.originally.{not_after_key}', not_after_raw)
+        not_after_relative = Helper.crypto_get_relative_time_option(
+            input_string = Data.get(cert, not_after_key),
+            input_name = not_after_key,
+            with_timezone = True,
+            now = Helper.copy(ts),
+        )
 
-        Data.set(
-            cert,
-            not_before_key,
-            Helper.crypto_get_relative_time_option(
-                input_string = Data.get(cert, not_before_key, '+0s'),
-                input_name = not_before_key
-            )
-        )
-        Data.set(
-            cert,
-            not_after_key,
-            Helper.crypto_get_relative_time_option(
-                input_string = Data.get(cert, not_after_key),
-                input_name = not_after_key
-            )
-        )
+        if CryptoHelper.cert_exists(cert) and Validate.filled(module) and Validate.filled(vars):
+            cert_info = CryptoHelper.get_x509_cert_info(cert, module, vars)
+            cert_current = {
+                'not_before_relative': not_before_relative,
+                'not_after_relative': not_after_relative,
+            }
+            for asn_key in ['not_after', 'not_before']:
+                asn_value = Data.get(cert_info, asn_key)
+                Data.set(cert_current, f'raw.{asn_key}', asn_value)
+                Data.set(
+                    cert_current, 
+                    asn_key, 
+                    Helper.crypto_get_relative_time_option(
+                        input_string = asn_value,
+                        input_name = asn_key,
+                        with_timezone = True,
+                    )
+                )
+
+            if CryptoHelper.is_auto_renew(cert):
+                cert_current['renew_before'] = cert_current['not_after'] - timedelta(days=auto_renew_days)
+                Data.set(cert, '_is.renewal_required', ts >= cert_current['renew_before']) #type: ignore
+                renew_min = Helper.crypto_get_relative_time_option(
+                    input_string = not_after_raw,
+                    input_name = not_after_key,
+                    with_timezone = True,
+                    now = cert_current['not_after'],
+                )
+                renew_auto_renew = cert_current['not_after'] + timedelta(days=auto_renew_days)
+                
+                if renew_min <= renew_auto_renew:
+                    renew_min = renew_min + timedelta(days=auto_renew_days)
+                
+                cert_current['renew_min'] = Helper.copy(renew_min)
+            
+            Data.set(cert, '_current', Helper.copy(cert_current))
+            
+            if CryptoHelper.renewal_required(cert):
+                Data.set(cert, not_before_key, Helper.copy(cert_current['not_after']))
+                Data.set(cert, not_after_key, Helper.copy(cert_current['renew_min']))
+                Data.set(cert, '_is.renewal', True)
+
+        if Validate.is_string(Data.get(cert, not_before_key)):
+            Data.set(cert, not_before_key, Helper.copy(not_before_relative))
+        
+        if Validate.is_string(Data.get(cert, not_after_key)):
+            Data.set(cert, not_after_key, Helper.copy(not_after_relative))
 
         return Helper.copy(cert)
     
@@ -216,6 +311,16 @@ class CryptoHelper:
             default={},
         )
 
+    @staticmethod
+    def get_x509_cert_info(cert: Mapping, module, vars):
+        return module._execute_module( #type: ignore
+            module_name = 'community.crypto.x509_certificate_info',
+            module_args = {
+                'path': CryptoHelper.get_cert_path(cert),
+            },
+            task_vars = vars
+        )
+    
     @staticmethod
     def get_x509_root(cert: Mapping, certs: Mapping)-> dict:
         return CryptoHelper._get_x509_parent(CryptoHelper.get_root(cert), certs)
@@ -313,12 +418,20 @@ class CryptoHelper:
         return Validate.is_truthy(Data.get(cert, '_is.date_adjusted'))
     
     @staticmethod
+    def renewal_required(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_is.renewal_required'))
+
+    @staticmethod
+    def is_renewal(cert: Mapping)-> bool:
+        return Validate.is_truthy(Data.get(cert, '_is.renewal'))
+    
+    @staticmethod
     def is_auto_renew(cert: Mapping)-> bool:
         return Data.get(cert, '_auto_renew_days') > -1
 
     @staticmethod
     def get_private_key_path(cert: Mapping)-> str:
-        return Data.get(cert, 'privatekey_path')
+        return Data.get(cert, '_csr.privatekey_path')
 
     @staticmethod
     def get_csr_path(cert: Mapping)-> str:

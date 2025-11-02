@@ -2,11 +2,11 @@ from itertools import product
 from typing import Optional, Mapping, Sequence
 from ansible.plugins.action import ActionBase
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
 from ansible.plugins.loader import lookup_loader
 
-class Pdns(PluginAction):
+class Pdns(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
 

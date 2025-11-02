@@ -2,93 +2,114 @@ import re, json, random
 from datetime import timedelta
 from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str, Fluent
-from ansible_collections.aybarsm.all.plugins.module_utils._crypto.helper import CryptoHelper as chelper
-from ansible.plugins.action import ActionBase
+from ansible_collections.aybarsm.all.plugins.module_utils._crypto.helper import CryptoHelper
 
-class Crypto(PluginAction):
+class Crypto(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
+        self._meta_set('role.name', 'crypto')
         
-    def get_result(self, module: Optional[ActionBase] = None):
+    def get_result(self, module = None):
         self._module = module
 
-        if self.is_op('certs_x509'):
-            self.certs_x509()
+        op_name = self.op('')
+        if Validate.has_method(self, op_name):
+            getattr(self, op_name)()
 
         return self._('ret', {})
     
-    def certs_x509(self)-> None:
-        cfg = self._get_role_cfg()
+    def facts_x509(self)-> None:
+        cfg = self.get_role_cfg()
         
         self._validate_data_path()
         
+        ts = Helper.ts()
         files_found = self._find_files(True)
         certs = {}
         for cert in (self._resolve_certs_x509_auto() + cfg.get('x509_certs', [])):
-            cert = chelper.x509_resolve_cert(cert, cfg, files_found)
+            cert = CryptoHelper.x509_resolve_cert(cert, cfg, files_found, self._module, self.vars())
             certs[cert['_hash']] = Helper.copy(cert)
         
-        certs = chelper.x509_resolve_hierarchy(certs)
+        certs = CryptoHelper.x509_resolve_hierarchy(certs)
+        certs = CryptoHelper.x509_prepare_certs(certs)
+        # FIXME: Remove Shuffle
+        certs = dict(random.sample(list(certs.items()), len(certs)))
 
-        # self._resolve_certs_x509_hierarchy()
+        actions = {}
+        done_ = []
+        for cert in certs.values():
+            # root = CryptoHelper.get_x509_root(cert, certs)
+            # intermediate = CryptoHelper.get_x509_intermediate(cert, certs)
+            # intermediate_root = CryptoHelper.get_x509_root(intermediate, certs) if Validate.filled(intermediate) else {}
+            # for parent in [intermediate, intermediate_root, root]:
+            #     if Validate.blank(parent):
+            #         continue
+
+            #     [actions, done_] = self._resolve_cert_x509_base_actions(parent, actions, done_, is_prepend=True)
+
+            [actions, done_] = self._resolve_cert_x509_base_actions(cert, actions, done_)
         
-        # self._resolve_certs_x509_actions()
-        # self._set('ret.certs', self._('certs.x509', {}))
-        self._set('ret.certs', certs)
+        self._set('ret.actions', Helper.copy(actions))
+        # self._set('ret.certs', Helper.copy(certs))
     
-    
-    def _resolve_cert_x509_base_actions(self, cert: Mapping, ret: list, done_: list, **kwargs)-> list:
+    def _resolve_cert_x509_base_actions(self, cert: Mapping, actions: Mapping, done_: list, **kwargs)-> list:
         is_prepend = kwargs.pop('is_prepend', False)
-        is_cert = kwargs.pop('is_cert', False)
 
-        if chelper.get_private_key_path(cert) not in done_ and not chelper.private_key_exists(cert):
+        if CryptoHelper.get_private_key_path(cert) not in done_ and not CryptoHelper.private_key_exists(cert):
             private_key = Data.get(cert, '_private_key')
-            Data.set(private_key, '_meta.mod', 'private_key')
-            if is_prepend:
-                ret.insert(0, Helper.copy(private_key))
-            else:
-                ret.append(Helper.copy(private_key))
+            if Validate.is_item_exec(private_key):
+                Data.set(private_key, '_priority', Data.get(cert, '_priority.private_key'))
+                Data.append(actions, 'private_key', Helper.copy(private_key))
+                # if is_prepend:
+                #     Data.prepend(actions, 'private_key', Helper.copy(private_key))
+                # else:
+                #     Data.append(actions, 'private_key', Helper.copy(private_key))
             
-            done_.append(chelper.get_private_key_path(cert))
+            done_.append(CryptoHelper.get_private_key_path(cert))
         
-        if chelper.get_csr_path(cert) not in done_ and not chelper.csr_exists(cert):
+        if CryptoHelper.get_csr_path(cert) not in done_ and not CryptoHelper.csr_exists(cert):
             csr = Data.get(cert, '_csr')
-            Data.set(csr, '_meta.mod', 'csr')
-            if is_prepend:
-                ret.insert(0, Helper.copy(csr))
-            else:
-                ret.append(Helper.copy(csr))
+            if Validate.is_item_exec(csr):
+                Data.set(csr, '_priority', Data.get(cert, '_priority.csr'))
+                Data.append(actions, 'csr', Helper.copy(csr))
+                # if is_prepend:
+                #     Data.prepend(actions, 'csr', Helper.copy(csr))
+                # else:
+                #     Data.append(actions, 'csr', Helper.copy(csr))
 
-            done_.append(chelper.get_csr_path(cert))
+            done_.append(CryptoHelper.get_csr_path(cert))
         
-        if chelper.chain_required(cert) and chelper.get_chain_path(cert) not in done_ and not chelper.chain_exists(cert):
+        if CryptoHelper.chain_required(cert) and CryptoHelper.get_chain_path(cert) not in done_ and not CryptoHelper.chain_exists(cert):
             chain = Data.get(cert, '_chain')
-            Data.set(chain, '_meta.mod', 'chain')
-            Data.set(chain, '_meta.input', chelper.get_cert_path(cert))
+            if Validate.is_item_exec(chain):
+                Data.set(chain, '_meta.input', CryptoHelper.get_cert_path(cert))
+                Data.set(chain, '_priority', Data.get(cert, '_priority.chain'))
+                Data.append(actions, 'chain', Helper.copy(chain))
+                # if is_prepend:
+                #     Data.prepend(actions, 'chain', Helper.copy(chain))
+                # else:
+                #     Data.append(actions, 'chain', Helper.copy(chain))
 
-            if is_prepend:
-                ret.insert(0, Helper.copy(chain))
-            else:
-                ret.append(Helper.copy(chain))
-
-            done_.append(chelper.get_chain_path(cert))
+            done_.append(CryptoHelper.get_chain_path(cert))
         
-        if is_cert and chelper.get_cert_path(cert) not in done_ and not chelper.cert_exists(cert):
+        if CryptoHelper.get_cert_path(cert) not in done_ and (not CryptoHelper.cert_exists(cert) or CryptoHelper.is_renewal(cert)):
             cert_ = Data.all_except(cert, meta=True)
-            Data.set(cert_, '_meta.mod', 'cert')
-            if is_prepend:
-                ret.insert(0, Helper.copy(cert_))
-            else:
-                ret.append(Helper.copy(cert_))
+            if Validate.is_item_exec(cert_):
+                Data.set(cert_, '_priority', Data.get(cert, '_priority.cert'))
+                Data.append(actions, 'cert', Helper.copy(cert_))
+                # if is_prepend:
+                #     Data.prepend(actions, 'cert', Helper.copy(cert_))
+                # else:
+                #     Data.append(actions, 'cert', Helper.copy(cert_))
 
-            done_.append(chelper.get_cert_path(cert))
+            done_.append(CryptoHelper.get_cert_path(cert))
         
-        return [ret, done_]
+        return [actions, done_]
     
     def _resolve_certs_x509_auto(self)-> list:
-        cfg = self._get_role_cfg()
+        cfg = self.get_role_cfg()
         defaults = cfg.get('x509_defaults')
         Data.set(defaults, '_defaults_skip.private_key', True)
         Data.set(defaults, '_defaults_skip.csr', True)
@@ -149,38 +170,21 @@ class Crypto(PluginAction):
 
         return ret
     
-    def _get_role_cfg(self)-> Fluent:
-        if self._filled('role.cfg'):
-            return Fluent(self._('role.cfg'))
-        
-        cfg = {}
-        for var_name, var_value in self.vars(default = {}).items():
-            var_name = str(var_name)
-            cfg_key = Str.chop_start(var_name, 'crypto__')
-            if not var_name.startswith('crypto__') or cfg_key.startswith('acme_'):
-                continue
-            
-            Data.set(cfg, cfg_key, self._template(var_value))
-
-        self._set('role.cfg', Helper.copy(cfg))
-
-        return Fluent(cfg)
-    
     def _get_cert_info(self, cert: Mapping):
         return self._module._execute_module( #type: ignore
             module_name = 'community.crypto.x509_certificate_info',
             module_args = {
-                'path': cert.get('path'),
+                'path': CryptoHelper.get_cert_path(cert),
             },
             task_vars = self.vars()
         )
 
     def _get_data_path(self, x509: bool = True)-> str:
-        cfg = self._get_role_cfg()
+        cfg = self.get_role_cfg()
         return cfg.get('x509_path_data', '') if x509 else cfg.get('acme_path_data', '')
 
     def _validate_data_path(self, x509: bool = True):
-        cfg = self._get_role_cfg()
+        cfg = self.get_role_cfg()
         data_path = self._get_data_path(x509)
         message_prefix = 'x509' if x509 else 'Acme'
         if Validate.blank(data_path):
@@ -201,7 +205,7 @@ class Crypto(PluginAction):
             raise AnsibleActionFail(f'{message_prefix} data path [{data_path}] is not a directory.')
     
     def _find_files(self, x509: bool = True):
-        cfg = self._get_role_cfg()
+        cfg = self.get_role_cfg()
         data_path = self._get_data_path(x509)
         data_path_hash = Str.to_md5(data_path)
         if self._(f'files.{data_path_hash}.resolved') == True:
@@ -246,12 +250,9 @@ class Crypto(PluginAction):
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
         
-        if op == 'certs_x509':
+        if op == 'facts_x509':
             ret = {}
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
         
         return ret
-
-    def _template(self, data, **kwargs)-> Any:
-        return self._module._templar.template(data, **kwargs) if Validate.filled(data) else data #type: ignore

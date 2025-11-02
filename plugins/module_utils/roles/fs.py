@@ -1,9 +1,9 @@
 from typing import Mapping, Sequence
 from ansible.errors import AnsibleActionFail
-from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.plugin_action import PluginAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
 from jinja2.runtime import TemplateReference
-class Fs(PluginAction):
+class Fs(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
     

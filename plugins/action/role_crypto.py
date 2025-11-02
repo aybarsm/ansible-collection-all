@@ -4,6 +4,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils.roles.crypto import Cr
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
-        action = Crypto(self._task.args.copy(), task_vars) #type: ignore
+        role = Crypto(self._task.args.copy(), task_vars) #type: ignore
         
-        return {'result': action.get_result(self)}
+        return role.get_result(self)
