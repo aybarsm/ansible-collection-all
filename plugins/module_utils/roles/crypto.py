@@ -138,7 +138,7 @@ class Crypto(RoleManager):
             ret.append(Helper.copy(item))
 
             # FIXME: Single cert for debug
-            break
+            # break
 
         return ret
     
