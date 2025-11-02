@@ -40,15 +40,6 @@ class Crypto(RoleManager):
         actions = {}
         done_ = []
         for cert in certs.values():
-            # root = CryptoHelper.get_x509_root(cert, certs)
-            # intermediate = CryptoHelper.get_x509_intermediate(cert, certs)
-            # intermediate_root = CryptoHelper.get_x509_root(intermediate, certs) if Validate.filled(intermediate) else {}
-            # for parent in [intermediate, intermediate_root, root]:
-            #     if Validate.blank(parent):
-            #         continue
-
-            #     [actions, done_] = self._resolve_cert_x509_base_actions(parent, actions, done_, is_prepend=True)
-
             [actions, done_] = self._resolve_cert_x509_base_actions(cert, actions, done_)
         
         self._set('ret.actions', Helper.copy(actions))
@@ -62,10 +53,6 @@ class Crypto(RoleManager):
             if Validate.is_item_exec(private_key):
                 Data.set(private_key, '_priority', Data.get(cert, '_priority.private_key'))
                 Data.append(actions, 'private_key', Helper.copy(private_key))
-                # if is_prepend:
-                #     Data.prepend(actions, 'private_key', Helper.copy(private_key))
-                # else:
-                #     Data.append(actions, 'private_key', Helper.copy(private_key))
             
             done_.append(CryptoHelper.get_private_key_path(cert))
         
@@ -74,11 +61,7 @@ class Crypto(RoleManager):
             if Validate.is_item_exec(csr):
                 Data.set(csr, '_priority', Data.get(cert, '_priority.csr'))
                 Data.append(actions, 'csr', Helper.copy(csr))
-                # if is_prepend:
-                #     Data.prepend(actions, 'csr', Helper.copy(csr))
-                # else:
-                #     Data.append(actions, 'csr', Helper.copy(csr))
-
+            
             done_.append(CryptoHelper.get_csr_path(cert))
         
         if CryptoHelper.chain_required(cert) and CryptoHelper.get_chain_path(cert) not in done_ and not CryptoHelper.chain_exists(cert):
@@ -87,10 +70,6 @@ class Crypto(RoleManager):
                 Data.set(chain, '_meta.input', CryptoHelper.get_cert_path(cert))
                 Data.set(chain, '_priority', Data.get(cert, '_priority.chain'))
                 Data.append(actions, 'chain', Helper.copy(chain))
-                # if is_prepend:
-                #     Data.prepend(actions, 'chain', Helper.copy(chain))
-                # else:
-                #     Data.append(actions, 'chain', Helper.copy(chain))
 
             done_.append(CryptoHelper.get_chain_path(cert))
         
@@ -99,10 +78,6 @@ class Crypto(RoleManager):
             if Validate.is_item_exec(cert_):
                 Data.set(cert_, '_priority', Data.get(cert, '_priority.cert'))
                 Data.append(actions, 'cert', Helper.copy(cert_))
-                # if is_prepend:
-                #     Data.prepend(actions, 'cert', Helper.copy(cert_))
-                # else:
-                #     Data.append(actions, 'cert', Helper.copy(cert_))
 
             done_.append(CryptoHelper.get_cert_path(cert))
         
