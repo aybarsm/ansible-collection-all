@@ -32,3 +32,4 @@
   tags: always
   loop: "{{ fs__template }}"
   when: fs__template | default([]) is aybarsm.utils.filled
+  no_log: "{{ fs__no_log is defined and fs__no_log is aybarsm.utils.truthy }}"

@@ -47,19 +47,12 @@ class CryptoHelper:
             intermediate = CryptoHelper.get_x509_intermediate(cert, certs)
             intermediate_root = CryptoHelper.get_x509_root(intermediate, certs) if Validate.filled(intermediate) else {}
 
-            certs = CryptoHelper._x509_resolve_hierarchy_priority(
+            certs = CryptoHelper._x509_resolve_hierarchy_base(
                 certs,
                 root=root, 
                 intermediate=intermediate, 
                 intermediate_root=intermediate_root,
                 cert=cert
-            )
-
-            cert = CryptoHelper._x509_resolve_hierarchy_base(
-                cert, 
-                root=root, 
-                intermediate=intermediate, 
-                intermediate_root=intermediate_root,
             )
 
             if not CryptoHelper.is_date_adjust(cert):
@@ -78,34 +71,47 @@ class CryptoHelper:
         return Helper.copy(certs)
 
     @staticmethod
-    def _x509_resolve_hierarchy_base(cert: Mapping, **kwargs)-> dict:
-        cert = dict(cert)
+    def _x509_resolve_hierarchy_base(certs: Mapping, **kwargs)-> dict:
+        certs = dict(certs)
         
+        cert = kwargs.pop('cert', {})
         root = kwargs.pop('root', {})
         intermediate = kwargs.pop('intermediate', {})
         intermediate_root = kwargs.pop('intermediate_root', {})
 
-        ownca_rel = Helper.first_filled(intermediate, root)
-        root_rel = Helper.first_filled(root, intermediate_root)
+        if Validate.filled(cert):
+            hash_ = cert['_hash']
+            ownca_rel = Helper.first_filled(intermediate, root)
+            root_rel = Helper.first_filled(root, intermediate_root)
 
-        # ownca_rel = kwargs.pop('ownca_rel', {})
-        # root_rel = kwargs.pop('root_rel', {})
+            Data.set(certs, f'{hash_}._hashes.root', Data.get(root, '_hash'))
+            Data.set(certs, f'{hash_}._hashes.intermediate', Data.get(intermediate, '_hash'))
+            Data.set(certs, f'{hash_}._hashes.intermediate_root', Data.get(intermediate_root, '_hash'))
 
-        Data.set(cert, '_hashes.root', Data.get(root, '_hash'))
-        Data.set(cert, '_hashes.intermediate', Data.get(intermediate, '_hash'))
-        Data.set(cert, '_hashes.intermediate_root', Data.get(intermediate_root, '_hash'))
+            if Validate.filled(intermediate):
+                Data.append(certs, f'{hash_}._chain.intermediate_certificates', CryptoHelper.get_cert_path(intermediate), unique=True)
 
-        if Validate.filled(intermediate):
-            Data.append(cert, '_chain.intermediate_certificates', CryptoHelper.get_cert_path(intermediate), unique=True)
-
-        if Validate.filled(ownca_rel):
-            Data.set(cert, 'ownca_path', CryptoHelper.get_cert_path(ownca_rel))
-            Data.set(cert, 'ownca_privatekey_path', CryptoHelper.get_private_key_path(ownca_rel))
-            
-        if Validate.filled(root_rel):
-            Data.append(cert, '_chain.root_certificates', CryptoHelper.get_cert_path(root_rel), unique=True)
+            if Validate.filled(ownca_rel):
+                Data.set(certs, f'{hash_}.ownca_path', CryptoHelper.get_cert_path(ownca_rel))
+                Data.set(certs, f'{hash_}.ownca_privatekey_path', CryptoHelper.get_private_key_path(ownca_rel))
+                if Validate.filled(Data.get(ownca_rel, '_private_key.passphrase')):
+                    Data.set(certs, f'{hash_}.ownca_privatekey_passphrase', Data.get(ownca_rel, '_private_key.passphrase'))
+                
+            if Validate.filled(root_rel):
+                Data.append(certs, f'{hash_}._chain.root_certificates', CryptoHelper.get_cert_path(root_rel), unique=True)
         
-        return Helper.copy(cert)
+        certs = dict(certs)
+        for priority, entry in enumerate([root, intermediate_root, intermediate, cert]):
+            if Validate.blank(entry):
+                continue
+
+            for map_key in ['private_key', 'csr', 'cert', 'chain']:
+                priority_key = f'_priority.{map_key}'
+                priority_current = Data.get(entry, priority_key)
+                if Validate.blank(priority_current) or priority_current > priority:
+                    Data.set(certs, f'{entry['_hash']}.{priority_key}', priority)
+        
+        return Helper.copy(certs)
     
     @staticmethod
     def _x509_adjust_hierarchical_dates(cert: Mapping, parent: Mapping)-> Mapping:
@@ -198,6 +204,7 @@ class CryptoHelper:
             },
             '_chain': {
                 'dest': path_chain,
+                'input_chain_path': path_cert,
             },
             '_hash': cert_hash,
             '_is': {
@@ -290,12 +297,17 @@ class CryptoHelper:
                 Data.set(cert, not_before_key, Helper.copy(cert_current['not_after']))
                 Data.set(cert, not_after_key, Helper.copy(cert_current['renew_min']))
                 Data.set(cert, '_is.renewal', True)
+                Data.set(cert, 'ignore_timestamps', False)
 
         if Validate.is_string(Data.get(cert, not_before_key)):
             Data.set(cert, not_before_key, Helper.copy(not_before_relative))
         
         if Validate.is_string(Data.get(cert, not_after_key)):
             Data.set(cert, not_after_key, Helper.copy(not_after_relative))
+        
+        if Validate.filled(Data.get(cert, '_private_key.passphrase')):
+            Data.set(cert, 'privatekey_passphrase', Data.get(cert, '_private_key.passphrase'))
+            Data.set(cert, '_csr.privatekey_passphrase', Data.get(cert, '_private_key.passphrase'))
 
         return Helper.copy(cert)
     

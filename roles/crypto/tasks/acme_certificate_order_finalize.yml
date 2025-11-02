@@ -26,4 +26,4 @@
   when: crypto__acme_certificate_order_finalize | default([]) | length > 0
   register: crypto__exec_acme_certificate_order_finalize
   tags: always
-  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"

@@ -1,7 +1,7 @@
 - name: Run community.crypto.certificate_complete_chain Module
   become: "{{ item._module.become | default(omit, true) }}"
   community.crypto.certificate_complete_chain:
-    input_chain: "{{ item.input_chain }}"
+    input_chain: "{{ item.input_chain | default(lookup('file', item.input_chain_path), true) }}"
     intermediate_certificates: "{{ item.intermediate_certificates | default(omit) }}"
     root_certificates: "{{ item.root_certificates }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
@@ -10,4 +10,5 @@
   loop: "{{ crypto__certificate_complete_chain }}"
   when: crypto__certificate_complete_chain | default([]) | length > 0
   register: crypto__exec_certificate_complete_chain
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"
   tags: always

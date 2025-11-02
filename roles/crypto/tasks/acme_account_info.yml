@@ -18,4 +18,4 @@
   when: crypto__acme_account_info | default([]) | length > 0
   register: crypto__exec_acme_account_info
   tags: always
-  no_log: "{{ crypto__no_log is defined and crypto__no_log is truthy }}"
+  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"

@@ -23,26 +23,48 @@
   when: inventory_hostname == crypto__x509_delegate_to
   tags: x509
 
-# - name: Include x509 Private Key Tasks
-#   ansible.builtin.include_tasks:
-#     file: openssl_privatekey.yml
-#   run_once: true
-#   when: inventory_hostname == crypto__x509_delegate_to
-#   tags: x509
+- name: Include x509 Private Key Tasks
+  ansible.builtin.include_tasks:
+    file: openssl_privatekey.yml
+  run_once: true
+  when: inventory_hostname == crypto__x509_delegate_to
+  tags: x509
 
-# - name: Include x509 CSR Tasks
-#   ansible.builtin.include_tasks:
-#     file: openssl_csr.yml
-#   run_once: true
-#   when: inventory_hostname == crypto__x509_delegate_to
-#   tags: x509
+- name: Include x509 CSR Tasks
+  ansible.builtin.include_tasks:
+    file: openssl_csr.yml
+  run_once: true
+  when: inventory_hostname == crypto__x509_delegate_to
+  tags: x509
 
-# - name: Include x509 Certificate Tasks
-#   ansible.builtin.include_tasks:
-#     file: x509_certificate.yml
-#   run_once: true
-#   when: inventory_hostname == crypto__x509_delegate_to
-#   tags: x509
+- name: Include x509 Certificate Tasks
+  ansible.builtin.include_tasks:
+    file: x509_certificate.yml
+  run_once: true
+  when: inventory_hostname == crypto__x509_delegate_to
+  tags: x509
+
+- name: Include x509 Certificate Complete Chain Tasks
+  ansible.builtin.include_tasks:
+    file: certificate_complete_chain.yml
+  run_once: true
+  when: inventory_hostname == crypto__x509_delegate_to
+  tags: x509
+
+- name: Include FS Copy Tasks for x509 Certificate Complete Chains
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    tasks_from: copy.yml
+  vars:
+    __x509_chains: "{{ crypto__exec_certificate_complete_chain.results | default([]) }}"
+    __x509_chain_content: "{{ __x509_chains | map(attribute='complete_chain') | map('join', '') }}"
+    __x509_items: "{{ __x509_chains | map(attribute='item') }}"
+    fs__copy: "{{ {'content': __x509_chain_content} | aybarsm.utils.to_lofs(combine=__x509_items, combine_args={'recursive': true}) }}"
+  when:
+    - inventory_hostname == crypto__x509_delegate_to
+    - __x509_chains is aybarsm.utils.filled
+  run_once: true
+  tags: x509
 
 # - name: Debug
 #   ansible.builtin.debug:

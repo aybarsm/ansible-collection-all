@@ -46,8 +46,6 @@ class Crypto(RoleManager):
         # self._set('ret.certs', Helper.copy(certs))
     
     def _resolve_cert_x509_base_actions(self, cert: Mapping, actions: Mapping, done_: list, **kwargs)-> list:
-        is_prepend = kwargs.pop('is_prepend', False)
-
         if CryptoHelper.get_private_key_path(cert) not in done_ and not CryptoHelper.private_key_exists(cert):
             private_key = Data.get(cert, '_private_key')
             if Validate.is_item_exec(private_key):
@@ -64,10 +62,9 @@ class Crypto(RoleManager):
             
             done_.append(CryptoHelper.get_csr_path(cert))
         
-        if CryptoHelper.chain_required(cert) and CryptoHelper.get_chain_path(cert) not in done_ and not CryptoHelper.chain_exists(cert):
+        if CryptoHelper.chain_required(cert) and CryptoHelper.get_chain_path(cert) not in done_ and (not CryptoHelper.chain_exists(cert) or CryptoHelper.is_renewal(cert)):
             chain = Data.get(cert, '_chain')
             if Validate.is_item_exec(chain):
-                Data.set(chain, '_meta.input', CryptoHelper.get_cert_path(cert))
                 Data.set(chain, '_priority', Data.get(cert, '_priority.chain'))
                 Data.append(actions, 'chain', Helper.copy(chain))
 
