@@ -60,6 +60,7 @@
     __x509_chain_content: "{{ __x509_chains | map(attribute='complete_chain') | map('join', '') }}"
     __x509_items: "{{ __x509_chains | map(attribute='item') }}"
     fs__copy: "{{ {'content': __x509_chain_content} | aybarsm.utils.to_lofs(combine=__x509_items, combine_args={'recursive': true}) }}"
+    fs__no_log: true
   when:
     - inventory_hostname == crypto__x509_delegate_to
     - __x509_chains is aybarsm.utils.filled
