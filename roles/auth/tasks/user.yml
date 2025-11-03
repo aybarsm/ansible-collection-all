@@ -44,6 +44,6 @@
     update_password: "{{ item.update_password | default(omit) }}"
   loop: "{{ auth__user }}"
   delegate_to: "{{ item._module.delegate_to | default(omit) }}"
-  register: auth__user
+  register: auth__exec_user
   when: auth__user is aybarsm.utils.filled
   tags: always

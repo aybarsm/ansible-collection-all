@@ -17,5 +17,5 @@
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ auth__sudoers }}"
   when: auth__sudoers | default([]) | length > 0
-  register: auth__apply_sudoers
+  register: auth__exec_sudoers
   tags: always

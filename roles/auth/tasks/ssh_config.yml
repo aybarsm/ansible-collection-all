@@ -26,5 +26,5 @@
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ auth__ssh_config }}"
   when: auth__ssh_config | default([]) | length > 0
-  register: auth__apply_ssh_config
+  register: auth__exec_ssh_config
   tags: always
