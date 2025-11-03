@@ -1,35 +1,43 @@
 ---
-- name: Build Proxmox Host Facts
+- name: Initiate Proxmox Role
   aybarsm.all.role_proxmox:
     op: init
   delegate_to: localhost
-  run_once: true
   register: proxmox__init
+  run_once: true
   tags: always
 
-# - name: Build Proxmox Host Facts
-#   aybarsm.all.role_proxmox:
-#     op: facts_common
-#   delegate_to: localhost
-#   register: proxmox__facts_common
-#   tags: always
-
-# - name: Build Proxmox Host Facts
+# - name: Build & Cache Proxmox Host Facts
 #   aybarsm.all.role_proxmox:
 #     op: facts_host
-#     host: "{{ inventory_hostname }}"
-#     node:
-#       hostname: "{{ proxmox__node_hostname }}"
-#       domain: "{{ proxmox__node_domain }}"
-#       roles: "{{ proxmox__node_roles }}"
+#     play: "{{ proxmox__init.result.play }}"
+#   delegate_to: "{{ inventory_hostname }}"
 #   register: proxmox__facts_host
+#   throttle: 1
 #   tags: always
 
-- name: Debug
+# - name: Debug Host Facts
+#   ansible.builtin.debug:
+#     msg:
+#       # proxmox__init: "{{ proxmox__init | default('na') }}"
+#       proxmox__facts_host: "{{ proxmox__facts_host | default('na') }}"
+#   tags: always
+
+- name: Finalise Proxmox Role
+  aybarsm.all.role_proxmox:
+    op: finalise
+    play: "{{ proxmox__init.result.play }}"
+  delegate_to: localhost
+  register: proxmox__finalise
+  run_once: true
+  tags: always
+
+- name: Debug Main Facts
   ansible.builtin.debug:
     msg:
-      proxmox__init: "{{ proxmox__init | default('na') }}"
-      # proxmox__host_facts: "{{ proxmox__host_facts | default('na') }}"
-      # h_tags: "{{ h_tags }}"
-      # group_names: "{{ group_names }}"
+      proxmox__init_errors: "{{ proxmox__init.result.errors | default([]) }}"
+      # proxmox__init: "{{ proxmox__init | default('na') }}"
+      # proxmox__finalise: "{{ proxmox__finalise | default('na') }}"
+  delegate_to: localhost
+  run_once: true
   tags: always

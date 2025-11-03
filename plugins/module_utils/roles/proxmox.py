@@ -3,40 +3,94 @@ from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
 from pydash import is_json
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str, Validator, Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
 from ansible.plugins.action import ActionBase
 
 class Proxmox(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
-        
+
     def get_result(self, module: Optional[ActionBase] = None):
         self._module = module
 
-        if self.is_op('init'):
-            return {
-                'data': {
-                    'play_meta': Helper.play_meta(self.vars(), make_cache=True),
-                },
-            }
-        elif self.is_op('facts_host'):
-            return self.facts_host()
-        else:
-            return {}
-    
-    def facts_common(self):
-        self._resolve_host_pve_meta()
+        op_name = self.op('')
+        if Validate.has_method(self, op_name):
+            getattr(self, op_name)()
 
-        return {}
+        if self.is_cache_loaded():
+            self._cache.save()
+
+        return self._('ret', {})
+    
+    def init(self):
+        play_meta = Helper.play_meta(self.vars(), make_cache=True)
+        self._set('ret', {'play': Helper.copy(play_meta)})
+
+        cache = Cache.load(play_meta['cache_file'])
+
+        for host in self.play_batch():
+            # role_vars = list(set(Data.where(
+            #     list(set(list(self.vars().keys()) + list(self.host_vars(host=host, default={}).keys()))),
+            #     lambda var_name: str(var_name).startswith('proxmox__'),
+            #     default=[]
+            # )))
+            role_vars = list(set(Data.where(
+                list(self.host_vars(host=host, default={}).keys()),
+                lambda var_name: str(var_name).startswith('proxmox__'),
+                default=[]
+            )))
+
+            cache.set(f'hosts.{host}.host', host)
+            # cache.set(f'hosts.{host}.role_vars', role_vars)
+
+            for role_var in role_vars:
+                cfg_key = Str.chop_start(role_var, 'proxmox__')
+
+                if self.host_vars_has(host, role_var):
+                    cfg_val=self.host_vars(host, role_var)
+                else:
+                    cfg_val=self.vars(role_var)
+                
+                cache.set(f'hosts.{host}.cfg.{cfg_key}', self._template(cfg_val))
+        
+        cache.save()
+    
+    def finalise(self):
+        self._set('ret', {'cache': self._cache.all()})
+        
+        if self.is_cache_loaded():
+            Helper.fs_remove(self._get_cache_file_path())
+        
+        self._meta_set('conf.cache.loaded', False)
     
     def facts_host(self):
-        self._resolve_host_pve_meta()
+        host = self.host()
 
-        return {
-            'host': self.args('host'),
-            'node': self.args('node', {}),
-            'meta': self._('meta', {}),
-        }
+        is_enterprise = self._cache.get(f'hosts.{host}.cfg.enterprise', False)
+        node_roles = self._cache.get(f'hosts.{host}.cfg.node_roles', [])
+        
+        if 'pve' in node_roles:
+            cluster = self._pve_sh(method='get', endpoint='cluster/status', extract='data')
+            local = Data.first(
+                cluster,
+                lambda entry: Validate.is_truthy(Data.get(entry, 'local')),
+                default={},
+            )
+
+            version = self._pve_sh(method='get', endpoint='version', extract='data')
+            nodes = self._pve_sh(method='get', endpoint='nodes', extract='data')
+
+            node = Data.get(local, 'name')
+            
+            repos = []
+            if Validate.filled(node):
+                repos = self._pve_sh(method='get', endpoint=f'nodes/{node}/apt/repositories', extract='data')
+
+            self._cache.set(f'hosts.{host}.pve.node', node)
+            self._cache.set(f'hosts.{host}.pve.cluster', cluster)
+            self._cache.set(f'hosts.{host}.pve.version', version)
+            self._cache.set(f'hosts.{host}.pve.nodes', nodes)
+            self._cache.set(f'hosts.{host}.pve.repos', repos)
         
     def _resolve_host_pve_meta(self):
         self._set('stubs.node', self.args('node.hostname', {}))
@@ -149,235 +203,46 @@ class Proxmox(RoleManager):
 
         return ret
 
+    def _pve_sh(self, **kwargs):
+        extract = kwargs.pop('extract')
+
+        ret = self._module._execute_module( #type: ignore
+            module_name = 'aybarsm.utils.pve_sh',
+            module_args = kwargs,
+            task_vars = self.vars()
+        )
+
+        if Validate.filled(extract):
+            return Data.get(ret, extract)
+        
+        return ret
+    
+    def _node_validate(self, cache: Fluent):
+        # is_pve = cfg.contains('node_roles', 'pve')
+        
+        # if is_pve and cfg.filled('pve_cluster_inventory'):
+        #     cluster_inventory = self._lookup(
+        #         'ansible.builtin.inventory_hostnames', 
+        #         cfg.get('pve_cluster_inventory')
+        #     )
+
+        #     if not Validate.contains(self.play_batch(), cluster_inventory, all=True):
+        #         cluster_missing = Data.difference(cluster_inventory, self.play_batch())
+        #         self._append(
+        #             'ret.errors', 
+        #             f'Missing pve cluster members [{', '. join(cluster_missing)}] for host [{host}]'
+        #         )
+        
+
+
+
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
-        if op == 'init':
-            inventory = Data.get(vars, 'groups.all')
-            groups = list(Data.get(vars, 'groups', {}).keys())
-
-            ret_base = {
-                'groups': {
-                    'required': False,
-                    'type': 'list',
-                    'schema': {
-                        'type': 'string',
-                        'allowed': groups,
-                    },
-                },
-                'hosts': {
-                    'required': False,
-                    'type': 'list',
-                    'schema': {
-                        'type': 'string',
-                        'allowed': inventory,
-                    },
-                },
-            }
-            # ret = {}
-            # inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
-
+        if op in 'init':
+            ret = {}
+        elif op in ['facts_host', 'finalise']:
             ret = {
-                'url': {
-                    'repo': {
-                        'required': True,
-                        'empty': False,
-                        'allow_unknown': False,
-                        'type': 'dict',
-                        'schema': {
-                            'enterprise': {
-                                'required': True,
-                                'empty': False,
-                                'type': 'string',
-                            },
-                            'no_subscription': {
-                                'required': True,
-                                'empty': False,
-                                'type': 'string',
-                            },
-                            'key': {
-                                'required': True,
-                                'empty': False,
-                                'type': 'string',
-                            },
-                        },
-                    },
-                    'path': {
-                        'required': True,
-                        'empty': False,
-                        'allow_unknown': False,
-                        'type': 'dict',
-                        'schema': {
-                            'repo_key': {
-                                'required': True,
-                                'empty': False,
-                                'type': 'string',
-                            },
-                        },
-                    },
-                },
-                'pve': {
-                    'required': False, 
-                    'type': 'dict', 
-                    'allow_unknown': True, 
-                    'schema': {
-                        'repo_type': {
-                            'required': True,
-                            'empty': False,
-                            'type': 'string',
-                            'allowed': ['enterprise', 'no_subscription']
-                        },
-                        'clusters': {
-                            'required': False,
-                            'type': 'list', 
-                            'schema': {
-                                'type': 'dict', 
-                                'allow_unknown': True,
-                                'schema': {
-                                    'name': {
-                                        'required': True, 
-                                        'type': 'string'
-                                    },
-                                    'members': {
-                                        'required': True,
-                                        'type': 'dict',
-                                        'keysrules': {
-                                            'type': 'string', 
-                                            'allowed': inventory,
-                                        },
-                                        'schema': {
-                                            'hostname': {
-                                                'required': True, 
-                                                'type': 'string', 
-                                                'empty': False
-                                            },
-                                            'domain': {
-                                                'required': False, 
-                                                'type': 'string', 
-                                                'empty': True
-                                            },
-                                        },
-                                    },
-                                    'init': {
-                                        'required': True, 
-                                        'type': 'string'
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            }
-        # elif op == 'facts_common':
-        #     inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
-
-        #     ret = {
-        #         'nodes': {
-        #             'required': True,
-        #             'type': 'dict',
-        #             'keysrules': {
-        #                 'type': 'string', 
-        #                 'allowed': inventory,
-        #             },
-        #             'schema': {
-        #                 'hostname': {
-        #                     'required': True, 
-        #                     'type': 'string', 
-        #                     'empty': False
-        #                 },
-        #                 'domain': {
-        #                     'required': False, 
-        #                     'type': 'string', 
-        #                     'empty': True
-        #                 },
-        #                 'roles': {
-        #                     'type': 'list', 
-        #                     'schema': {
-        #                         'type': 'string', 
-        #                         'allowed': ['pve', 'pmg', 'pbs']
-        #                     },
-        #                 },
-        #             },
-        #         },
-        #         # 'pve': {
-        #         #     'required': False, 
-        #         #     'type': 'dict', 
-        #         #     'allow_unknown': True, 
-        #         #     'schema': {
-        #         #         'clusters': {
-        #         #             'required': False,
-        #         #             'type': 'list', 
-        #         #             'schema': {
-        #         #                 'type': 'dict', 
-        #         #                 'allow_unknown': True,
-        #         #                 'schema': {
-        #         #                     'name': {
-        #         #                         'required': True, 
-        #         #                         'type': 'string'
-        #         #                     },
-        #         #                     'members': {
-        #         #                         'required': True,
-        #         #                         'type': 'dict',
-        #         #                         'keysrules': {
-        #         #                             'type': 'string', 
-        #         #                             'allowed': inventory,
-        #         #                         },
-        #         #                         'schema': {
-        #         #                             'hostname': {
-        #         #                                 'required': True, 
-        #         #                                 'type': 'string', 
-        #         #                                 'empty': False
-        #         #                             },
-        #         #                             'domain': {
-        #         #                                 'required': False, 
-        #         #                                 'type': 'string', 
-        #         #                                 'empty': True
-        #         #                             },
-        #         #                         },
-        #         #                     },
-        #         #                     'init': {
-        #         #                         'required': True, 
-        #         #                         'type': 'string'
-        #         #                     },
-        #         #                 },
-        #         #             },
-        #         #         },
-        #         #     },
-        #         # },
-        #     }
-        elif op == 'facts_host':
-            inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
-
-            ret = {
-                'host': {
-                    'required': True, 
-                    'type': 'string', 
-                    'allowed': inventory
-                },
-                'node': {
-                    'required': True, 
-                    'type': 'dict', 
-                    'allow_unknown': True,
-                    'empty': False, 
-                    'schema': {
-                        'hostname': {
-                            'required': True, 
-                            'type': 'string', 
-                            'empty': False
-                        },
-                        'domain': {
-                            'required': False, 
-                            'type': 'string', 
-                            'empty': True
-                        },
-                        'roles': {
-                            'type': 'list', 
-                            'schema': {
-                                'type': 'string', 
-                                'allowed': ['pve', 'pmg', 'pbs']
-                            },
-                        },
-                    }
-                }
+                'play': {'type': 'dict', 'required': True, 'empty': False, 'allow_unknown': True},
             }
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
