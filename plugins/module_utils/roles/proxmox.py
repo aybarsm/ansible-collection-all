@@ -29,11 +29,6 @@ class Proxmox(RoleManager):
         cache = Cache.load(play_meta['cache_file'])
 
         for host in self.play_batch():
-            # role_vars = list(set(Data.where(
-            #     list(set(list(self.vars().keys()) + list(self.host_vars(host=host, default={}).keys()))),
-            #     lambda var_name: str(var_name).startswith('proxmox__'),
-            #     default=[]
-            # )))
             role_vars = list(set(Data.where(
                 list(self.host_vars(host=host, default={}).keys()),
                 lambda var_name: str(var_name).startswith('proxmox__'),
@@ -41,7 +36,6 @@ class Proxmox(RoleManager):
             )))
 
             cache.set(f'hosts.{host}.host', host)
-            # cache.set(f'hosts.{host}.role_vars', role_vars)
 
             for role_var in role_vars:
                 cfg_key = Str.chop_start(role_var, 'proxmox__')
@@ -53,6 +47,8 @@ class Proxmox(RoleManager):
                 
                 cache.set(f'hosts.{host}.cfg.{cfg_key}', self._template(cfg_val))
         
+        cache = self._validate_init(cache)
+
         cache.save()
     
     def finalise(self):
@@ -85,7 +81,7 @@ class Proxmox(RoleManager):
             repos = []
             if Validate.filled(node):
                 repos = self._pve_sh(method='get', endpoint=f'nodes/{node}/apt/repositories', extract='data')
-
+            
             self._cache.set(f'hosts.{host}.pve.node', node)
             self._cache.set(f'hosts.{host}.pve.cluster', cluster)
             self._cache.set(f'hosts.{host}.pve.version', version)
@@ -217,24 +213,71 @@ class Proxmox(RoleManager):
         
         return ret
     
-    def _node_validate(self, cache: Fluent):
-        # is_pve = cfg.contains('node_roles', 'pve')
+    def _validate_init(self, cache: Fluent)-> Fluent:
+        for host in self.play_batch():
+            cfg = Fluent(cache.get(f"hosts.{host}.cfg", {}))
+            is_pve = cfg.contains('node_roles', 'pve')
+
+            node_domain = str(cfg.get_filled('node_domain', '', type='str')).strip().strip('.').strip()
+            node_hostname = str(cfg.get_filled('node_hostname', '', type='str')).strip().strip('.').strip()
+            node_fqdn = node_hostname + ('.' + node_domain if Validate.filled(node_domain) else '')
+            cache.set(f"hosts.{host}.node.hostname", node_hostname)
+            cache.set(f"hosts.{host}.node.domain", node_domain)
+            cache.set(f"hosts.{host}.node.fqdn", node_fqdn)
+
+            if Validate.blank(node_hostname):
+                self._append(
+                    'ret.errors', 
+                    f'[{host}]: Missing pve node name'
+                )
+
+            if is_pve and cfg.filled('pve_cluster_inventory'):
+                cluster_name = cfg.get('pve_cluster_name')
+                if Validate.blank(cluster_name):
+                    self._append(
+                        'ret.errors', 
+                        f'[{host}]: Missing pve cluster name'
+                    )
+
+                cluster_initatitor = cfg.get('pve_cluster_initatitor')
+                if Validate.blank(cluster_initatitor) or cluster_initatitor not in self.inventory():
+                    self._append(
+                        'ret.errors', 
+                        f'[{host}]: Invalid pve cluster initatitor host'
+                    )
+
+                cluster_inventory = self._lookup(
+                    'ansible.builtin.inventory_hostnames', 
+                    cfg.get('pve_cluster_inventory')
+                )
+
+                cluster_missing = Data.difference(cluster_inventory, self.play_batch())
+                if len(cluster_missing) > 0:
+                    self._append(
+                        'ret.errors', 
+                        f'[{host}]: Pve cluster members [{', '. join(cluster_missing)}] are missing in the play'
+                    )
+                
+                invalid_cluster_name_hosts = []
+                for member in Data.difference(cluster_inventory, (cluster_missing + [host])):
+                    member_cluster_name = cache.get(f'hosts.{member}.cfg.pve_cluster_name')
+                    if member_cluster_name != cluster_name:
+                        invalid_cluster_name_hosts.append(member)
+                
+                if Validate.filled(invalid_cluster_name_hosts):
+                    self._append(
+                        'ret.errors', 
+                        f'[{host}]: Pve cluster members [{', '. join(invalid_cluster_name_hosts)}] have invalid cluster name defined'
+                    )
+
         
-        # if is_pve and cfg.filled('pve_cluster_inventory'):
-        #     cluster_inventory = self._lookup(
-        #         'ansible.builtin.inventory_hostnames', 
-        #         cfg.get('pve_cluster_inventory')
-        #     )
+        return cache
+    
+    @staticmethod
+    def _get_pve_cluster_validation_schema():
+        return {
 
-        #     if not Validate.contains(self.play_batch(), cluster_inventory, all=True):
-        #         cluster_missing = Data.difference(cluster_inventory, self.play_batch())
-        #         self._append(
-        #             'ret.errors', 
-        #             f'Missing pve cluster members [{', '. join(cluster_missing)}] for host [{host}]'
-        #         )
-        
-
-
+        }
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
