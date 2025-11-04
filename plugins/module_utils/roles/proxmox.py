@@ -1,4 +1,4 @@
-import re, json
+import re, json, base64
 from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
 from pydash import is_json
@@ -33,16 +33,17 @@ class Proxmox(RoleManager):
             self._init_main_host(host)
         
         self._init_validate_main()
+        self._init_main_pve_clusters()
         self._set('ret.hosts', Helper.copy(self._cache.get('hosts', {})))
 
         if self._filled('ret.errors'):
             self.finalise()
-            # self._init_prepare_main()
             
     def facts_host(self):
         host = self.host()
 
         self._facts_host_pve(host)
+        self._actions_host_pve_cluster(host)
     
     def finalise(self):
         self._set('ret.cache', self._cache.all())
@@ -203,6 +204,14 @@ class Proxmox(RoleManager):
         self._cache.set(f'hosts.{host}.node.is.pmg', 'pmg' in node_roles)
         self._cache.set(f'hosts.{host}.node.is.pbs', 'pbs' in node_roles)
         self._cache.set(f'hosts.{host}.node.is.ceph', 'ceph' in node_roles)
+    
+    def _init_main_pve_clusters(self)-> None:
+        for host in self.play_batch():
+            if not self._is_pve_cluster(host):
+                continue
+            
+            cluster_name = self._cache.get(f'hosts.{host}.cfg.')
+
 
     def _init_validate_main(self)-> None:
         for host in self.play_batch():
@@ -224,6 +233,7 @@ class Proxmox(RoleManager):
 
             if is_pve_cluster:
                 cluster_name = cfg.get('pve_cluster_name')
+                self._cache.set(f'hosts.{host}.node.pve.cluster.name', cluster_name)
                 if Validate.blank(cluster_name):
                     self._append(
                         'ret.errors', 
@@ -231,20 +241,31 @@ class Proxmox(RoleManager):
                     )
 
                 cluster_initatitor = cfg.get('pve_cluster_initatitor')
+                self._cache.set(f'hosts.{host}.node.pve.cluster.initatitor', cluster_initatitor)
                 if Validate.blank(cluster_initatitor) or cluster_initatitor not in self.inventory():
                     self._append(
                         'ret.errors', 
                         f'[{host}]: Invalid pve cluster initatitor host'
                     )
 
-                cluster_inventory = self._lookup(
-                    'ansible.builtin.inventory_hostnames', 
-                    cfg.get('pve_cluster_inventory')
-                )
+                cluster_inventory = cfg.get('pve_cluster_inventory')
+                self._cache.set(f'hosts.{host}.node.pve.cluster.inventory', cluster_inventory)
+                
+                cluster_hosts = []
+                if Validate.blank(cluster_inventory):
+                    self._append(
+                        'ret.errors', 
+                        f'[{host}]: Missing pve cluster inventory'
+                    )
+                else:
+                    cluster_hosts = self._lookup(
+                        'ansible.builtin.inventory_hostnames', 
+                        cfg.get('pve_cluster_inventory')
+                    )
+                
+                self._cache.set(f'hosts.{host}.node.pve.cluster.hosts', Helper.copy(cluster_hosts))
 
-                self._cache.set(f"hosts.{host}.node.pve.cluster.hosts", Helper.copy(cluster_inventory))
-
-                cluster_missing = Data.difference(cluster_inventory, self.play_batch())
+                cluster_missing = Data.difference(cluster_hosts, self.play_batch())
                 if len(cluster_missing) > 0:
                     self._append(
                         'ret.errors', 
@@ -252,7 +273,7 @@ class Proxmox(RoleManager):
                     )
                 
                 invalid_cluster_name_hosts = []
-                for member in Data.difference(cluster_inventory, (cluster_missing + [host])):
+                for member in Data.difference(cluster_hosts, (cluster_missing + [host])):
                     member_cluster_name = self._cache.get(f'hosts.{member}.cfg.pve_cluster_name')
                     if member_cluster_name != cluster_name:
                         invalid_cluster_name_hosts.append(member)
@@ -282,30 +303,7 @@ class Proxmox(RoleManager):
                             f'[{host}]: Pve cluster links [{','.join(invalid_cluster_links)}] are invalid IP(s)'
                         )
                 
-                self._cache.set(f"hosts.{host}.node.pve.cluster.links", Helper.copy(cluster_links))
-    
-    def _init_prepare_main(self)-> None:
-        play_hash = self._cache.get('play.id.hash')
-        for host in self.play_batch():
-            is_pve_cluster = is_pve_cluster = self._cache.get(f'hosts.{host}.node.is.pve_cluster')
-
-            if is_pve_cluster:
-                self._cache.append('actions', {
-                    '_meta': {
-                        'hash': play_hash,
-                        'module': 'ansible.builtin.user',
-                        'host': host,
-                    },
-                    'generate_ssh_key': True,
-                    'name': 'root',
-                    'force': False,
-                    'ssh_key_file': '.ssh/id_ed25519',
-                    'ssh_key_type': 'ed25519',
-                    'state': 'present',
-                    'ssh_key_comment': f'root@{self._cache.get(f"hosts.{host}.node.fqdn")}',
-                })
-
-        self._set('ret.actions', self._cache.get('actions', []))
+                self._cache.set(f'hosts.{host}.node.pve.cluster.links', Helper.copy(cluster_links))
     
     def _facts_host_pve(self, host: str)-> None:
         is_pve = self._cache.get(f'hosts.{host}.node.is.pve')
@@ -337,66 +335,91 @@ class Proxmox(RoleManager):
         is_pve_cluster = self._cache.get(f'hosts.{host}.node.is.pve_cluster')
         if not is_pve_cluster:
             return
-        
+    
+    def _actions_host_pve_cluster(self, host: str)-> None:
+        is_pve_cluster = self._cache.get(f'hosts.{host}.node.is.pve_cluster')
+        if not is_pve_cluster:
+            return
+
         play_hash = self._play_hash()
-        
         cluster_hosts = self._cache.get(f"hosts.{host}.node.pve.cluster.hosts", [])
-        cluster_links = self._cache.get(f"hosts.{host}.node.pve.cluster.links", [])
-        
-        host_key = self._exec_module(
-            module_name = 'ansible.builtin.slurp',
-            module_args = {
-                'src': '/etc/ssh/ssh_host_ed25519_key.pub'
-            },
-        )
-
-        host_key = Helper.b64_decode(Data.get(host_key, 'content')).strip()
-        host_key = re.sub(r'\\s+', ' ', host_key)
-        host_key = re.search(fr'{re.escape('ssh-ed25519')}\s(\S+)', host_key)
-        
-        if host_key:
-            host_key = host_key.group(1)
-        
-        self._cache.set(f"hosts.{host}.node.host.key", host_key)
-        
         for member in cluster_hosts:
-            auth_user_result = Data.first(
-                self.host_vars(member, 'auth__exec_user.results'),
-                lambda entry: Data.get(entry, 'item._meta.host') == member and Data.get(entry, 'item._meta.module') == 'ansible.builtin.user' and Data.get(entry, 'item._meta.hash') == play_hash,
-                default={}
-            )
-
-            if Validate.filled(auth_user_result):
+            self._resolve_host_ssh_keys(member)
+            member_fqdn = self._cache.get(f"hosts.{member}.node.fqdn", [])
+            member_pub_key = self._cache.get(f'hosts.{member}.node.pub_key')
+            member_host_key = self._cache.get(f'hosts.{member}.node.host_key')
+            
+            if Validate.filled(member_pub_key):
                 self._append('ret.actions', {
                     '_meta': {
                         'hash': play_hash,
                         'module': 'ansible.posix.authorized_key',
                         'host': host,
                     },
-                    'key': Data.get(auth_user_result, 'ssh_public_key'),
+                    '_module': {
+                        'become': True,
+                    },
+                    'comment': f'root@{member_fqdn}',
+                    'key': f'ssh-ed25519 {member_pub_key}',
                     'user': 'root',
                     'follow': True,
                     'state': 'present',
                 })
             
-            if Validate.filled(host_key):
+            if Validate.filled(member_host_key):
                 self._append('ret.actions', {
                     '_meta': {
                         'hash': play_hash,
-                        'module': 'ansible.posix.authorized_key',
+                        'module': 'ansible.builtin.known_hosts',
                         'host': host,
                     },
-                    'key': Data.get(auth_user_result, 'ssh_public_key'),
-                    'user': 'root',
-                    'follow': True,
+                    '_module': {
+                        'become': True,
+                    },
+                    'key': f'{member_fqdn} ssh-ed25519 {member_host_key}',
+                    'name': member_fqdn,
                     'state': 'present',
                 })
+
+    def _resolve_host_ssh_keys(self, host: str)-> None:
+        if self._cache.blank(f'hosts.{host}.node.pub_key'):
+            pub_key = self.host_vars(host, 'proxmox__exec_cluster_user_pam_root.ssh_public_key')
+            if Validate.filled(pub_key):
+                pub_key = re.sub(r'\\s+', ' ', pub_key)
+                pub_key = re.search(fr'{re.escape('ssh-ed25519')}\s(\S+)', pub_key)
+                if pub_key:
+                    pub_key = str(pub_key.group(1)).strip()
+            
+            self._cache.set(f'hosts.{host}.node.pub_key', pub_key)
+
+        if self._cache.blank(f'hosts.{host}.node.host_key'):
+            host_key = self.host_vars(host, 'proxmox__get_cluster_node_host_key.content')
+            if Validate.filled(host_key):
+                host_key = Helper.b64_decode(str(host_key).strip()).strip()
+                host_key = re.sub(r'\\s+', ' ', host_key)
+                host_key = re.search(fr'{re.escape('ssh-ed25519')}\s(\S+)', host_key)
+                if host_key:
+                    host_key = str(host_key.group(1)).strip()
+            
+            self._cache.set(f"hosts.{host}.node.host_key", host_key)
 
     def _prepare_host(self, host: str)-> None:
         return
 
     def _play_hash(self):
         return self._cache.get('play.id.hash')
+    
+    def _is_pve_cluster(self, host: str):
+        return Validate.truthy(self._cache.get(f'hosts.{host}.node.is.pve_cluster'))
+    
+    def _get_pve_cluster_hosts(self, host: str):
+        return self._cache.get(f'hosts.{host}.node.pve.cluster.hosts', [])
+
+    def _get_pve_cluster_name(self, host: str):
+        return self._cache.get(f'hosts.{host}.node.pve.cluster.name', '')
+
+    def _get_pve_cluster_links(self, host: str):
+        return self._cache.get(f'hosts.{host}.node.pve.cluster.links', [])
     
     @staticmethod
     def _get_pve_cluster_validation_schema():

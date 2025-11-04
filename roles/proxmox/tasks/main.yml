@@ -1,74 +1,37 @@
 ---
-- name: Initiate Proxmox Role
+- name: Include Proxmox Role Init Tasks
+  ansible.builtin.include_tasks:
+    file: init.yml
+  tags: always
+
+- name: Include PVE Cluster Deploy Prepare Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/prepare.yml
+  tags: pve::cluster::deploy
+
+- name: Build & Cache Proxmox Host Facts
   aybarsm.all.role_proxmox:
-    op: init
-  delegate_to: localhost
-  register: proxmox__init
-  run_once: true
+    op: facts_host
+    play: "{{ proxmox__init.result.play }}"
+  delegate_to: "{{ inventory_hostname }}"
+  register: proxmox__host
+  throttle: 1
   tags: always
 
-- name: Debug Validation Errors
-  ansible.builtin.debug:
-    msg: "{{ proxmox__init.result.errors }}"
-  when: proxmox__init.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always
-
-- name: Fail on Validation Error
-  ansible.builtin.fail:
-    msg: Promox initalise validation failed
-  when: proxmox__init.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always
-
-- name: Include Tasks to Configure Proxmox Cluster Root User
-  become: "{{ item._module.become | default(omit, true) }}"
-  ansible.builtin.user:
-    generate_ssh_key: true
-    name: root
-    force: false
-    ssh_key_file: .ssh/id_ed25519
-    ssh_key_type: ed25519
-    ssh_key_comment: "root@{{ proxmox__init.result.hosts[inventory_hostname].node.fqdn }}"
-    state: present
-  when: proxmox__init.result.hosts[inventory_hostname].node['is'].pve_cluster | default(false) is aybarsm.utils.truthy
-  register: proxmox__exec_cluster_user_pam_root
-  tags: pve_cluster
-
-- name: Retrieve Host Key for Proxmox Cluster
-  ansible.builtin.slurp:
-    src: /etc/ssh/ssh_host_ed25519_key.pub
-  when: proxmox__init.result.hosts[inventory_hostname].node['is'].pve_cluster | default(false) is aybarsm.utils.truthy
-  register: proxmox__get_cluster_node_host_key
-  tags: pve_cluster
-
-# - name: Build & Cache Proxmox Host Facts
-#   aybarsm.all.role_proxmox:
-#     op: facts_host
-#     play: "{{ proxmox__init.result.play }}"
-#   delegate_to: "{{ inventory_hostname }}"
-#   register: proxmox__host
-#   throttle: 1
-#   tags: always
-
-# - name: Include Tasks to Configure Proxmox Cluster PAM Authorized Keys
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.auth
-#     tasks_from: authorized_key.yml
-#   vars:
-#     __actions: "{{ proxmox__host.result.actions | default([]) }}"
-#     auth__authorized_key: "{{ __actions | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.posix.authorized_key') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
-#   when: auth__authorized_key is aybarsm.utils.filled
-#   tags: pve_cluster
+- name: Include PVE Cluster Deploy Implement Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/implement.yml
+  tags: pve::cluster::deploy
 
 # - name: Debug Host Facts
 #   ansible.builtin.debug:
 #     msg:
+#       # proxmox__exec_cluster_user_pam_root: "{{ proxmox__exec_cluster_user_pam_root }}"
+#       # proxmox__get_cluster_node_host_key: "{{ proxmox__get_cluster_node_host_key }}"
 #       # proxmox__init: "{{ proxmox__init | default('na') }}"
-#       proxmox__host: "{{ proxmox__host | default('na') }}"
+#       # proxmox__host: "{{ proxmox__host | default('na') }}"
 #       # auth__user: "{{ auth__user }}"
+#       proxmox__host.result.actions: "{{ proxmox__host.result.actions | default('na') }}"
 #   # when: proxmox__host.result.auth__exec_user | default({}) is aybarsm.utils.filled
 #   tags: always
 
@@ -81,13 +44,13 @@
   run_once: true
   tags: always
 
-# - name: Debug Main Facts
-#   ansible.builtin.debug:
-#     msg:
-#       # proxmox__init_actions: "{{ proxmox__init.result.actions | default([]) }}"
-#       # proxmox__init_errors: "{{ proxmox__init.result.errors | default([]) }}"
-#       proxmox__init: "{{ proxmox__init | default('na') }}"
-#       # proxmox__finalise: "{{ proxmox__finalise | default('na') }}"
-#   delegate_to: localhost
-#   run_once: true
-#   tags: always
+- name: Debug Main Facts
+  ansible.builtin.debug:
+    msg:
+      # proxmox__init_actions: "{{ proxmox__init.result.actions | default([]) }}"
+      # proxmox__init_errors: "{{ proxmox__init.result.errors | default([]) }}"
+      proxmox__init: "{{ proxmox__init | default('na') }}"
+      # proxmox__finalise: "{{ proxmox__finalise | default('na') }}"
+  delegate_to: localhost
+  run_once: true
+  tags: always

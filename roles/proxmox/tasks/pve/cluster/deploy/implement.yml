@@ -1,0 +1,20 @@
+---
+- name: Include Tasks to Configure Proxmox Cluster Root User Authorized Keys
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: authorized_key.yml
+  vars:
+    auth__authorized_key: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.posix.authorized_key') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
+    auth__no_log: true
+  when: auth__authorized_key is aybarsm.utils.filled
+  tags: always
+
+- name: Include Tasks to Configure Proxmox Cluster Root User Known Hosts
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: known_hosts.yml
+  vars:
+    auth__known_hosts: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.builtin.known_hosts') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
+    auth__no_log: true
+  when: auth__known_hosts is aybarsm.utils.filled
+  tags: always

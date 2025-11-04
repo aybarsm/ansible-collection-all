@@ -47,3 +47,4 @@
   register: auth__exec_user
   when: auth__user is aybarsm.utils.filled
   tags: always
+  no_log: "{{ auth__no_log is defined and auth__no_log is aybarsm.utils.truthy }}"

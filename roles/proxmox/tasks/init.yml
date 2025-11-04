@@ -1,11 +1,24 @@
 ---
-- name: Run ansible.builtin.user Module
-  become: "{{ item._module.become | default(omit, true) }}"
-  ansible.builtin.user:
-    name: root
-    generate_ssh_key: true
-    ssh_key_comment: "root@{{ proxmox__node_hostname + ('.' + proxmox__node_domain if proxmox__node_domain is aybarsm.utils.filled else '') }}"
-    ssh_key_file: .ssh/id_ed25519
-    ssh_key_type: ed25519
-  register: proxmox__exec_init_user_root
+- name: Initiate Proxmox Role
+  aybarsm.all.role_proxmox:
+    op: init
+  delegate_to: localhost
+  register: proxmox__init
+  run_once: true
+  tags: always
+
+- name: Debug Validation Errors
+  ansible.builtin.debug:
+    msg: "{{ proxmox__init.result.errors }}"
+  when: proxmox__init.result.errors | default([]) is aybarsm.utils.filled
+  delegate_to: localhost
+  run_once: true
+  tags: always
+
+- name: Fail on Validation Error
+  ansible.builtin.fail:
+    msg: Promox initalise validation failed
+  when: proxmox__init.result.errors | default([]) is aybarsm.utils.filled
+  delegate_to: localhost
+  run_once: true
   tags: always

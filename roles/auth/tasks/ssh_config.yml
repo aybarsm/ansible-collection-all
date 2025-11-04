@@ -24,6 +24,8 @@
     user: "{{ item.user | default(omit) }}"
     user_known_hosts_file: "{{ item.user_known_hosts_file | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+#  Ansible does not recognise run_once when its omitted and applies run_once always...
+#  run_once: "{{ item._module.run_once | default(omit, true) }}"
   loop: "{{ auth__ssh_config }}"
   when: auth__ssh_config | default([]) | length > 0
   register: auth__exec_ssh_config

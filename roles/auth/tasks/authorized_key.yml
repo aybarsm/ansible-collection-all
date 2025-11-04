@@ -17,3 +17,4 @@
   register: auth__exec_authorized_key
   when: auth__authorized_key is aybarsm.utils.filled
   tags: always
+  no_log: "{{ auth__no_log is defined and auth__no_log is aybarsm.utils.truthy }}"
