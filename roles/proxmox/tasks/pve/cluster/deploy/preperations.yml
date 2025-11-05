@@ -1,0 +1,30 @@
+---
+- name: Configure PVE Cluster Root User
+  become: true
+  ansible.builtin.user:
+    generate_ssh_key: true
+    name: root
+    force: false
+    ssh_key_file: .ssh/id_ed25519
+    ssh_key_type: ed25519
+    ssh_key_comment: "root@{{ proxmox__init.result.data.hosts[inventory_hostname].node.fqdn }}"
+    state: present
+  when: proxmox__init.result.data.hosts[inventory_hostname].is.pve_cluster
+  register: proxmox__exec_cluster_user_pam_root
+  tags: always
+
+- name: Retrieve Host Key File Content to Distribute Proxmox Cluster Nodes
+  become: true
+  ansible.builtin.slurp:
+    src: /etc/ssh/ssh_host_ed25519_key.pub
+  when: proxmox__init.result.data.hosts[inventory_hostname].is.pve_cluster
+  register: proxmox__get_cluster_node_host_key_file
+  tags: always
+
+- name: Retrieve Hosts File Content to Configure Proxmox Cluster Nodes
+  become: true
+  ansible.builtin.slurp:
+    src: /etc/hosts
+  when: proxmox__init.result.data.hosts[inventory_hostname].is.pve_cluster
+  register: proxmox__get_cluster_node_hosts_file
+  tags: always

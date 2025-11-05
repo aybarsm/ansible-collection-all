@@ -1,3 +1,4 @@
+import re
 from typing import Any, Mapping
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
@@ -11,10 +12,14 @@ class Network(RoleManager):
     def get_result(self, module = None):
         self._module = module
 
-        if self.is_op('interfaces_file'):
-            return self.interfaces_file()
-        else:
-            return {}
+        op_name = self.op('')
+        if Validate.has_method(self, op_name):
+            getattr(self, op_name)()
+
+        if self.is_cache_loaded():
+            self._cache.save()
+
+        return self._('ret', {})
     
     def interfaces_file(self):
         host = self.args('config.host')
@@ -32,7 +37,83 @@ class Network(RoleManager):
         self._append('ret', ['source /etc/network/interfaces.d/*', ''], extend=True)
 
         return {'content': '\n'.join(self._('ret', []))}
+
+    def hosts_file(self):
+        err_duplicates = self.args('config.error_on_duplicates', True)
+        meta = {'ips': [], 'names': []}
+        lines = []
+        for entry in self.args('config.hosts', []):
+                raw = Data.get(entry, 'raw', '')
+                if Validate.filled(raw):
+                    lines.append(raw)
+                    continue
+
+                ip = str(Data.get(entry, 'ip', '')).strip()
+                
+                if ip in meta['names']:
+                    if err_duplicates:
+                        raise ValueError(f'Duplicate value for [{ip}] IP in hosts file')
+                    else:
+                        continue
+
+                meta['ips'].append(ip)
+                ip_prefix = 'IPv' + ('4' if Validate.is_ip_v4(ip) else '6')
+                fqdn = str(Data.get(entry, 'fqdn', '')).strip()
+                hostname = str(Data.get(entry, 'hostname', '')).strip()
+
+                line = [ip]
+                
+                if Validate.filled(fqdn):
+                    if f'{ip_prefix}:{fqdn}' in meta['names']:
+                        if err_duplicates:
+                            raise ValueError(f'Duplicate value for {ip_prefix} [{fqdn}] FQDN in hosts file')
+                        else:
+                            continue
+                    meta['names'].append(f'{ip_prefix}:{fqdn}')
+                    line.append(fqdn)
+                    
+                
+                if Validate.filled(hostname):
+                    if f'{ip_prefix}:{hostname}' in meta['names']:
+                        if err_duplicates:
+                            raise ValueError(f'Duplicate value for {ip_prefix} [{hostname}] hostname in hosts file')
+                        else:
+                            continue
+                    meta['names'].append(f'{ip_prefix}:{hostname}')
+                    line.append(hostname)
+
+                lines.append(' '.join(line))
+        
+        lines.sort()
+
+        self._set('ret', Helper.copy(lines))
     
+    def parse_hosts_file(self):
+        content = self.args('config.content', '')
+        items = []
+
+        for line in iter(str(content).splitlines()):
+            normalised = re.sub(r'\s+', ' ', str(line).strip())
+            segments = list(normalised.split(maxsplit=2))
+            ip = Data.get(segments, '0')
+            fqdn = Data.get(segments, '1')
+            hostname = Data.get(segments, '2')
+
+            if not Validate.is_ip(ip) or not Validate.filled(fqdn):
+                items.append({'raw': line})
+                continue
+
+            item = {'ip': ip}
+            if Validate.filled(fqdn) and Validate.filled(hostname):
+                item['fqdn'] = fqdn
+                item['hostname'] = hostname
+            else:
+                item['hostname'] = fqdn
+            
+            items.append(Helper.copy(item))
+        
+        self._set('ret', Helper.copy(items))
+
     def _resolve_interfaces_dummy(self, host: str):
         ifaces = Helper.dictsort(Data.where(
             self._(f'facts.hosts.{host}.iface', {}),
@@ -142,6 +223,95 @@ class Network(RoleManager):
                         'facts_common': {'required': True, 'type': 'string'},
                     }}
                 }},
+            }
+        elif op == 'hosts_file':
+            ret = {
+                'config': {
+                    'required': True, 
+                    'type': 'dict', 
+                    'allow_unknown': True, 
+                    'schema': {
+                        'error_on_duplicates': {
+                            'required': False,
+                            'type': 'boolean',
+                            'default': True,
+                        },
+                        'hosts': {
+                            'required': True,
+                            'empty': False,
+                            'type': 'list',
+                            'schema': {
+                                'type': 'dict',
+                                'anyof': [
+                                    {
+                                        'schema': {
+                                            'raw': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                    {
+                                        'schema': {
+                                            'ip': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                                'ip': True,
+                                            },
+                                            'fqdn': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'hostname': {
+                                                'required': False,
+                                                'nullable': True,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                    {
+                                        'schema': {
+                                            'ip': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                                'ip': True,
+                                            },
+                                            'fqdn': {
+                                                'required': False,
+                                                'nullable': True,
+                                                'type': 'string',
+                                            },
+                                            'hostname': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                },
+            }
+        elif op == 'parse_hosts_file':
+            ret = {
+                'config': {
+                    'required': True, 
+                    'type': 'dict', 
+                    'allow_unknown': True, 
+                    'schema': {
+                        'content': {
+                            'required': True,
+                            'empty': False,
+                            'type': 'string',
+                        },
+                    },
+                },
             }
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')

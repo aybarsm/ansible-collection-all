@@ -1,0 +1,35 @@
+---
+- name: Initiate Proxmox Host
+  aybarsm.all.role_proxmox:
+    op: init_host
+    play: "{{ proxmox__init.result.data.play }}"
+  delegate_to: "{{ inventory_hostname }}"
+  register: proxmox__host
+  tags: always
+
+- name: Include PVE Cluster Deploy Preperation Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/preperations.yml
+  tags: pve::cluster::deploy
+
+- name: Build Proxmox Role Data
+  aybarsm.all.role_proxmox:
+    op: data_role
+  delegate_to: localhost
+  register: proxmox__data
+  run_once: true
+  tags: always
+
+- name: Include PVE Cluster Deploy Implement Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/implement.yml
+  tags: pve::cluster::deploy
+
+# - name: Set Proxmox Primary Role Host Facts
+#   ansible.builtin.set_fact:
+#     __proxmox_host: "{{ __proxmox_host }}"
+#     __proxmox_pve_cluster: "{{ __pve_cluster }}"
+#   vars:
+#     __proxmox_host: "{{ proxmox__init.result.data.hosts[inventory_hostname] }}"
+#     __pve_cluster: "{{ proxmox__init.result.data.pve.clusters[__proxmox_host.pve.cluster.name] if __proxmox_host.is.pve_cluster else {} }}"
+#   tags: always

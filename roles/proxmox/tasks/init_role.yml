@@ -1,7 +1,7 @@
 ---
 - name: Initiate Proxmox Role
   aybarsm.all.role_proxmox:
-    op: init
+    op: init_role
   delegate_to: localhost
   register: proxmox__init
   run_once: true

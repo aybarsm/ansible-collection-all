@@ -1,4 +1,18 @@
 ---
+- name: Implement SSH Client Configuration for PVE Cluster
+  become: true
+  ansible.builtin.blockinfile:
+    group: root
+    block: "{{ __proxmox_pve_cluster.ssh.config.content | join('\n') }}"
+    create: true
+    marker: "# {mark}: PVE Cluster SSH Client Configuration (managed by ansible)"
+    mode: '0644'
+    owner: root
+    path: /root/.ssh/config
+  when: __proxmox_host.is.pve_cluster
+  register: proxmox__exec_cluster_ssh_config
+  tags: always
+
 - name: Include Tasks to Configure Proxmox Cluster Root User Authorized Keys
   ansible.builtin.include_role:
     name: aybarsm.all.auth
@@ -6,7 +20,9 @@
   vars:
     auth__authorized_key: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.posix.authorized_key') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
     auth__no_log: true
-  when: auth__authorized_key is aybarsm.utils.filled
+  when:
+    - __proxmox_host.is.pve_cluster
+    - auth__authorized_key is aybarsm.utils.filled
   tags: always
 
 - name: Include Tasks to Configure Proxmox Cluster Root User Known Hosts
@@ -16,5 +32,7 @@
   vars:
     auth__known_hosts: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.builtin.known_hosts') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
     auth__no_log: true
-  when: auth__known_hosts is aybarsm.utils.filled
+  when:
+    - __proxmox_host.is.pve_cluster
+    - auth__known_hosts is aybarsm.utils.filled
   tags: always

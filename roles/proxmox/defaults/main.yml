@@ -1,6 +1,7 @@
 ---
 proxmox__node_hostname: ~
 proxmox__node_domain: ~
+proxmox__node_ssh_port: 22
 proxmox__node_roles: []
 
 proxmox__pve_certificate_chain: ~
@@ -11,6 +12,7 @@ proxmox__pve_cluster_inventory: ~
 proxmox__pve_cluster_name: ~
 proxmox__pve_cluster_initatitor: ~
 proxmox__pve_cluster_links: []
+proxmox__pve_cluster_link_primary: ~
 
 proxmox__url_repo_enterprise: https://enterprise.proxmox.com/debian
 proxmox__url_repo_no_subscription: http://download.proxmox.com/debian
