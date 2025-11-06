@@ -1,16 +1,28 @@
-from typing import Any
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
 
-class InitiateRole():
+class RoleInit:
+    _CONF = {
+        'default_role_cfg': ['node_ssh_port', 'enterprise']
+    }
+
     def __init__(self, role: Proxmox):
         self.role = role
 
     def run(self):
-        play = Helper.play_meta(self.role.vars(), make_cache=True)
-        self.role.set_cache(Cache.load(play['cache_file']))
-        self.role._meta_set('conf.cache.loaded', True)
+        self.role.set_cache(Fluent({'play': Helper.play_meta(self.role.vars())}))
+        self._resolve_role_vars()
 
+        for host in self.role.play_batch():
+            self._resolve_host_role_vars(host)
+            self._resolve_host_cfg(host)
+        
+        for host in self.role.play_batch():
+            self._validate_host_cfg(host)
+        
+        self.role._set('ret', Helper.copy(self.role.cache.all()))
+    
+    def _resolve_role_vars(self) -> None:
         role_vars = list(set(Data.where(
             list(self.role.vars(default={}).keys()),
             lambda var_name: str(var_name).startswith('proxmox__'),
@@ -21,19 +33,6 @@ class InitiateRole():
             cfg_key = Str.chop_start(role_var, 'proxmox__')
             
             self.role.cache.set(f'role.cfg.{cfg_key}', self.role._template(self.role.vars(role_var)))
-
-        for host in self.role.play_batch():
-            self._resolve_host_role_vars(host)
-            self._resolve_host_cfg(host)
-        
-        for host in self.role.play_batch():
-            self._validate_host_cfg(host)
-        
-        self._resolve_pve_clusters()
-        self.role._set('ret.data', Helper.copy(self.role.cache.all()))
-
-        if self.role._filled('ret.errors'):
-            self.role.finalise()
     
     def _resolve_host_role_vars(self, host: str)-> None:
         host_role_vars = list(set(Data.where(
@@ -53,7 +52,7 @@ class InitiateRole():
             self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', self.role._template(cfg_val))
         
         for cfg_key, cfg_val in self.role.cache.get('role.cfg', {}).items():
-            if self.role.cache.has(f'hosts.{host}.cfg.{cfg_key}') or cfg_key not in self.role._CONF['default_role_cfg']:
+            if self.role.cache.has(f'hosts.{host}.cfg.{cfg_key}') or cfg_key not in self._CONF['default_role_cfg']:
                 continue
 
             self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', Helper.copy(cfg_val))

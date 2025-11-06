@@ -1,7 +1,7 @@
 ---
 - name: Initiate Proxmox Role
   aybarsm.all.role_proxmox:
-    op: init_role
+    op: role_init
   delegate_to: localhost
   register: proxmox__init
   run_once: true
@@ -17,7 +17,7 @@
 
 - name: Fail on Validation Error
   ansible.builtin.fail:
-    msg: Promox initalise validation failed
+    msg: Promox initalisation validation failed
   when: proxmox__init.result.errors | default([]) is aybarsm.utils.filled
   delegate_to: localhost
   run_once: true

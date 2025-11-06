@@ -1,43 +1,50 @@
 ---
 - name: Include Proxmox Role Init Tasks
   ansible.builtin.include_tasks:
-    file: init_role.yml
+    file: role_init.yml
   tags: always
-
-# - name: Include Proxmox Host Init Tasks
-#   ansible.builtin.include_tasks:
-#     file: init_host.yml
-#   tags: always
-
-# - name: Debug Host Facts
-#   ansible.builtin.debug:
-#     msg:
-#       # hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
-#       # proxmox__exec_cluster_user_pam_root: "{{ proxmox__exec_cluster_user_pam_root }}"
-#       # proxmox__get_cluster_node_host_key: "{{ proxmox__get_cluster_node_host_key }}"
-#       # proxmox__init: "{{ proxmox__init | default('na') }}"
-#       proxmox__host: "{{ proxmox__host | default('na') }}"
-#       # auth__user: "{{ auth__user }}"
-#       # proxmox__host.result.actions: "{{ proxmox__host.result.actions | default('na') }}"
-#   # when: proxmox__host.result.auth__exec_user | default({}) is aybarsm.utils.filled
-#   tags: always
-
-- name: Finalise Proxmox Role
-  aybarsm.all.role_proxmox:
-    op: finalise_role
-    play: "{{ proxmox__init.result.data.play }}"
-  delegate_to: localhost
-  register: proxmox__finalise
   run_once: true
+
+- name: Include Proxmox Host Init Tasks
+  ansible.builtin.include_tasks:
+    file: host_init.yml
   tags: always
 
-- name: Debug Main Facts
+- name: Debug Host Facts
   ansible.builtin.debug:
     msg:
-      # proxmox__init_actions: "{{ proxmox__init.result.actions | default([]) }}"
-      # proxmox__init_errors: "{{ proxmox__init.result.errors | default([]) }}"
+      # proxmox__init_play: "{{ proxmox__init.result.play | default('na') }}"
+      # hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
+      # proxmox__exec_cluster_user_pam_root: "{{ proxmox__exec_cluster_user_pam_root }}"
+      # proxmox__get_cluster_node_host_key: "{{ proxmox__get_cluster_node_host_key }}"
       # proxmox__init: "{{ proxmox__init | default('na') }}"
-      # proxmox__finalise: "{{ proxmox__finalise | default('na') }}"
-  delegate_to: localhost
-  run_once: true
+      proxmox__host: "{{ proxmox__host | default('na') }}"
+      # auth__user: "{{ auth__user }}"
+      # proxmox__host.result.actions: "{{ proxmox__host.result.actions | default('na') }}"
+      # proxmox__cache_host: "{{ proxmox__cache.result.hosts[inventory_hostname] | default('na') }}"
+      # proxmox__cache: "{{ proxmox__cache | default('na') }}"
+      # proxmox__host_pve: "{{ proxmox__host_pve | default('na') }}"
+  # when: proxmox__host.result.auth__exec_user | default({}) is aybarsm.utils.filled
   tags: always
+  # run_once: true
+  # when: inventory_hostname == 'pve1'
+
+# - name: Finalise Proxmox Role
+#   aybarsm.all.role_proxmox:
+#     op: finalise_role
+#     play: "{{ proxmox__init.result.data.play }}"
+#   delegate_to: localhost
+#   register: proxmox__finalise
+#   run_once: true
+#   tags: always
+
+# - name: Debug Main Facts
+#   ansible.builtin.debug:
+#     msg:
+#       # proxmox__init_actions: "{{ proxmox__init.result.actions | default([]) }}"
+#       # proxmox__init_errors: "{{ proxmox__init.result.errors | default([]) }}"
+#       # proxmox__init: "{{ proxmox__init | default('na') }}"
+#       # proxmox__finalise: "{{ proxmox__finalise | default('na') }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
