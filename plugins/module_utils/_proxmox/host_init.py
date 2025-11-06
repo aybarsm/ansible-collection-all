@@ -25,37 +25,32 @@ class HostInit:
         )
 
         node = Data.get(local, 'name')
-        channel = Channel.make(**{'action_module': self.role._module, 'poll': 2.5})
-        Helper.dump(channel.action_module)
+        channel = Channel.make(**{'manager': self.role, 'poll': 1})
 
-        # pve_sh_kwargs = {
-        #     'method': 'get',
-        #     'endpoint': None,
-        #     'wrap_async': True,
-        #     '_meta': {
-        #         'job': {
-        #             'alias': None
-        #         }
-        #     }
-        # }
+        pve_sh_kwargs = {
+            'method': 'get',
+            'endpoint': None,
+            'wrap_async': True,
+        }
 
-        # for ep in ['version', 'nodes']:
-        #     kwargs = pve_sh_kwargs.copy()
-        #     kwargs['endpoint'] = ep
-        #     kwargs['_meta']['job']['alias'] = ep
-        #     channel.jobs.append(lambda: self.role._pve_sh(**kwargs))
+        for ep in ['version', 'nodes']:
+            kwargs = pve_sh_kwargs.copy()
+            kwargs['endpoint'] = ep
+            callback = lambda job_id, chan_: self.role._pve_sh(**kwargs)
+            callback.__alias__ = ep
+            channel.jobs.append(callback)
 
-        # if Validate.filled(node):
-        #     kwargs = pve_sh_kwargs.copy()
-        #     kwargs['endpoint'] = f'nodes/{node}/apt/repositories'
-        #     kwargs['_meta']['job']['alias'] = 'repos'
-        #     channel.jobs.append(lambda: self.role._pve_sh(**kwargs))
+        if Validate.filled(node):
+            kwargs = pve_sh_kwargs.copy()
+            kwargs['endpoint'] = f'nodes/{node}/apt/repositories'
+            callback = lambda job_id, chan_: self.role._pve_sh(**kwargs)
+            callback.__alias__ = 'repos'
+            channel.jobs.append(callback)
         
-        # channel.wait()
+        channel.wait()
 
-        # self.role._set('ret.pve.node', node)
-        # self.role._set('ret.pve.cluster', cluster)
-        # self.role._set('ret.pve.version', channel.data.get('result.version.data', {}))
-        # self.role._set('ret.pve.nodes', channel.data.get('result.nodes.data', []))
-        # self.role._set('ret.pve.repos', channel.data.get('result.repos.data', []))
-        # self.role._set('ret.pve.channel.data', channel.data.all())
+        self.role._set('ret.pve.node', node)
+        self.role._set('ret.pve.cluster', cluster)
+        self.role._set('ret.pve.version', channel.data.get('result.version.data', {}))
+        self.role._set('ret.pve.nodes', channel.data.get('result.nodes.data', []))
+        self.role._set('ret.pve.repos', channel.data.get('result.repos.data', []))

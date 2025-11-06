@@ -1,6 +1,7 @@
 import re, json, base64
 from typing import Any, Mapping, Optional
 from ansible.errors import AnsibleActionFail
+from ansible.playbook.task import ActionBase
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Validate, Fluent, Helper
 
@@ -8,8 +9,8 @@ class Proxmox(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}):
         super().__init__(args, vars)
 
-    def get_result(self, module = None):
-        self._module = module
+    def get_result(self, module: ActionBase):
+        self.set_action_module(module)
 
         op_name = self.op('')
         if Validate.has_method(self, op_name):
@@ -37,6 +38,7 @@ class Proxmox(RoleManager):
         }
 
         exec_args = Data.combine(kwargs, exec_args, recursive=True)
+        
         ret = self._exec_module(**exec_args)
 
         if Validate.filled(extract):

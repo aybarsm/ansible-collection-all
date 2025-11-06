@@ -5,13 +5,11 @@
   delegate_to: "{{ inventory_hostname }}"
   register: proxmox__host
   tags: always
-  # async: 60
-  # poll: 0
 
-# - name: Include PVE Cluster Deploy Preparation Tasks
-#   ansible.builtin.include_tasks:
-#     file: pve/cluster/deploy/prepare.yml
-#   tags: pve::cluster::deploy
+- name: Include PVE Cluster Deploy Preparation Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/prepare.yml
+  tags: pve::cluster::deploy
 
 # - name: Build Proxmox Role Cache
 #   aybarsm.all.role_proxmox:

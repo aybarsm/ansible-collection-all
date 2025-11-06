@@ -10,24 +10,24 @@
     file: host_init.yml
   tags: always
 
-- name: Debug Host Facts
-  ansible.builtin.debug:
-    msg:
-      # proxmox__init_play: "{{ proxmox__init.result.play | default('na') }}"
-      # hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
-      # proxmox__exec_cluster_user_pam_root: "{{ proxmox__exec_cluster_user_pam_root }}"
-      # proxmox__get_cluster_node_host_key: "{{ proxmox__get_cluster_node_host_key }}"
-      # proxmox__init: "{{ proxmox__init | default('na') }}"
-      proxmox__host: "{{ proxmox__host | default('na') }}"
-      # auth__user: "{{ auth__user }}"
-      # proxmox__host.result.actions: "{{ proxmox__host.result.actions | default('na') }}"
-      # proxmox__cache_host: "{{ proxmox__cache.result.hosts[inventory_hostname] | default('na') }}"
-      # proxmox__cache: "{{ proxmox__cache | default('na') }}"
-      # proxmox__host_pve: "{{ proxmox__host_pve | default('na') }}"
-  # when: proxmox__host.result.auth__exec_user | default({}) is aybarsm.utils.filled
-  tags: always
-  # run_once: true
-  # when: inventory_hostname == 'pve1'
+# - name: Debug Host Facts
+#   ansible.builtin.debug:
+#     msg:
+#       # proxmox__init_play: "{{ proxmox__init.result.play | default('na') }}"
+#       # hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
+#       # proxmox__exec_cluster_user_pam_root: "{{ proxmox__exec_cluster_user_pam_root }}"
+#       # proxmox__get_cluster_node_host_key: "{{ proxmox__get_cluster_node_host_key }}"
+#       # proxmox__init: "{{ proxmox__init | default('na') }}"
+#       proxmox__host: "{{ proxmox__host | default('na') }}"
+#       # auth__user: "{{ auth__user }}"
+#       # proxmox__host.result.actions: "{{ proxmox__host.result.actions | default('na') }}"
+#       # proxmox__cache_host: "{{ proxmox__cache.result.hosts[inventory_hostname] | default('na') }}"
+#       # proxmox__cache: "{{ proxmox__cache | default('na') }}"
+#       # proxmox__host_pve: "{{ proxmox__host_pve | default('na') }}"
+#   # when: proxmox__host.result.auth__exec_user | default({}) is aybarsm.utils.filled
+#   tags: always
+#   # run_once: true
+#   # when: inventory_hostname == 'pve1'
 
 # - name: Finalise Proxmox Role
 #   aybarsm.all.role_proxmox:
