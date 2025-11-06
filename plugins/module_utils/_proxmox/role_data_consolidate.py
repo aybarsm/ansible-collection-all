@@ -2,12 +2,15 @@ import re
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
 
-class RoleCache:
+class RoleDataConsolidate:
     def __init__(self, role: Proxmox):
         self.role = role
 
     def run(self):
-        self.role.set_cache(Fluent(self.role.vars('proxmox__init.result', {})))
+        self.role.set_cache(Fluent(self.role.vars('proxmox__data.result', {})))
+        # cache_path = self.role.cache.get('play.cache_file')
+        # self.role.cache.on_save = lambda data: Helper.json_save(data, cache_path, overwrite=True)
+        # self.role._meta_set('conf.cache.loaded', True)
         
         for host in self.role.play_batch():
             self._combine_host_data(host)
@@ -78,46 +81,46 @@ class RoleCache:
 
             self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', Helper.copy(ssh_config_content))
     
-    def _actions_host_pve_cluster(self, host: str)-> None:
-        if not self._is(host, 'pve_cluster'):
-            return
+    # def _actions_host_pve_cluster(self, host: str)-> None:
+    #     if not self._is(host, 'pve_cluster'):
+    #         return
 
-        play_hash = self._play_hash()
-        cluster_hosts = self.cache.get(f"hosts.{host}.pve.cluster.hosts", [])
-        for member in cluster_hosts:
-            self._resolve_host_preparations(member)
-            member_fqdn = self.cache.get(f"hosts.{member}.node.fqdn", [])
-            member_pub_key = self.cache.get(f'hosts.{member}.node.pub_key')
-            member_host_key = self.cache.get(f'hosts.{member}.node.host_key')
+    #     play_hash = self._play_hash()
+    #     cluster_hosts = self.cache.get(f"hosts.{host}.pve.cluster.hosts", [])
+    #     for member in cluster_hosts:
+    #         self._resolve_host_preparations(member)
+    #         member_fqdn = self.cache.get(f"hosts.{member}.node.fqdn", [])
+    #         member_pub_key = self.cache.get(f'hosts.{member}.node.pub_key')
+    #         member_host_key = self.cache.get(f'hosts.{member}.node.host_key')
             
-            if Validate.filled(member_pub_key):
-                self._append('ret.actions', {
-                    '_meta': {
-                        'hash': play_hash,
-                        'module': 'ansible.posix.authorized_key',
-                        'host': host,
-                    },
-                    '_module': {
-                        'become': True,
-                    },
-                    'comment': f'root@{member_fqdn}',
-                    'key': f'ssh-ed25519 {member_pub_key}',
-                    'user': 'root',
-                    'follow': True,
-                    'state': 'present',
-                })
+    #         if Validate.filled(member_pub_key):
+    #             self._append('ret.actions', {
+    #                 '_meta': {
+    #                     'hash': play_hash,
+    #                     'module': 'ansible.posix.authorized_key',
+    #                     'host': host,
+    #                 },
+    #                 '_module': {
+    #                     'become': True,
+    #                 },
+    #                 'comment': f'root@{member_fqdn}',
+    #                 'key': f'ssh-ed25519 {member_pub_key}',
+    #                 'user': 'root',
+    #                 'follow': True,
+    #                 'state': 'present',
+    #             })
             
-            if Validate.filled(member_host_key):
-                self._append('ret.actions', {
-                    '_meta': {
-                        'hash': play_hash,
-                        'module': 'ansible.builtin.known_hosts',
-                        'host': host,
-                    },
-                    '_module': {
-                        'become': True,
-                    },
-                    'key': f'{member_fqdn} ssh-ed25519 {member_host_key}',
-                    'name': member_fqdn,
-                    'state': 'present',
-                })
+    #         if Validate.filled(member_host_key):
+    #             self._append('ret.actions', {
+    #                 '_meta': {
+    #                     'hash': play_hash,
+    #                     'module': 'ansible.builtin.known_hosts',
+    #                     'host': host,
+    #                 },
+    #                 '_module': {
+    #                     'become': True,
+    #                 },
+    #                 'key': f'{member_fqdn} ssh-ed25519 {member_host_key}',
+    #                 'name': member_fqdn,
+    #                 'state': 'present',
+    #             })

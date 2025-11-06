@@ -8,35 +8,38 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.channel import Chann
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
+        ret = {}
         action = Proxmox(self._task.args.copy(), task_vars) #type: ignore
         action.set_action_module(self)
 
-        host = Data.get(task_vars, 'inventory_hostname')
-        channel = Channel.make(**{'manager': action, 'poll': 2.5})
+        ret = action._pve_sh_new('get', 'version')
 
-        pve_sh_kwargs = {
-            'method': 'get',
-            'endpoint': None,
-            'wrap_async': True,
-        }
+        # host = Data.get(task_vars, 'inventory_hostname')
+        # channel = Channel.make(**{'manager': action, 'poll': 2.5})
 
-        for job, ep in {'cluster': 'cluster/status', 'version': 'version', 'nodes': 'nodes'}.items():
-            kwargs = pve_sh_kwargs.copy()
-            kwargs['endpoint'] = ep
-            callback = lambda job_id, chan_: action._pve_sh(**kwargs)
-            callback.__alias__ = job
-            channel.jobs.append(callback)
+        # pve_sh_kwargs = {
+        #     'method': 'get',
+        #     'endpoint': None,
+        #     'wrap_async': True,
+        # }
+
+        # for job, ep in {'cluster': 'cluster/status', 'version': 'version', 'nodes': 'nodes'}.items():
+        #     kwargs = pve_sh_kwargs.copy()
+        #     kwargs['endpoint'] = ep
+        #     callback = lambda job_id, chan_: action._pve_sh(**kwargs)
+        #     callback.__alias__ = job
+        #     channel.jobs.append(callback)
         
-        channel.wait()
+        # channel.wait()
 
-        dump = {
-            'host': host,
-            'channel.data': channel.data.all(),
-            # 'channel.on_start': channel.on_start,
-            # 'channel.on_status': channel.on_status,
-            # 'channel.on_complete': channel.on_complete,
-        }
+        # dump = {
+        #     'host': host,
+        #     'channel.data': channel.data.all(),
+        #     # 'channel.on_start': channel.on_start,
+        #     # 'channel.on_status': channel.on_status,
+        #     # 'channel.on_complete': channel.on_complete,
+        # }
 
-        Helper.dump(dump)
+        # Helper.dump(dump)
 
-        return {'result': 'ok'}
+        return {'result': ret}

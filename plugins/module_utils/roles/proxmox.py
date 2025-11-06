@@ -21,30 +21,39 @@ class Proxmox(RoleManager):
 
         return self._('ret', {})
 
-    def role_init(self):
-        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_init import RoleInit
-        RoleInit(self).run()
+    def role_data_init(self):
+        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_init import RoleDataInit
+        RoleDataInit(self).run()
             
-    def host_init(self):
-        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.host_init import HostInit
-        HostInit(self).run()
+    def host_data_init(self):
+        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.host_data_init import HostDataInit
+        HostDataInit(self).run()
+    
+    def role_data_consolidate(self):
+        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_consolidate import RoleDataConsolidate
+        RoleDataConsolidate(self).run()
 
-    def _pve_sh(self, **kwargs):
-        extract = kwargs.pop('extract', '')
-
-        exec_args = {
-            'module_name': 'aybarsm.utils.pve_sh',
-            'module_args': Data.pop(kwargs, 'method', 'endpoint', 'args'),
-        }
-
-        exec_args = Data.combine(kwargs, exec_args, recursive=True)
+    def _pve_sh(self, method: str, endpoint: str, options: str = ''):
+        method = method.strip().lower()
+        if method not in ['create', 'delete', 'get', 'ls', 'set', 'usage']:
+            raise ValueError(f'Invalid pvesh method [{method}]')
         
-        ret = self._exec_module(**exec_args)
+        endpoint = '/' + str(endpoint).strip().strip('/')
 
-        if Validate.filled(extract):
-            return Data.get(ret, extract)
+        cmd = f'pvesh {method} {endpoint} --output-format=json'
+        if Validate.filled(options):
+           cmd += f' {options.strip()}'
+
+        ret = self._exec_cmd(cmd) #type: ignore
         
-        return ret
+        if ret.get('rc', 1) != 0:
+            raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: {ret.get('stderr', '')}')
+        
+        ret = str(ret['stdout']).strip()
+        if not Validate.is_json_string(ret):
+            raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: Invalid json string: {ret}')
+        
+        return json.loads(ret)
 
     def _play_hash(self):
         return self.cache.get('play.id.hash')
@@ -99,7 +108,7 @@ class Proxmox(RoleManager):
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
-        if op in ['role_init', 'host_init', 'role_cache', 'debug']:
+        if op in ['role_data_init', 'host_data_init', 'role_data_consolidate']:
             ret = {}
         else:
             raise AnsibleActionFail(f'Unknown operation: {op}')
