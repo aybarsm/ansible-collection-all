@@ -35,4 +35,4 @@
   when: crypto__openssh_cert | default([]) | length > 0
   register: crypto__exec_openssh_cert
   tags: always
-  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"
+  no_log: "{{ (item._module.no_log is defined and item._module.no_log is aybarsm.utils.truthy) or (crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy) }}"

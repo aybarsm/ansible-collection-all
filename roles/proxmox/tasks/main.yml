@@ -1,11 +1,21 @@
 ---
 - name: Initiate Proxmox Role Data
+  become: false
   aybarsm.all.role_proxmox:
     op: role_data_init
-  delegate_to: localhost
   register: proxmox__data
+  delegate_to: localhost
   run_once: true
   tags: always
+
+# - name: Debug Host Facts
+#   ansible.builtin.debug:
+#     msg:
+#       # proxmox__data: "{{ proxmox__data | default('na') }}"
+#       proxmox__data.errors: "{{ proxmox__data.reult.errors | default('na') }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always
 
 - name: Debug Validation Errors
   ansible.builtin.debug:
@@ -23,19 +33,21 @@
   run_once: true
   tags: always
 
+- name: Include PVE Cluster Deploy Preparation Tasks
+  ansible.builtin.include_tasks:
+    file: pve/cluster/deploy/prepare.yml
+  tags: pve::cluster::deploy
+
 - name: Initiate Proxmox Host Data
+  become: true
   aybarsm.all.role_proxmox:
     op: host_data_init
   delegate_to: "{{ inventory_hostname }}"
   register: proxmox__host_data
   tags: always
 
-- name: Include PVE Cluster Deploy Preparation Tasks
-  ansible.builtin.include_tasks:
-    file: pve/cluster/deploy/prepare.yml
-  tags: pve::cluster::deploy
-
 - name: Consolidate Proxmox Role Data
+  become: false
   aybarsm.all.role_proxmox:
     op: role_data_consolidate
   delegate_to: localhost
@@ -43,7 +55,45 @@
   run_once: true
   tags: always
 
-- name: Include PVE Cluster Deploy Implement Tasks
+- name: Set Proxmox Host Facts
+  ansible.builtin.set_fact:
+    __proxmox_play: "{{ proxmox__data.result.play }}"
+    __proxmox_host: "{{ __proxmox_host }}"
+    __pve_cluster_name: "{{ __pve_cluster_name }}"
+    __pve_cluster: "{{ __pve_cluster }}"
+  vars:
+    __proxmox_host: "{{ proxmox__data.result.hosts[inventory_hostname] | default({}) }}"
+    __is_pve_cluster: "{{ __proxmox_host.is.pve_cluster | default(false) }}"
+    __pve_cluster_name: "{{ __proxmox_host.pve.cluster.name if __is_pve_cluster else none }}"
+    __pve_cluster: "{{ proxmox__data.result.pve.clusters[__pve_cluster_name] if __is_pve_cluster else {} }}"
+  tags: always
+
+- name: Include Node Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy.yml
+  tags: deploy, pve::deploy, pve::cluster::deploy
+
+# - name: Debug Host Facts
+#   ansible.builtin.debug:
+#     msg:
+#       # __proxmox_host.actions: "{{ __proxmox_host.actions | default('na') }}"
+#       # __proxmox_host.pve.info.certs: "{{ __proxmox_host.pve.info.certs | default('na') }}"
+#       # __proxmox_host.pve.cert: "{{ __proxmox_host.pve.cert | default('na') }}"
+#       # __proxmox_host.pve: "{{ __proxmox_host.pve | default('na') }}"
+#       # __pve_cluster: "{{ __pve_cluster | default('na') }}"
+#       # __proxmox_host: "{{ __proxmox_host | default('na') }}"
+#       # __proxmox_host.pve.cluster.hosts_file: "{{ __proxmox_host.pve.cluster.hosts_file | default('na') }}"
+#       # __proxmox_host.node.hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
+#       __proxmox_host._meta: "{{ __proxmox_host._meta | default('na') }}"
+#   tags: always
+#   # when: inventory_hostname in ['pve1', 'pve7']
+
+- name: Include PVE Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: pve/deploy.yml
+  tags: pve::deploy
+
+- name: Include PVE Cluster Deploy Implementation Tasks
   ansible.builtin.include_tasks:
     file: pve/cluster/deploy/implement.yml
   tags: pve::cluster::deploy
@@ -60,7 +110,8 @@
 # - name: Debug Main Facts
 #   ansible.builtin.debug:
 #     msg:
-#       # proxmox__data: "{{ proxmox__data | default('na') }}"
+#       # proxmox__data.play.tags: "{{ proxmox__data.result.play.tags | default('na') }}"
+#       proxmox__data.pve.clusters: "{{ proxmox__data.result.pve.clusters | default('na') }}"
 #   delegate_to: localhost
 #   run_once: true
 #   tags: always

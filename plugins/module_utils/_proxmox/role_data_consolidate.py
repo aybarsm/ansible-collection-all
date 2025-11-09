@@ -8,27 +8,97 @@ class RoleDataConsolidate:
 
     def run(self):
         self.role.set_cache(Fluent(self.role.vars('proxmox__data.result', {})))
-        # cache_path = self.role.cache.get('play.cache_file')
-        # self.role.cache.on_save = lambda data: Helper.json_save(data, cache_path, overwrite=True)
-        # self.role._meta_set('conf.cache.loaded', True)
         
         for host in self.role.play_batch():
-            self._combine_host_data(host)
-        #     self._resolve_pve_cluster_preparations(host)
+            self._resolve_host_data(host)
+            self._resolve_pve_deployment(host)
+            self._resolve_pve_cluster_preparations(host)
 
         # self._resolve_pve_clusters()
         self.role._set('ret', Helper.copy(self.role.cache.all()))
     
-    def _combine_host_data(self, host: str)-> None:
+    def _resolve_host_data(self, host: str)-> None:
         host_cache = self.role.cache.get(f'hosts.{host}', {})
-        host_data = self.role.host_vars(host=host, key='proxmox__host.result', default={})
+        host_data = self.role.host_vars(host=host, key='proxmox__host_data.result', default={})
+        
         self.role.cache.set(
             f'hosts.{host}',
             Data.combine(host_data, host_cache, recursive=True, list_merge='prepend_rp')
         )
+
+        self.role.cache.set(f'hosts.{host}.actions', [])
+    
+    def _resolve_pve_deployment(self, host: str)-> None:
+        self._resolve_pve_cert_actions(host)
+
+    def _resolve_pve_cert_actions(self, host: str)-> None:
+        if not self.role._has(host, 'pve.cert.actions'):
+            return
+        
+        fingerprints = list(self.role._get_pve(host, 'cert.fingerprints', {}).values())
+        if Validate.blank(fingerprints):
+            return
+        
+        fingerprints = Data.map(fingerprints, lambda entry: str(entry).lower())
+        not_before = self.role._get_pve(host, 'cert.not_before')
+        not_after = self.role._get_pve(host, 'cert.not_after')
+        certs = self.role._get_pve(host, 'info.certs', [])
+        cert = Data.first(
+            certs, 
+            lambda entry: str(entry['fingerprint']).lower() in fingerprints and entry['notbefore'] == not_before and entry['notafter'] == not_after,
+            default = {}
+        )
+
+        if Validate.blank(cert):
+            action_kwargs = {
+                '_meta': {
+                    'segment': 'pve::deploy',
+                    'priority': 25,
+                },
+                '_module': {
+                    'no_log': True,
+                },
+                'method': 'create',
+                'endpoint': 'nodes/{node}/certificates/custom',
+                'args': [
+                    f'certificates "{self.role._get_cfg(host, 'pve_certificate_chain')}"',
+                    'restart 1'
+                ]
+            }
+
+            cert_key = self.role._get_cfg(host, 'pve_certificate_key')
+
+            if self.role._has(host, 'pve.cert.key_pass'):
+                module_kwargs = {
+                    'module_name': 'community.crypto.openssl_privatekey_convert',
+                    'module_args': {
+                        'dest_path': Helper.path_tmp(f'proxmox_temp_pve_{host}_cert.key.pem'),
+                        'format': 'pkcs1',
+                        'src_content': cert_key,
+                        'src_passphrase': self.role._get_cfg(host, 'pve_certificate_key_passphrase'),
+                        'mode': '0600',
+                        'owner': Helper.get_uname(),
+                        'group': Helper.get_gname(),
+                    }
+                }
+
+                module_result = self.role._exec_module(**module_kwargs)
+                cert_key_unlocked = Helper.fs_get(module_result['invocation']['module_args']['dest_path'])
+                cert_key_unlocked = cert_key_unlocked.strip()
+                Helper.fs_delete(module_result['invocation']['module_args']['dest_path'])
+                action_kwargs['args'].append(f'key "{cert_key_unlocked}"')
+            else:
+                action_kwargs['args'].append(f'key "{cert_key}"')
+
+            self.role.cache.append(
+                f'hosts.{host}.actions',
+                self.role.to_module_action('aybarsm.utils.pve_sh', host, **action_kwargs)
+            )
     
     def _resolve_pve_cluster_preparations(self, host: str)-> None:
-        if not self.role._is(host, 'pve_cluster'):
+        is_pve_cluster = self.role._is(host, 'pve_cluster')
+        is_deploy_tagged = self.role._run_tag('pve.cluster.deploy')
+        if not is_pve_cluster or not is_deploy_tagged:
             return
         
         pub_key = self.role.host_vars(host, 'proxmox__exec_cluster_user_pam_root.ssh_public_key')
@@ -38,7 +108,7 @@ class RoleDataConsolidate:
             if pub_key:
                 pub_key = str(pub_key.group(1)).strip()
         
-            self.role._set('ret.node.pub_key', pub_key)
+            self.role.cache.set(f'hosts.{host}.node.pub_key', pub_key)
 
         host_key = self.role.host_vars(host, 'proxmox__get_cluster_node_host_key_file.content')
         if Validate.filled(host_key):
@@ -48,29 +118,102 @@ class RoleDataConsolidate:
             if host_key:
                 host_key = str(host_key.group(1)).strip()
         
-            self.role._set('ret.node.host_key', host_key)
+            self.role.cache.set(f'hosts.{host}.node.host_key', host_key)
         
-        hosts_file = self.role.host_vars(host, 'proxmox__get_cluster_node_hosts_file.content')
-        if Validate.filled(hosts_file):
-            hosts_file = Helper.b64_decode(str(hosts_file).strip()).strip()
-            hosts_file = self.role._lookup(
+        hosts_file_raw = self.role.host_vars(host, 'proxmox__get_cluster_node_hosts_file.content')
+        if Validate.filled(hosts_file_raw):
+            cluster_name = self.role._get_pve(host, 'cluster.name')
+            cluster_links = self.role._get_pve_cluster(cluster_name, 'links')
+            cluster_hostnames = self.role._get_pve_cluster(cluster_name, 'hostnames')
+            cluster_fqdns = self.role._get_pve_cluster(cluster_name, 'fqdns')
+            cluster_host_entries = cluster_hostnames + cluster_fqdns
+            markers = [
+                self.role._CONF['markers']['pve']['cluster']['hosts_file_adjusted'],
+                self.role._CONF['markers']['pve']['cluster']['hosts_file_cluster'],
+            ]
+            hosts_file_raw = Helper.b64_decode(str(hosts_file_raw).strip()).strip()
+            hosts_file_raw = list(Data.get(self.role._lookup(
                 'aybarsm.all.role_network',
                 op='parse_hosts_file',
-                config={'content': hosts_file}
-            )
+                config={'content': hosts_file_raw},
+                flat_ret=True
+            ), 'result', []))
 
-            self.role._set('ret.node.hosts_file', hosts_file)
+            reject = []
+            temp_blank_raw = []
+            hosts_file = []
+            for idx, entry in enumerate(hosts_file_raw):
+                if idx in reject:
+                    continue
+                
+                if 'raw' in entry:
+                    raw = str(entry['raw']).strip()
+                    is_begin_blank = Validate.blank(hosts_file) and Validate.blank(raw)
+                    is_marker_line = raw.startswith('#') and Validate.str_endswith(raw, *markers)
+                    
+                    if is_marker_line:
+                        self.role.cache.increase(f'hosts.{host}._meta.node.markers.hosts_file')
+                        
+                        is_prev_raw = len(hosts_file) > 0 and 'raw' in hosts_file[-1]
+                        if is_prev_raw and str(hosts_file[-1]['raw']).strip() == '#':
+                            hosts_file.pop()
+                        
+                        is_next_raw = Data.has(hosts_file_raw, idx+1) and 'raw' in hosts_file_raw[idx+1]
+                        if is_next_raw and str(hosts_file_raw[idx+1]['raw']).strip() == '#':
+                            reject.append(idx+1)
+
+
+                    if is_begin_blank or is_marker_line:
+                        continue
+                    
+                    if Validate.blank(raw):
+                        temp_blank_raw.append(entry)
+                        continue
+                
+                if entry.get('ip') in cluster_links or Validate.contains(cluster_host_entries, *[entry.get('hostname'), entry.get('fqdn')]):
+                    continue
+
+                if Validate.filled(temp_blank_raw):
+                    hosts_file.extend(temp_blank_raw)
+                    temp_blank_raw = []
+                
+                hosts_file.append(entry)
+            
+            self.role.cache.set(f'hosts.{host}.node.hosts_file', hosts_file)
     
     def _resolve_pve_clusters(self)-> None:
+        is_deploy_tagged = self.role._run_tag('pve.cluster.deploy')
+        if not is_deploy_tagged:
+            return
+    
+        play_hash = self.role._play_hash()
         for name_, cfg in self.role._get_pve_clusters().items():
+            cluster_links = Data.get(cfg, 'links')
+            cluster_hostnames = Data.get(cfg, 'hostnames')
+            cluster_fqdns = Data.get(cfg, 'fqdns')
+
             ssh_config_content = []
             ssh_ports = {}
+            auth_keys = []
+            known_hosts = []
 
-            for host in Data.get(cfg, 'hosts', []):
-                host_ssh_port = str(self.role._get_node_ssh_port(host))
-                host_ssh_hosts = [self.role._get_node_fqdn(host), self.role._get_node_hostname(host)]
-                host_ssh_hosts.extend(self.role._get_pve_cluster_links(host))
-                Data.append(ssh_ports, host_ssh_port, host_ssh_hosts, unique=True, extend=True)
+            for member in Data.get(cfg, 'hosts', []):
+                member_fqdn = self.role._get_node_fqdn(member)
+                member_hostname = self.role._get_node_hostname(member)
+                member_cluster_links = self.role._get_pve_cluster_links(member)
+                member_ssh_port = str(self.role._get_node_ssh_port(member))
+                member_pub_key = self.role._get_node(member, 'pub_key')
+                member_host_key = self.role._get_node(member, 'host_key')
+                member_hosts_file = self.role._get_node(member, 'hosts_file')
+                
+
+                member_ssh_hosts = [member_fqdn, member_hostname] + member_cluster_links
+
+                auth_keys.append(self.to_auth_key_entry(play_hash, member, member_fqdn, member_pub_key))
+                known_hosts.extend(self.to_known_host_entries(play_hash, member, member_host_key, *([member_fqdn, member_hostname] + member_cluster_links)))
+
+                Data.append(ssh_ports, member_ssh_port, member_ssh_hosts, unique=True, extend=True)
+                # self.role.cache.set(f'hosts.{member}.node.hosts_file', member_cluster_hosts_file)
             
             for ssh_port, ssh_hosts in ssh_ports.items():
                 ssh_hosts.sort()
@@ -79,48 +222,90 @@ class RoleDataConsolidate:
                 ssh_config_content.append(Str.pad_left('User root', dent=True))
                 ssh_config_content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
 
+            self.role.cache.set(f'pve.clusters.{name_}.ssh.auth_keys', Helper.copy(auth_keys))
+            self.role.cache.set(f'pve.clusters.{name_}.ssh.known_hosts', Helper.copy(known_hosts))
             self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', Helper.copy(ssh_config_content))
+            self.role.cache.append(
+                f'pve.clusters.{name_}.sshd.config.content',
+                [
+                    # f'Match Address {','.join(cluster_links)} Host {','.join(cluster_host_entries)}',
+                    f'Match Address {','.join(cluster_links)}',
+                    Str.pad_left('PermitRootLogin prohibit-password', dent=True),
+                    'Match all',
+                ],
+                extend = True
+            )
     
-    # def _actions_host_pve_cluster(self, host: str)-> None:
-    #     if not self._is(host, 'pve_cluster'):
-    #         return
+    @staticmethod
+    def to_auth_key_entry(play_hash: str, host: str, fqdn: str, pub_key: str)-> dict:
+        return {
+            '_meta': {
+                'hash': play_hash,
+                'module': 'ansible.posix.authorized_key',
+                'host': host,
+            },
+            '_module': {
+                'become': True,
+            },
+            'comment': f'root@{fqdn}',
+            'key': f'ssh-ed25519 {pub_key}',
+            'user': 'root',
+            'follow': True,
+            'state': 'present',
+        }
 
-    #     play_hash = self._play_hash()
-    #     cluster_hosts = self.cache.get(f"hosts.{host}.pve.cluster.hosts", [])
-    #     for member in cluster_hosts:
-    #         self._resolve_host_preparations(member)
-    #         member_fqdn = self.cache.get(f"hosts.{member}.node.fqdn", [])
-    #         member_pub_key = self.cache.get(f'hosts.{member}.node.pub_key')
-    #         member_host_key = self.cache.get(f'hosts.{member}.node.host_key')
+    @staticmethod
+    def to_known_host_entries(play_hash: str, host: str, host_key: str, *args)-> list:
+        ret = []
+        args = Data.where(list(set(args)), lambda entry: Validate.filled(entry), default=[])
+        
+        for name_ in args:
+            ret.append({
+                '_meta': {
+                    'hash': play_hash,
+                    'module': 'ansible.builtin.known_hosts',
+                    'host': host,
+                },
+                '_module': {
+                    'become': True,
+                },
+                'key': f'{name_} ssh-ed25519 {host_key}',
+                'name': name_,
+                'state': 'present',
+                'hash_host': True
+            })
+        
+        return ret
+    
+    @staticmethod
+    def to_member_cluster_hosts_file(
+        member_hosts_file: list, 
+        cluster_host_entries: list, 
+        cluster_links: list
+    )-> list:
+        reject = []
+        ret = []
+
+        for entry in member_hosts_file:
+            if Validate.blank(ret) and 'raw' in entry and Validate.blank(entry['raw']):
+                continue
             
-    #         if Validate.filled(member_pub_key):
-    #             self._append('ret.actions', {
-    #                 '_meta': {
-    #                     'hash': play_hash,
-    #                     'module': 'ansible.posix.authorized_key',
-    #                     'host': host,
-    #                 },
-    #                 '_module': {
-    #                     'become': True,
-    #                 },
-    #                 'comment': f'root@{member_fqdn}',
-    #                 'key': f'ssh-ed25519 {member_pub_key}',
-    #                 'user': 'root',
-    #                 'follow': True,
-    #                 'state': 'present',
-    #             })
-            
-    #         if Validate.filled(member_host_key):
-    #             self._append('ret.actions', {
-    #                 '_meta': {
-    #                     'hash': play_hash,
-    #                     'module': 'ansible.builtin.known_hosts',
-    #                     'host': host,
-    #                 },
-    #                 '_module': {
-    #                     'become': True,
-    #                 },
-    #                 'key': f'{member_fqdn} ssh-ed25519 {member_host_key}',
-    #                 'name': member_fqdn,
-    #                 'state': 'present',
-    #             })
+            if entry.get('ip') in cluster_links or entry.get('hostname') in cluster_host_entries or entry.get('fqdn') in cluster_host_entries:
+                continue
+
+            ret.append(entry)
+        
+        ret.reverse()
+
+        for idx, entry in enumerate(ret):
+            if 'raw' in entry and Validate.blank(entry['raw']):
+                reject.append(idx)
+            else:
+                break
+        
+        reject.sort(reverse=True)
+
+        
+        ret.reverse()
+
+        return []

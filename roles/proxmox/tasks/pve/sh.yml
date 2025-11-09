@@ -1,0 +1,18 @@
+- name: Run aybarsm.utils.pve_sh Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  aybarsm.utils.pve_sh:
+    method: "{{ item.method }}"
+    endpoint: "{{ item.endpoint }}"
+    args: "{{ item.args | default(omit, true) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ proxmox__pve_sh }}"
+  when: proxmox__pve_sh | default([]) | length > 0
+  register: proxmox__exec_pve_sh
+  no_log: "{{ (item._module.no_log is defined and item._module.no_log is aybarsm.utils.truthy) or (proxmox__no_log_pve_sh is defined and proxmox__no_log_pve_sh is aybarsm.utils.truthy) }}"
+  tags: always
+
+- name: Debug Host Facts
+  ansible.builtin.debug:
+    msg:
+      proxmox__exec_pve_sh: "{{ proxmox__exec_pve_sh | default('na') }}"
+  tags: always

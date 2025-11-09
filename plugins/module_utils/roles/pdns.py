@@ -7,8 +7,8 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validat
 from ansible.plugins.loader import lookup_loader
 
 class Pdns(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
+    def __init__(self, args: Mapping = {}, vars: Mapping = {}, module = None):
+        super().__init__(args, vars, module)
 
         tags = set(list(self.vars('ansible_run_tags', [])) + self.vars(self.args('tags', 'pdns__tags'), [])) #type: ignore
         skip_tags = set(self.vars(self.args('tags', 'pdns__skip_tags'), [])) #type: ignore

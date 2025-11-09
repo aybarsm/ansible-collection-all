@@ -1,38 +1,128 @@
 ---
-- name: Implement SSH Client Configuration for PVE Cluster
+# - name: Debug Host Implement
+#   ansible.builtin.debug:
+#     msg:
+#       # __proxmox_host.node.hosts_file: "{{ __proxmox_host.node.hosts_file }}"
+#       # __pve_cluster.hosts_file: "{{ __pve_cluster.hosts_file }}"
+#       __proxmox_host.node.hosts_file: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file})['result'] | join('\n') }}"
+#       __pve_cluster.hosts_file: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file})['result'] | join('\n') }}"
+#       # proxmox__data.errors: "{{ proxmox__data.reult.errors | default('na') }}"
+#   when: __proxmox_host.is.pve_cluster
+#   tags: always
+
+- name: Configure hosts file for pve cluster
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/hosts
+    content: "{{ __hosts_file | join('\n') }}"
+    owner: root
+    group: root
+    mode: '0644'
+    follow: true
+    backup: true
+  vars:
+    __hosts_file:
+      - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted | comment }}"
+      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
+      - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_cluster | comment }}"
+      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled or __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
+  register: proxmox__exec_cluster_hosts_file
+  tags: always
+
+# - name: Adjust hosts file for pve for existing file blocks
+#   become: true
+#   ansible.builtin.blockinfile:
+#     path: /etc/hosts
+#     block: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file})['result'] | join('\n') }}"
+#     insertbefore: BOF
+#     marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted }}"
+#     owner: root
+#     group: root
+#     mode: '0644'
+#   when:
+#     - __proxmox_host.is.pve_cluster
+#     - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled
+#     - __proxmox_host._meta.node.markers.hosts_file | default(0) == 4
+#   register: proxmox__exec_cluster_adjusted_hosts_file
+#   tags: always
+
+# - name: Configure hosts file for pve cluster for existing file blocks
+#   become: true
+#   ansible.builtin.blockinfile:
+#     path: /etc/hosts
+#     block: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file})['result'] | join('\n') }}"
+#     insertafter: "^{{ ('# END: ' + proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted) | regex_escape }}$"
+#     marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_cluster }}"
+#     owner: root
+#     group: root
+#     mode: '0644'
+#   when:
+#     - __proxmox_host.is.pve_cluster
+#     - __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
+#     - __proxmox_host._meta.node.markers.hosts_file | default(0) == 4
+#   register: proxmox__exec_cluster_hosts_file
+#   tags: always
+
+- name: Implement ssh client configuration for pve cluster
   become: true
   ansible.builtin.blockinfile:
     group: root
-    block: "{{ __proxmox_pve_cluster.ssh.config.content | join('\n') }}"
+    block: "{{ __pve_cluster.ssh.config.content | join('\n') }}"
+    insertbefore: BOF
     create: true
-    marker: "# {mark}: PVE Cluster SSH Client Configuration (managed by ansible)"
+    marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.ssh_config }}"
     mode: '0644'
     owner: root
     path: /root/.ssh/config
-  when: __proxmox_host.is.pve_cluster
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __pve_cluster.ssh.config.content | default([]) is aybarsm.utils.filled
   register: proxmox__exec_cluster_ssh_config
   tags: always
 
-- name: Include Tasks to Configure Proxmox Cluster Root User Authorized Keys
+- name: Include tasks to configure pve cluster root user authorized keys
   ansible.builtin.include_role:
     name: aybarsm.all.auth
     tasks_from: authorized_key.yml
   vars:
-    auth__authorized_key: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.posix.authorized_key') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
+    auth__authorized_key: "{{ __pve_cluster.ssh.auth_keys }}"
     auth__no_log: true
   when:
     - __proxmox_host.is.pve_cluster
-    - auth__authorized_key is aybarsm.utils.filled
+    - __pve_cluster.ssh.auth_keys | default([]) is aybarsm.utils.filled
   tags: always
 
-- name: Include Tasks to Configure Proxmox Cluster Root User Known Hosts
+- name: Include tasks to configure pve cluster root user known hosts
   ansible.builtin.include_role:
     name: aybarsm.all.auth
     tasks_from: known_hosts.yml
   vars:
-    auth__known_hosts: "{{ proxmox__host.result.actions | default([]) | selectattr('_meta.module', 'defined') | selectattr('_meta.module', 'eq', 'ansible.builtin.known_hosts') | selectattr('_meta.host', 'defined') | selectattr('_meta.host', 'eq', inventory_hostname) }}"
+    auth__known_hosts: "{{ __pve_cluster.ssh.known_hosts }}"
     auth__no_log: true
   when:
     - __proxmox_host.is.pve_cluster
-    - auth__known_hosts is aybarsm.utils.filled
+    - __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
+  tags: always
+
+- name: Configure sshd daemon for pve cluster
+  ansible.builtin.blockinfile:
+    create: true
+    path: "{{ __proxmox_host.cfg.node_path_sshd_config }}"
+    block: "{{ __pve_cluster.sshd.config.content | join('\n') }}"
+    insertbefore: BOF
+    state: present
+    marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.sshd_config }}"
+    validate: sshd -t -f %s
+    mode: '0644'
+    owner: root
+    group: root
+    backup: true
+  register: proxmox__exec_secure_ssh
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __pve_cluster.sshd.config.content | default([]) is aybarsm.utils.filled
+  notify: proxmox__handler_sshd_reload
   tags: always

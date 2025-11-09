@@ -4,21 +4,7 @@ from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str
 
-class Blrm(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-        self._module = None
-    
-    def get_result(self, module = None):
-        self._module = module
-
-        if self.is_op('facts_common'):
-            return self.facts_common()
-        elif self.is_op('facts_host'):
-            return self.facts_host()
-        else:
-            return {}
-    
+class Blrm(RoleManager):    
     def facts_common(self):
         self._set('ret', {
             'hosts': {}, 
@@ -38,24 +24,8 @@ class Blrm(RoleManager):
         self._resolve_services()
         self._resolve_subnets()
 
-        return self._('ret', {}).copy()
-
     def facts_host(self):
-        host = self.args('config.host')
-        var_facts_common = self.args('config.vars.facts_common')
-
-        self._set('ret', Helper.first_filled(self.host_vars(host, var_facts_common, {}), self.vars(var_facts_common, {}), default={}))
-        
-        if Validate.blank(self._('ret', {})):
-            raise ValueError('Could not resolve common facts')
-        
-        self._resolve_host_vars(self.args('config.host'))
-
-        ret = {
-            'vars': self._(f'ret.hosts.{host}.vars', {}).copy(),
-        }
-
-        return ret.copy()
+        self._resolve_host_vars()
     
     def _resolve_host_ethers(self, host: str)-> None:
         ethers = []
@@ -211,12 +181,12 @@ class Blrm(RoleManager):
                 sub_segment = 'pub' if Data.get(subnet_proto, 'ctrl.pub') == True else 'pri'
                 self._append(f'ret.subnets.{proto}.{sub_segment}', subnet_proto['cidr'])
     
-    def _resolve_host_vars(self, host: str)-> None:
+    def _resolve_host_vars(self)-> None:
+        host = self.host()
         suffixes = self.args('config.vars.suffixes', [])
         config = self.args('config.vars.config', {})
         glue = self.args('config.vars.glue', '_')
         defaults = self.args('config.vars.defaults', {})
-        templar = self._module._templar #type: ignore
 
         if Validate.blank(suffixes) or Validate.blank(config):
             return
@@ -246,7 +216,7 @@ class Blrm(RoleManager):
                     if Validate.blank(val):
                         continue
                     
-                    val = templar.template(val)
+                    val = self._template(val)
                     
                     if suffix == 'cli':
                         val = Helper.to_text(val, strip_quotes=True)
@@ -265,7 +235,7 @@ class Blrm(RoleManager):
                 
                 if Validate.blank(ret):
                     if var_name in defaults:
-                        self._set(f'ret.hosts.{host}.vars.{var_name}', defaults[var_name])
+                        self._set(f'ret.vars.{var_name}', defaults[var_name])
                     continue
 
                 ret_new = []
@@ -320,10 +290,7 @@ class Blrm(RoleManager):
                     else:
                         ret_new = Helper.copy(ret)
 
-                self._set(f'ret.hosts.{host}.vars.{var_name}', ret_new)
-    
-    def _template(self, data, **kwargs)-> Any:
-        return self._module._templar.template(data, **kwargs) if Validate.filled(data) else data #type: ignore
+                self._set(f'ret.vars.{var_name}', ret_new)
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
@@ -335,13 +302,13 @@ class Blrm(RoleManager):
                 }},
             }
         elif op == 'facts_host':
-            inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
+            # inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
 
             ret = {
                 'config': {'required': True, 'type': 'dict', 'allow_unknown': True, 'schema': {
-                    'host': {'required': True, 'type': 'string', 'allowed': inventory},
+                    # 'host': {'required': True, 'type': 'string', 'allowed': inventory},
                     'vars': {'required': True, 'type': 'dict', 'allow_unknown': True, 'schema': {
-                        'facts_common': {'required': True, 'type': 'string'},
+                        # 'facts_common': {'required': True, 'type': 'string'},
                         'suffixes': {'required': False, 'type': 'list', 'schema': {'type': 'string'}, 'default': ['cli', 'host', 'group', 'all', 'data']},
                         'config': {'required': False, 'type': 'list', 'schema': {'type': 'dict', 'allow_unknown': True}},
                         'glue': {'required': False, 'type': 'string', 'default': '_'},

@@ -4,14 +4,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils.roles.fs import Fs
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
-        action = Fs(self._task.args.copy(), task_vars) #type: ignore
-        ret = {}
+        action = Fs(self._task.args.copy(), task_vars, self) #type: ignore
 
-        if action.is_op('actions'):
-            ret = action.actions()
-        elif action.is_op('post_test'):
-            ret = action.post_test()
-        elif action.is_op('handlers'):
-            ret = action.handlers()
-
-        return {'response': ret}
+        return action.get_result()

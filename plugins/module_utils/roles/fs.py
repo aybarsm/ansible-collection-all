@@ -4,9 +4,6 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manag
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
 from jinja2.runtime import TemplateReference
 class Fs(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-    
     def actions(self):
         self._meta_set('req_dirs', {})
         self._meta_set('actions', [])

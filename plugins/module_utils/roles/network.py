@@ -5,22 +5,6 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manag
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str, Fluent
 
 class Network(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-        self._module = None
-    
-    def get_result(self, module = None):
-        self._module = module
-
-        op_name = self.op('')
-        if Validate.has_method(self, op_name):
-            getattr(self, op_name)()
-
-        if self.is_cache_loaded():
-            self._cache.save()
-
-        return self._('ret', {})
-    
     def interfaces_file(self):
         host = self.args('config.host')
         self._set('host', host)
@@ -40,12 +24,17 @@ class Network(RoleManager):
 
     def hosts_file(self):
         err_duplicates = self.args('config.error_on_duplicates', True)
-        meta = {'ips': [], 'names': []}
         lines = []
+        meta = {'ips': [], 'names': []}
+        stages = []
+        last_type = None
         for entry in self.args('config.hosts', []):
-                raw = Data.get(entry, 'raw', '')
-                if Validate.filled(raw):
-                    lines.append(raw)
+                if 'raw' in entry:
+                    if last_type == 'host' or last_type == None:
+                        stages.append({'type': 'raw', 'lines': []})
+                    
+                    stages[-1]['lines'].append(entry.get('raw'))
+                    last_type = 'raw'
                     continue
 
                 ip = str(Data.get(entry, 'ip', '')).strip()
@@ -81,12 +70,22 @@ class Network(RoleManager):
                             continue
                     meta['names'].append(f'{ip_prefix}:{hostname}')
                     line.append(hostname)
+                
+                if last_type == 'raw' or last_type == None:
+                    stages.append({'type': 'host', 'lines': []})
 
-                lines.append(' '.join(line))
+                stages[-1]['lines'].append(' '.join(line))
+                last_type = 'host'
         
-        lines.sort()
+        for stage in stages:
+            stage_lines = list(stage['lines'])
+            
+            if stage['type'] == 'host':
+                stage_lines.sort()
+            
+            lines.extend(stage_lines)
 
-        self._set('ret', Helper.copy(lines))
+        self._set('ret', lines)
     
     def parse_hosts_file(self):
         content = self.args('config.content', '')
@@ -110,9 +109,9 @@ class Network(RoleManager):
             else:
                 item['hostname'] = fqdn
             
-            items.append(Helper.copy(item))
+            items.append(item)
         
-        self._set('ret', Helper.copy(items))
+        self._set('ret', items)
 
     def _resolve_interfaces_dummy(self, host: str):
         ifaces = Helper.dictsort(Data.where(
@@ -247,7 +246,6 @@ class Network(RoleManager):
                                         'schema': {
                                             'raw': {
                                                 'required': True,
-                                                'empty': False,
                                                 'type': 'string',
                                             },
                                         },

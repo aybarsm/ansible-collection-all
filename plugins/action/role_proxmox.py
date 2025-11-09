@@ -4,6 +4,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import P
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
-        action = Proxmox(self._task.args.copy(), task_vars) #type: ignore
+        action = Proxmox(self._task.args.copy(), task_vars, self) #type: ignore
         
-        return {'result': action.get_result(self)}
+        return action.get_result()

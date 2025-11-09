@@ -16,12 +16,22 @@
     crypto__x509_certificate: "{{ __actions.cert | default([]) | sort(attribute='_priority') }}"
     crypto__certificate_complete_chain: "{{ __actions.chain | default([]) | sort(attribute='_priority') }}"
   vars:
-    __actions: "{{ crypto__exec_facts_x509.actions | default({}) }}"
+    __actions: "{{ crypto__exec_facts_x509.result.actions | default({}) }}"
   register: crypto__exec_set_facts_x509
   delegate_to: "{{ crypto__x509_delegate_to }}"
   run_once: true
   when: inventory_hostname == crypto__x509_delegate_to
   tags: x509, tls
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       # crypto__exec_facts_x509: "{{ crypto__exec_facts_x509 | default('na') }}"
+#       crypto__openssl_privatekey: "{{ crypto__openssl_privatekey }}"
+#       crypto__openssl_csr: "{{ crypto__openssl_csr }}"
+#   delegate_to: localhost
+#   run_once: true
+#   tags: debug
 
 - name: Include x509 Private Key Tasks
   ansible.builtin.include_tasks:

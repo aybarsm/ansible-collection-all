@@ -120,20 +120,31 @@ class CryptoHelper:
             return cert
 
         not_before_key = CryptoHelper.get_not_date_key(cert, True)
-        not_after_key = CryptoHelper.get_not_date_key(cert, False)
+        not_before = Data.get(cert, not_before_key)
         parent_not_before_key = CryptoHelper.get_not_date_key(parent, True)
-        parent_not_after_key = CryptoHelper.get_not_date_key(parent, False)
+        parent_not_before = Data.get(parent, parent_not_before_key)
+        not_before_diff = (parent_not_before - not_before).total_seconds()
 
-        Data.set(cert, f'_was.{not_before_key}', Data.get(cert, not_before_key))
-        Data.set(cert, f'_was.{not_after_key}', Data.get(cert, not_after_key))
-        Data.set(cert, not_before_key, Data.get(parent, parent_not_before_key) + timedelta(minutes=1))
-        Data.set(cert, not_after_key, Data.get(parent, parent_not_after_key) - timedelta(minutes=1))
+        if not_before_diff <= 0:
+            Data.set(cert, f'_was.{not_before_key}', not_before)
+            Data.set(cert, not_before_key, parent_not_before + timedelta(minutes=1))
+
+        not_after_key = CryptoHelper.get_not_date_key(cert, False)
+        not_after = Data.get(cert, not_after_key)
+        parent_not_after_key = CryptoHelper.get_not_date_key(parent, False)
+        parent_not_after = Data.get(parent, parent_not_after_key)
+        not_after_diff = (not_after - parent_not_after).total_seconds()
+        
+        if not_after_diff >= 0:
+            Data.set(cert, f'_was.{not_after_key}', not_after)
+            Data.set(cert, not_after_key, parent_not_after - timedelta(minutes=1))
+        
         Data.set(cert, '_is.date_adjusted', True)
 
         return Helper.copy(cert)
     
     @staticmethod
-    def x509_resolve_cert(cert: Mapping, cfg: Fluent, files_found: list, module = None, vars = None, ts = None)-> dict:
+    def x509_resolve_cert(cert: Mapping, cfg: Fluent, files_found: list, role, ts = None)-> dict:
         cert = dict(cert)
         defaults = cfg.get('x509_defaults')
         ts = Helper.ts() if ts == None else ts
@@ -175,6 +186,13 @@ class CryptoHelper:
         cert_hash = Str.to_md5(f'{path_cert}|{path_private_key}')
         path_csr = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_csr')}')
         path_chain = Helper.join_paths(data_path, f'{file_}.{cfg.get('file_ext_chain')}')
+        module_no_log = {
+            'private_key': None,
+            'cert': None,
+            'csr': None,
+            'chain': None,
+        }
+
         is_date_adjust = Validate.is_truthy(Helper.first_filled(
             Data.get(cert, '_auto_adjust_dates'),
             cfg.get('x509_auto_adjust_dates')
@@ -256,8 +274,8 @@ class CryptoHelper:
             now = Helper.copy(ts),
         )
 
-        if CryptoHelper.cert_exists(cert) and Validate.filled(module) and Validate.filled(vars):
-            cert_info = CryptoHelper.get_x509_cert_info(cert, module, vars)
+        if CryptoHelper.cert_exists(cert):
+            cert_info = CryptoHelper.get_x509_cert_info(cert, role)
             cert_current = {
                 'not_before_relative': not_before_relative,
                 'not_after_relative': not_after_relative,
@@ -324,13 +342,12 @@ class CryptoHelper:
         )
 
     @staticmethod
-    def get_x509_cert_info(cert: Mapping, module, vars):
-        return module._execute_module( #type: ignore
+    def get_x509_cert_info(cert: Mapping, role):
+        return role._exec_module(
             module_name = 'community.crypto.x509_certificate_info',
             module_args = {
                 'path': CryptoHelper.get_cert_path(cert),
-            },
-            task_vars = vars
+            }
         )
     
     @staticmethod

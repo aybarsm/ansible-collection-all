@@ -5,7 +5,7 @@
     entry: "{{ item }}"
     deploy: "{{ fs__exec_test_deploy }}"
     test: "{{ fs__exec_test_test }}"
-    handlers: "{{ fs__exec_post_test.response.handlers | default([]) }}"
+    handlers: "{{ fs__exec_post_test.result.handlers | default([]) }}"
   register: fs__exec_post_test
   tags: always
 
@@ -18,23 +18,23 @@
 - name: Restore Backup File on Test Failure
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.copy:
-    src: "{{ fs__exec_post_test.response.restore.src }}"
-    dest: "{{ fs__exec_post_test.response.restore.dest }}"
+    src: "{{ fs__exec_post_test.result.restore.src }}"
+    dest: "{{ fs__exec_post_test.result.restore.dest }}"
     remote_src: true
     backup: false
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   when:
-    - fs__exec_post_test.response.restore.src | default('') is aybarsm.utils.filled
-    - fs__exec_post_test.response.restore.dest | default('') is aybarsm.utils.filled
+    - fs__exec_post_test.result.restore.src | default('') is aybarsm.utils.filled
+    - fs__exec_post_test.result.restore.dest | default('') is aybarsm.utils.filled
   tags: always
 
 - name: Delete Artifect
   become: "{{ item._module.become | default(omit, true) }}"
   ansible.builtin.file:
-    path: "{{ fs__exec_post_test.response.delete.path }}"
+    path: "{{ fs__exec_post_test.result.delete.path }}"
     state: absent
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  when: fs__exec_post_test.response.delete.path | default('') is aybarsm.utils.filled
+  when: fs__exec_post_test.result.delete.path | default('') is aybarsm.utils.filled
   tags: always
 
 # - name: Debug

@@ -4,19 +4,7 @@ from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Fluent
 
-class Wireguard(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-        self._module = None
-    
-    def get_result(self, module = None):
-        self._module = module
-
-        if self.is_op('conf_file'):
-            return self.conf_file()
-        else:
-            return {}
-    
+class Wireguard(RoleManager):    
     def conf_file(self)-> dict:
         host = self.args('config.host')
         self._set('host', host)

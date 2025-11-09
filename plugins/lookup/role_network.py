@@ -29,6 +29,6 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        role = Network(kwargs.copy(), variables.copy())
+        role = Network(kwargs.copy(), variables.copy(), self)
         
-        return [role.get_result(self)]
+        return [role.get_result()]

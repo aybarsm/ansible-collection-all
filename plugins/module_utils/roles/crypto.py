@@ -6,20 +6,7 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manag
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Str, Fluent
 from ansible_collections.aybarsm.all.plugins.module_utils._crypto.helper import CryptoHelper
 
-class Crypto(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-        self._meta_set('role.name', 'crypto')
-        
-    def get_result(self, module = None):
-        self._module = module
-
-        op_name = self.op('')
-        if Validate.has_method(self, op_name):
-            getattr(self, op_name)()
-
-        return self._('ret', {})
-    
+class Crypto(RoleManager):    
     def facts_x509(self)-> None:
         cfg = self.get_role_cfg()
         
@@ -29,13 +16,13 @@ class Crypto(RoleManager):
         files_found = self._find_files(True)
         certs = {}
         for cert in (self._resolve_certs_x509_auto() + cfg.get('x509_certs', [])):
-            cert = CryptoHelper.x509_resolve_cert(cert, cfg, files_found, self._module, self.vars())
+            cert = CryptoHelper.x509_resolve_cert(cert, cfg, files_found, self, ts)
             certs[cert['_hash']] = Helper.copy(cert)
         
         certs = CryptoHelper.x509_resolve_hierarchy(certs)
         certs = CryptoHelper.x509_prepare_certs(certs)
         # FIXME: Remove Shuffle
-        certs = dict(random.sample(list(certs.items()), len(certs)))
+        # certs = dict(random.sample(list(certs.items()), len(certs)))
 
         actions = {}
         done_ = []
@@ -143,12 +130,11 @@ class Crypto(RoleManager):
         return ret
     
     def _get_cert_info(self, cert: Mapping):
-        return self._module._execute_module( #type: ignore
+        return self._exec_module(
             module_name = 'community.crypto.x509_certificate_info',
             module_args = {
                 'path': CryptoHelper.get_cert_path(cert),
             },
-            task_vars = self.vars()
         )
 
     def _get_data_path(self, x509: bool = True)-> str:
@@ -156,18 +142,16 @@ class Crypto(RoleManager):
         return cfg.get('x509_path_data', '') if x509 else cfg.get('acme_path_data', '')
 
     def _validate_data_path(self, x509: bool = True):
-        cfg = self.get_role_cfg()
         data_path = self._get_data_path(x509)
         message_prefix = 'x509' if x509 else 'Acme'
         if Validate.blank(data_path):
             raise AnsibleActionFail(f'{message_prefix} data path cannot be blank.')
 
-        data_path_stat = self._module._execute_module( #type: ignore
+        data_path_stat = self._exec_module(
             module_name = 'ansible.builtin.stat',
             module_args = {
                 'path': data_path,
             },
-            task_vars = self.vars()
         )
 
         if Validate.is_falsy(Data.get(data_path_stat, 'stat.exists', False)):
@@ -208,10 +192,9 @@ class Crypto(RoleManager):
             'use_regex': True,
         }
     
-        files_find = self._module._execute_module( #type: ignore
+        files_find = self._exec_module(
             module_name = 'ansible.builtin.find',
             module_args = module_args,
-            task_vars = self.vars()
         )
 
         self._set(f'files.{data_path_hash}.found', list(Data.pluck(files_find.get('files', []), 'path')))

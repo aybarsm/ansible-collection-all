@@ -1,7 +1,7 @@
 ---
 - name: Set Facts - Primary
   ansible.builtin.set_fact:
-    blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts_common', config=lookup_cfg) }}"
+    blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts_common', config=lookup_cfg)['result'] | default({}) }}"
   vars:
     lookup_cfg:
       data_path: "{{ _p_data }}"
@@ -12,7 +12,7 @@
 
 - name: Set Facts - Host
   ansible.builtin.set_fact:
-    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host', config=lookup_cfg) }}"
+    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host', config=lookup_cfg)['result'] | default({}) }}"
   vars:
     lookup_cfg:
       host: "{{ inventory_hostname }}"

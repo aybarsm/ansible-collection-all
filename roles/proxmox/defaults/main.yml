@@ -3,6 +3,12 @@ proxmox__node_hostname: ~
 proxmox__node_domain: ~
 proxmox__node_ssh_port: 22
 proxmox__node_roles: []
+proxmox__node_secure_sshd: false
+proxmox__node_secure_sshd_config_lines:
+  - PasswordAuthentication no
+  - PermitRootLogin no
+  - UseDNS yes
+proxmox__node_path_sshd_config: /etc/ssh/sshd_config.d/00-proxmox.conf
 
 proxmox__pve_certificate_chain: ~
 proxmox__pve_certificate_key: ~
@@ -13,6 +19,11 @@ proxmox__pve_cluster_name: ~
 proxmox__pve_cluster_initatitor: ~
 proxmox__pve_cluster_links: []
 proxmox__pve_cluster_link_primary: ~
+
+proxmox__pve_cluster_configure_authorized_keys: true
+proxmox__pve_cluster_configure_known_hosts: true
+proxmox__pve_cluster_configure_hosts_file: true
+proxmox__pve_cluster_configure_certificates: true
 
 proxmox__url_repo_enterprise: https://enterprise.proxmox.com/debian
 proxmox__url_repo_no_subscription: http://download.proxmox.com/debian

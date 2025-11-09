@@ -1,0 +1,37 @@
+---
+- name: Ensure sshd_config includes the config directory at the end
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    block: Include /etc/ssh/sshd_config.d/*.conf
+    state: present
+    insertafter: EOF
+    marker: "# {mark} {{ proxmox__data.result.role.conf.markers.sshd_config }}"
+    validate: sshd -t -f %s
+    backup: true
+    mode: '0644'
+    owner: root
+    group: root
+  register: proxmox__exec_secure_ssh_include_dir
+  when: __proxmox_host.cfg.node_secure_sshd
+  notify: proxmox__handler_sshd_reload
+  tags: always
+
+- name: Implement secure sshd configuration
+  ansible.builtin.blockinfile:
+    create: true
+    path: "{{ __proxmox_host.cfg.node_path_sshd_config }}"
+    block: "{{ __proxmox_host.cfg.node_secure_sshd_config_lines | join('\n') }}"
+    insertafter: EOF
+    state: present
+    marker: "# {mark} {{ proxmox__data.result.role.conf.markers.secure_sshd }}"
+    validate: sshd -t -f %s
+    mode: '0644'
+    owner: root
+    group: root
+    backup: true
+  register: proxmox__exec_secure_ssh
+  when:
+    - __proxmox_host.cfg.node_secure_sshd
+    - __proxmox_host.cfg.node_secure_sshd_config_lines is aybarsm.utils.filled
+  notify: proxmox__handler_sshd_reload
+  tags: always

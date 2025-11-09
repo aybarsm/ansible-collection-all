@@ -10,5 +10,5 @@
   loop: "{{ crypto__certificate_complete_chain }}"
   when: crypto__certificate_complete_chain | default([]) | length > 0
   register: crypto__exec_certificate_complete_chain
-  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"
+  no_log: "{{ (item._module.no_log is defined and item._module.no_log is aybarsm.utils.truthy) or (crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy) }}"
   tags: always

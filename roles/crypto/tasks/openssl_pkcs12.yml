@@ -38,4 +38,4 @@
   when: crypto__openssl_pkcs12 | default([]) | length > 0
   register: crypto__exec_openssl_pkcs12
   tags: always
-  no_log: "{{ crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy }}"
+  no_log: "{{ (item._module.no_log is defined and item._module.no_log is aybarsm.utils.truthy) or (crypto__no_log is defined and crypto__no_log is aybarsm.utils.truthy) }}"

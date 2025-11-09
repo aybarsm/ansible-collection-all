@@ -8,9 +8,6 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validat
 from ansible.plugins.loader import lookup_loader
 
 class Docker(RoleManager):
-    def __init__(self, args: Mapping = {}, vars: Mapping = {}):
-        super().__init__(args, vars)
-
     def actions(self):
         ret = []
 

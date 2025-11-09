@@ -1,45 +1,82 @@
 from __future__ import annotations
-import time
-from typing import Optional, Mapping
 from ansible.plugins.action import ActionBase
-from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Helper, Data, Validate
-from ansible_collections.aybarsm.utils.plugins.module_utils.channel import Channel
+from ansible_collections.aybarsm.all.plugins.module_utils.roles.generic_action import GenericAction
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Helper
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
-        ret = {}
-        action = Proxmox(self._task.args.copy(), task_vars) #type: ignore
-        action.set_action_module(self)
+        action = GenericAction(self._task.args.copy(), task_vars, self) #type: ignore
 
-        ret = action._pve_sh_new('get', 'version')
+        # action._set('ret.misc', {
+        #     'lookup': {
+        #         'env': {
+        #             'user': action._lookup('ansible.builtin.env', 'USER', default='UNKNOWN'),
+        #             'group': action._lookup('ansible.builtin.env', 'GROUP', default='UNKNOWN'),
+        #         }
+        #     },
+        #     'os': {
+        #         'uid': Helper.get_uid(),
+        #         'uname': Helper.get_uname(),
+        #         'gid': Helper.get_gid(),
+        #         'gname': Helper.get_gname(),
+        #     }
+        # })
 
-        # host = Data.get(task_vars, 'inventory_hostname')
-        # channel = Channel.make(**{'manager': action, 'poll': 2.5})
+        passphrase = action._template(action.vars('_s_blrm_tls_server_private_key_passphrase'))
+        file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.key.pem'
+        file_content = action._lookup('file', file_path, flat_ret=True)
+        dest_path = Helper.path_tmp('server.pve7.key.pem')
+        # dest_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/dev/server.pve7.key.pem'
 
-        # pve_sh_kwargs = {
-        #     'method': 'get',
-        #     'endpoint': None,
-        #     'wrap_async': True,
-        # }
+        module_kwargs = {
+            'module_name': 'community.crypto.openssl_privatekey_convert',
+            'module_args': {
+                'src_content': file_content,
+                'src_passphrase': passphrase,
+                'dest_path': dest_path,
+                'format': 'pkcs1',
+                'mode': '0600',
+                'owner': Helper.get_uname(),
+                'group': Helper.get_gname(),
+            }
+        }
 
-        # for job, ep in {'cluster': 'cluster/status', 'version': 'version', 'nodes': 'nodes'}.items():
-        #     kwargs = pve_sh_kwargs.copy()
-        #     kwargs['endpoint'] = ep
-        #     callback = lambda job_id, chan_: action._pve_sh(**kwargs)
-        #     callback.__alias__ = job
-        #     channel.jobs.append(callback)
+        module_result = action._exec_module(**module_kwargs)
+        action._set('ret.convert_result', module_result)
+        cert_key_unlocked = Helper.fs_get(module_result['invocation']['module_args']['dest_path'])
+        cert_key_unlocked = cert_key_unlocked.strip()
+        Helper.fs_delete(module_result['invocation']['module_args']['dest_path'])
         
-        # channel.wait()
+        # file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.chain.pem'
+        # file_content = Helper.fs_get(file_path)
+        # cert_info = action._exec_module(**{
+        #     'module_name': 'community.crypto.x509_certificate_info',
+        #     'module_args': {
+        #         'content': file_content
+        #     }
+        # })
 
-        # dump = {
-        #     'host': host,
-        #     'channel.data': channel.data.all(),
-        #     # 'channel.on_start': channel.on_start,
-        #     # 'channel.on_status': channel.on_status,
-        #     # 'channel.on_complete': channel.on_complete,
+        # action._set('ret.cert_info', cert_info)
+
+        # file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.key.pem'
+        # # file_content = Helper.fs_get(file_path)
+        # file_content = action._lookup('file', file_path, flat_ret=True)
+        
+        # key_info_args = {
+        #     'module_name': 'community.crypto.openssl_privatekey_info',
+        #     'module_args': {
+        #         'content': file_content,
+        #         'return_private_key_data': True,
+        #         'passphrase': passphrase,
+        #     }
         # }
+        # key_info = action._exec_module(**key_info_args)
 
-        # Helper.dump(dump)
+        # action._set('ret.key_info', key_info)
 
-        return {'result': ret}
+        # cert_pub_key = str(cert_info['public_key']).strip()
+        # key_pub_key = str(key_info['public_key']).strip()
+        # action._set('ret.valid_pub_keys', cert_pub_key == key_pub_key)
+
+    
+        return action.get_result()

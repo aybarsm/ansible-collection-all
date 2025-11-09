@@ -1,9 +1,15 @@
 ---
 crypto__delegate_to: ~
-crypto__file_ext_csr: csr
 crypto__file_ext_privatekey: key.pem
-crypto__file_ext_cert: pem
+crypto__file_ext_csr: csr
+crypto__file_ext_cert: crt.pem
 crypto__file_ext_chain: chain.pem
+
+crypto__ansible_vault_secret: ~
+crypto__ansible_vault_privatekey: false
+crypto__ansible_vault_csr: false
+crypto__ansible_vault_cert: false
+crypto__ansible_vault_chain: false
 
 crypto__acme_zones: []
 crypto__acme_account: []

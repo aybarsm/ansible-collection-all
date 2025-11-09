@@ -29,6 +29,6 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        role = Wireguard(kwargs.copy(), variables.copy())
+        role = Wireguard(kwargs.copy(), variables.copy(), self)
         
-        return [role.get_result(self)]
+        return [role.get_result()]
