@@ -1,5 +1,13 @@
 ---
-- name: Configure PVE Cluster Root User
+- name: PVE Cluster | Prepare - Check root user has ed25519 ssh public key
+  become: true
+  ansible.builtin.stat:
+    path: /root/.ssh/id_ed25519.pub
+  when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
+  register: proxmox__stat_cluster_root_user_ssh_public_key
+  tags: always
+
+- name: PVE Cluster | Prepare - Configure root user when ed25519 ssh key missing
   become: true
   ansible.builtin.user:
     generate_ssh_key: true
@@ -9,22 +17,34 @@
     ssh_key_type: ed25519
     ssh_key_comment: "root@{{ proxmox__data.result.hosts[inventory_hostname].node.fqdn }}"
     state: present
-  when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
-  register: proxmox__exec_cluster_user_pam_root
+  when:
+    - proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
+    - proxmox__stat_cluster_root_user_ssh_public_key.stat.exists is aybarsm.utils.falsy
+  register: proxmox__exec_cluster_root_user
   tags: always
 
-- name: Retrieve Host Key File Content to Distribute Proxmox Cluster Nodes
+- name: PVE Cluster | Prepare - Retrieve root user ed25519 ssh public key to distribute member nodes
+  become: true
+  ansible.builtin.slurp:
+    src: /root/.ssh/id_ed25519.pub
+  when:
+    - proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
+    - proxmox__stat_cluster_root_user_ssh_public_key.stat.exists is aybarsm.utils.truthy
+  register: proxmox__get_cluster_root_user_ssh_public_key
+  tags: always
+
+- name: PVE Cluster | Prepare - Retrieve host key file content to distribute member nodes
   become: true
   ansible.builtin.slurp:
     src: /etc/ssh/ssh_host_ed25519_key.pub
   when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
-  register: proxmox__get_cluster_node_host_key_file
+  register: proxmox__get_cluster_host_key_file
   tags: always
 
-- name: Retrieve Hosts File Content to Configure Proxmox Cluster Nodes
+- name: PVE Cluster | Prepare - Retrieve hosts file content to configure member nodes
   become: true
   ansible.builtin.slurp:
     src: /etc/hosts
   when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
-  register: proxmox__get_cluster_node_hosts_file
+  register: proxmox__get_cluster_hosts_file
   tags: always

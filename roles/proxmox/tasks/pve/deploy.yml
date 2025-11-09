@@ -1,5 +1,5 @@
 ---
-- name: Include PVE SH Tasks for Deployment
+- name: PVE | Deploy - Install certificate
   ansible.builtin.include_tasks:
     file: sh.yml
   vars:
@@ -8,6 +8,19 @@
       selectattr('_meta.host', 'eq', inventory_hostname) |
       selectattr('_meta.module', 'eq', 'aybarsm.utils.pve_sh') |
       selectattr('_meta.segment', 'defined') | selectattr('_meta.segment', 'eq', 'pve::deploy') |
-      selectattr('_meta.priority', 'defined') | sort(attribute='_meta.priority') }}"
+      selectattr('_meta.purpose', 'defined') | selectattr('_meta.purpose', 'eq', 'certificate') }}"
   when: proxmox__pve_sh is aybarsm.utils.filled
   tags: always
+
+# - name: Include PVE SH Tasks for Deployment
+#   ansible.builtin.include_tasks:
+#     file: sh.yml
+#   vars:
+#     proxmox__pve_sh: "{{ __proxmox_host.actions | default([]) |
+#       selectattr('_meta.hash', 'eq', __proxmox_play.id.hash) |
+#       selectattr('_meta.host', 'eq', inventory_hostname) |
+#       selectattr('_meta.module', 'eq', 'aybarsm.utils.pve_sh') |
+#       selectattr('_meta.segment', 'defined') | selectattr('_meta.segment', 'eq', 'pve::deploy') |
+#       selectattr('_meta.priority', 'defined') | sort(attribute='_meta.priority') }}"
+#   when: proxmox__pve_sh is aybarsm.utils.filled
+#   tags: always

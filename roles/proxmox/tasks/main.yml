@@ -1,5 +1,5 @@
 ---
-- name: Initiate Proxmox Role Data
+- name: Initiate proxmox role data
   become: false
   aybarsm.all.role_proxmox:
     op: role_data_init
@@ -17,7 +17,7 @@
 #   run_once: true
 #   tags: always
 
-- name: Debug Validation Errors
+- name: Debug validation errors
   ansible.builtin.debug:
     msg: "{{ proxmox__data.result.errors }}"
   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
@@ -25,7 +25,7 @@
   run_once: true
   tags: always
 
-- name: Fail on Validation Error
+- name: Fail on validation error
   ansible.builtin.fail:
     msg: Promox initalisation validation failed
   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
@@ -33,12 +33,12 @@
   run_once: true
   tags: always
 
-- name: Include PVE Cluster Deploy Preparation Tasks
+- name: Include pve cluster deploy preparation tasks
   ansible.builtin.include_tasks:
     file: pve/cluster/deploy/prepare.yml
   tags: pve::cluster::deploy
 
-- name: Initiate Proxmox Host Data
+- name: Initiate proxmox host data
   become: true
   aybarsm.all.role_proxmox:
     op: host_data_init
@@ -46,7 +46,7 @@
   register: proxmox__host_data
   tags: always
 
-- name: Consolidate Proxmox Role Data
+- name: Consolidate proxmox role data
   become: false
   aybarsm.all.role_proxmox:
     op: role_data_consolidate
@@ -55,7 +55,7 @@
   run_once: true
   tags: always
 
-- name: Set Proxmox Host Facts
+- name: Set proxmox role host facts
   ansible.builtin.set_fact:
     __proxmox_play: "{{ proxmox__data.result.play }}"
     __proxmox_host: "{{ __proxmox_host }}"
@@ -68,7 +68,7 @@
     __pve_cluster: "{{ proxmox__data.result.pve.clusters[__pve_cluster_name] if __is_pve_cluster else {} }}"
   tags: always
 
-- name: Include Node Deploy Tasks
+- name: Include proxmox node deployment tasks
   ansible.builtin.include_tasks:
     file: deploy.yml
   tags: deploy, pve::deploy, pve::cluster::deploy
@@ -76,7 +76,7 @@
 # - name: Debug Host Facts
 #   ansible.builtin.debug:
 #     msg:
-#       # __proxmox_host.actions: "{{ __proxmox_host.actions | default('na') }}"
+#       __proxmox_host.actions: "{{ __proxmox_host.actions | default('na') }}"
 #       # __proxmox_host.pve.info.certs: "{{ __proxmox_host.pve.info.certs | default('na') }}"
 #       # __proxmox_host.pve.cert: "{{ __proxmox_host.pve.cert | default('na') }}"
 #       # __proxmox_host.pve: "{{ __proxmox_host.pve | default('na') }}"
@@ -84,7 +84,7 @@
 #       # __proxmox_host: "{{ __proxmox_host | default('na') }}"
 #       # __proxmox_host.pve.cluster.hosts_file: "{{ __proxmox_host.pve.cluster.hosts_file | default('na') }}"
 #       # __proxmox_host.node.hosts_file: "{{ __proxmox_host.node.hosts_file | default('na') }}"
-#       __proxmox_host._meta: "{{ __proxmox_host._meta | default('na') }}"
+#       # __proxmox_host._meta: "{{ __proxmox_host._meta | default('na') }}"
 #   tags: always
 #   # when: inventory_hostname in ['pve1', 'pve7']
 

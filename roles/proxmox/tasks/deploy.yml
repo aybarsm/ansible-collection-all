@@ -1,5 +1,5 @@
 ---
-- name: Ensure sshd_config includes the config directory at the end
+- name: Proxmox Node | Deploy - Ensure sshd_config includes the config directory at the end
   ansible.builtin.blockinfile:
     path: /etc/ssh/sshd_config
     block: Include /etc/ssh/sshd_config.d/*.conf
@@ -16,7 +16,7 @@
   notify: proxmox__handler_sshd_reload
   tags: always
 
-- name: Implement secure sshd configuration
+- name: Proxmox Node | Deploy - Implement secure sshd configuration
   ansible.builtin.blockinfile:
     create: true
     path: "{{ __proxmox_host.cfg.node_path_sshd_config }}"

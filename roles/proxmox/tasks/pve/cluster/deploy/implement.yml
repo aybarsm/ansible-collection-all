@@ -1,5 +1,5 @@
 ---
-- name: Configure hosts file for pve cluster
+- name: PVE Cluster | Implement - Configure hosts file
   become: true
   ansible.builtin.copy:
     dest: /etc/hosts
@@ -21,7 +21,7 @@
   register: proxmox__exec_cluster_hosts_file
   tags: always
 
-- name: Implement ssh client configuration for pve cluster
+- name: PVE Cluster | Implement - Ssh client configuration
   become: true
   ansible.builtin.blockinfile:
     group: root
@@ -38,7 +38,7 @@
   register: proxmox__exec_cluster_ssh_config
   tags: always
 
-- name: Include tasks to configure pve cluster root user authorized keys
+- name: PVE Cluster | Implement - Include tasks to distribute root user authorized keys
   ansible.builtin.include_role:
     name: aybarsm.all.auth
     tasks_from: authorized_key.yml
@@ -50,7 +50,7 @@
     - __pve_cluster.ssh.auth_keys | default([]) is aybarsm.utils.filled
   tags: always
 
-- name: Include tasks to configure pve cluster root user known hosts
+- name: PVE Cluster | Implement - Include tasks to configure root user known hosts
   ansible.builtin.include_role:
     name: aybarsm.all.auth
     tasks_from: known_hosts.yml
@@ -62,7 +62,7 @@
     - __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
   tags: always
 
-- name: Configure sshd daemon for pve cluster
+- name: PVE Cluster | Implement - Configure sshd daemon
   ansible.builtin.blockinfile:
     create: true
     path: "{{ __proxmox_host.cfg.node_path_sshd_config }}"
