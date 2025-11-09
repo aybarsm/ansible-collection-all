@@ -1,15 +1,4 @@
 ---
-# - name: Debug Host Implement
-#   ansible.builtin.debug:
-#     msg:
-#       # __proxmox_host.node.hosts_file: "{{ __proxmox_host.node.hosts_file }}"
-#       # __pve_cluster.hosts_file: "{{ __pve_cluster.hosts_file }}"
-#       __proxmox_host.node.hosts_file: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file})['result'] | join('\n') }}"
-#       __pve_cluster.hosts_file: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file})['result'] | join('\n') }}"
-#       # proxmox__data.errors: "{{ proxmox__data.reult.errors | default('na') }}"
-#   when: __proxmox_host.is.pve_cluster
-#   tags: always
-
 - name: Configure hosts file for pve cluster
   become: true
   ansible.builtin.copy:
@@ -31,40 +20,6 @@
     - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled or __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
   register: proxmox__exec_cluster_hosts_file
   tags: always
-
-# - name: Adjust hosts file for pve for existing file blocks
-#   become: true
-#   ansible.builtin.blockinfile:
-#     path: /etc/hosts
-#     block: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file})['result'] | join('\n') }}"
-#     insertbefore: BOF
-#     marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted }}"
-#     owner: root
-#     group: root
-#     mode: '0644'
-#   when:
-#     - __proxmox_host.is.pve_cluster
-#     - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled
-#     - __proxmox_host._meta.node.markers.hosts_file | default(0) == 4
-#   register: proxmox__exec_cluster_adjusted_hosts_file
-#   tags: always
-
-# - name: Configure hosts file for pve cluster for existing file blocks
-#   become: true
-#   ansible.builtin.blockinfile:
-#     path: /etc/hosts
-#     block: "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file})['result'] | join('\n') }}"
-#     insertafter: "^{{ ('# END: ' + proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted) | regex_escape }}$"
-#     marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_cluster }}"
-#     owner: root
-#     group: root
-#     mode: '0644'
-#   when:
-#     - __proxmox_host.is.pve_cluster
-#     - __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
-#     - __proxmox_host._meta.node.markers.hosts_file | default(0) == 4
-#   register: proxmox__exec_cluster_hosts_file
-#   tags: always
 
 - name: Implement ssh client configuration for pve cluster
   become: true
