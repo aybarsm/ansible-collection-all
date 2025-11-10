@@ -16,21 +16,22 @@ class Proxmox(RoleManager):
                     'hosts_file_cluster': 'Proxmox PVE Cluster Hosts File Configuration (managed by ansible)',
                     'ssh_config': 'Proxmox PVE Cluster SSH Client Configuration (managed by ansible)',
                     'sshd_config': 'Proxmox PVE Cluster SSH Daemon Configuration (managed by ansible)',
+                    'known_hosts': 'Proxmox PVE Cluster Known Hosts File Configuration (managed by ansible)'
                 }
             },
         },
         'type_role_cfg': {
             'node_roles': 'iterable',
-            'node_secure_sshd': 'truthy',
-            'node_secure_sshd_config_lines': 'iterable',
+            'node_sshd_config_extra_lines': 'iterable',
             'node_ssh_port': 'int',
             'enterprise': 'truthy',
         },
         'default_role_cfg': [
             'node_ssh_port', 
-            'node_secure_sshd', 
-            'node_secure_sshd_config_lines',
+            'node_sshd_config_extra_lines',
             'node_path_sshd_config', 
+            'node_sshd_config_insert_before',
+            'node_sshd_config_insert_after'
             'enterprise'
         ],
         'tags': [
@@ -38,6 +39,18 @@ class Proxmox(RoleManager):
             'pve::cluster::deploy', 
             'pve::deploy'
         ],
+        'tasks': {
+            'result_role_data': 'proxmox__data.result',
+            'result_host_data': 'proxmox__host_data.result',
+            'pve_c': {
+                'ssh_key': 'proxmox__exec_cluster_root_user.ssh_public_key',
+                'stat_ssh_key': 'proxmox__stat_cluster_root_user_ssh_public_key.stat.exists',
+                'content_ssh_key': 'proxmox__get_cluster_root_user_ssh_public_key.content',
+                'content_known_hosts': 'proxmox__get_cluster_root_user_ssh_known_hosts.content',
+                'content_host_key': 'proxmox__get_cluster_host_public_key_file.content',
+                'content_hosts': 'proxmox__get_cluster_hosts_file.content',
+            }
+        }
     }
 
     def role_data_init(self):
@@ -77,11 +90,23 @@ class Proxmox(RoleManager):
     def _play_hash(self):
         return self.cache.get('play.id.hash')
     
-    def _get_host_cfg(self, host: str)-> Fluent:
-        return Fluent(self.cache.get(f"hosts.{host}.cfg", {}))
-    
     def _is(self, host: str, of: str)-> bool:
         return Validate.truthy(self.cache.get(f'hosts.{host}.is.{of}'))
+    
+    def _is_pve(self, host: str)-> bool:
+        return self._is(host, 'pve')
+
+    def _is_ceph(self, host: str)-> bool:
+        return self._is(host, 'ceph')
+
+    def _is_pve_cluster(self, host: str)-> bool:
+        return self._is(host, 'pve_cluster')
+    
+    def _is_pbs(self, host: str)-> bool:
+        return self._is(host, 'pbs')
+    
+    def _is_pmg(self, host: str)-> bool:
+        return self._is(host, 'pmg')
     
     def _has(self, host: str, of: str)-> bool:
         return Validate.truthy(self.cache.get(f'hosts.{host}.has.{of}'))
@@ -94,74 +119,57 @@ class Proxmox(RoleManager):
 
         return False
     
-    def _get_node(self, host: str, key: str, default = None):
-        return self.cache.get(f'hosts.{host}.node.{key}', default)
+    def _conf(self, key: str = '', default = None):
+        return Data.get(self._CONF, Helper.data_key(key), default)
     
-    def _get_node_hostname(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.hostname', '')
+    def _get_host(self, host: str, key: str = '', default = None):
+        return self.cache.get(Helper.data_key(f'hosts.{host}', key), default)
     
-    def _get_node_domain(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.hostname', '')
-    
-    def _get_node_fqdn(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.fqdn', '')
-    
-    def _get_node_ssh_port(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.ssh_port')
-    
-    def _get_node_pub_key(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.pub_key')
-    
-    def _get_node_roles(self, host: str):
-        return self.cache.get(f'hosts.{host}.node.roles', [])
+    def _get_host_cfg(self, host: str, key: str = '', default = None):
+        return self.cache.get(Helper.data_key(f'hosts.{host}.cfg', key), default)
 
-    def _get_pve_cluster_name(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.name', '')
-    
-    def _get_pve_cluster_initatitor(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.initatitor', '')
-    
-    def _get_pve_cluster_inventory(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.inventory', '')
+    def _get_node(self, host: str, key: str = '', default = None):
+        return self.cache.get(Helper.data_key(f'hosts.{host}.node', key), default)
 
-    def _get_pve_cluster_hosts(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.hosts', [])
-
-    def _get_pve_cluster_links(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.links', [])
+    def _get_host_pve(self, host: str, key: str = '', default = None):
+        return self.cache.get(Helper.data_key(f'hosts.{host}.pve', key), default)
     
-    def _get_pve_cluster_link_primary(self, host: str):
-        return self.cache.get(f'hosts.{host}.pve.cluster.link_primary', [])
+    def _get_host_pve_cluster(self, host: str, key: str = '', default = None):
+        return self.cache.get(Helper.data_key(f'hosts.{host}.pve.cluster', key), default)
     
-    def _get_pve_cluster(self, host: str, key: str, default: Any = None):
-        key = key.strip().strip('.').strip()
-        target_key = f'hosts.{host}.pve.cluster'
-        if Validate.filled(key):
-            target_key += f'.{key}'
-        return self.cache.get(target_key, default)
+    def _get_pve(self, key: str = '', default: Any = None):
+        return self.cache.get(Helper.data_key('pve', key), default)
     
-    def _get_cfg(self, host: str, key: str, default: Any = None):
-        key = key.strip().strip('.').strip()
-        target_key = f'hosts.{host}.cfg'
-        if Validate.filled(key):
-            target_key += f'.{key}'
-        return self.cache.get(target_key, default)
+    def _get_pve_clusters(self, key: str = '', default: Any = None):
+        return self.cache.get(Helper.data_key('pve.clusters', key), default)
     
-    def _get_pve(self, host: str, key: str, default: Any = None):
-        key = key.strip().strip('.').strip()
-        target_key = f'hosts.{host}.pve'
-        if Validate.filled(key):
-            target_key += f'.{key}'
-        return self.cache.get(target_key, default)
+    def _get_pve_cluster(self, name: str, key: str = '', default: Any = None):
+        return self.cache.get(Helper.data_key(f'pve.clusters.{name}', key), default)
     
-    def _get_pve_clusters(self):
-        return self.cache.get('pve.clusters', {})
+    # def _get_pve_clusters(self):
+    #     return self.cache.get('pve.clusters', {})
     
-    def _get_pve_cluster(self, cluster: str, key: str = '', default = None):
-        target_key = f'pve.clusters.{cluster}'
-        if Validate.filled(key):
-            target_key += f'.{key}'
-        return self.cache.get(target_key, default)
+    # def _get_pve_cluster(self, cluster: str, key: str = '', default = None):
+    #     target_key = f'pve.clusters.{cluster}'
+    #     if Validate.filled(key):
+    #         target_key += f'.{key}'
+    #     return self.cache.get(target_key, default)
+    
+    # def _get_cfg(self, host: str, key: str, default: Any = None):
+    #     key = key.strip().strip('.').strip()
+    #     target_key = f'hosts.{host}.cfg'
+    #     if Validate.filled(key):
+    #         target_key += f'.{key}'
+    #     return self.cache.get(target_key, default)
+    
+    # def _get_pve(self, host: str, key: str, default: Any = None):
+    #     key = key.strip().strip('.').strip()
+    #     target_key = f'hosts.{host}.pve'
+    #     if Validate.filled(key):
+    #         target_key += f'.{key}'
+    #     return self.cache.get(target_key, default)
+    
+    
     
     def _get_pve_sh_endpoint(self, host: str, endpoint: str)-> str:
         for stub in ['node']:
@@ -218,12 +226,6 @@ class Proxmox(RoleManager):
     @staticmethod
     def _get_play_run_tag_key(tag_: str)-> str:
         return re.sub(r'\:+', ':', tag_).replace(':', '.')
-    
-    @staticmethod
-    def _get_pve_cluster_validation_schema():
-        return {
-
-        }
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')

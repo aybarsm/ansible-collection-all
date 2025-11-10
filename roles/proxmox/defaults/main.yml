@@ -3,12 +3,13 @@ proxmox__node_hostname: ~
 proxmox__node_domain: ~
 proxmox__node_ssh_port: 22
 proxmox__node_roles: []
-proxmox__node_secure_sshd: false
-proxmox__node_secure_sshd_config_lines:
+proxmox__node_sshd_config_extra_lines:
   - PasswordAuthentication no
   - PermitRootLogin no
   - UseDNS yes
 proxmox__node_path_sshd_config: /etc/ssh/sshd_config.d/00-proxmox.conf
+proxmox__node_sshd_config_insert_before: BOF
+proxmox__node_sshd_config_insert_after: ~
 
 proxmox__pve_certificate_chain: ~
 proxmox__pve_certificate_key: ~

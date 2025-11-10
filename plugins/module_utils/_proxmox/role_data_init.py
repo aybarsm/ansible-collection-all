@@ -61,14 +61,14 @@ class RoleDataInit:
             self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', self.role._template(cfg_val))
         
         for cfg_key, cfg_val in self.role.cache.get('role.cfg', {}).items():
-            if self.role.cache.has(f'hosts.{host}.cfg.{cfg_key}') or cfg_key not in self.role._CONF['default_role_cfg']:
+            if self.role.cache.has(f'hosts.{host}.cfg.{cfg_key}') or cfg_key not in self.role._conf('default_role_cfg', []):
                 continue
 
-            self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', Helper.copy(cfg_val))
+            self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', cfg_val)
     
     def _resolve_host_role_var_types(self, host: str)-> None:
-        for cfg_key, cfg_val in self.role.cache.get(f'hosts.{host}.cfg').items():
-            cfg_val_type = Data.get(self.role._CONF, f'type_role_cfg.{cfg_key}')
+        for cfg_key, cfg_val in self.role._get_host_cfg(host, '', {}).items():
+            cfg_val_type = self.role._conf(f'type_role_cfg.{cfg_key}')
             if Validate.blank(cfg_val_type):
                 continue
 
@@ -88,14 +88,14 @@ class RoleDataInit:
             self.role.cache.set(f'hosts.{host}.cfg.{cfg_key}', cfg_val)
     
     def _resolve_host_cfg(self, host: str)-> None:
-        cfg = self.role._get_host_cfg(host)
+        cfg = Fluent(self.role._get_host_cfg(host, '', {}))
 
         node_roles = cfg.get('node_roles', [])
         node_domain = str(cfg.get_filled('node_domain', '', type='str')).strip().strip('.').strip()
         node_hostname = str(cfg.get_filled('node_hostname', '', type='str')).strip().strip('.').strip()
         node_fqdn = node_hostname + ('.' + node_domain if Validate.filled(node_domain) else '')
         node_ssh_port = cfg.get('node_ssh_port')
-        is_node_secure_sshd = Validate.truthy(cfg.get('node_secure_sshd'))
+        node_host_entries = list(set([node_fqdn, node_hostname]))
 
         is_pve = 'pve' in node_roles
         is_pve_cluster = is_pve and cfg.filled('pve_cluster_inventory')
@@ -104,20 +104,14 @@ class RoleDataInit:
         self.role.cache.set(f'hosts.{host}.node.fqdn', node_fqdn)
         self.role.cache.set(f'hosts.{host}.node.ssh_port', node_ssh_port)
         self.role.cache.set(f'hosts.{host}.node.roles', node_roles)
-        
-        self.role.cache.set(f'hosts.{host}.is.node.secure_sshd', is_node_secure_sshd)
+        self.role.cache.set(f'hosts.{host}.node.host_entries', node_host_entries)
+        self.role.cache.set(f'hosts.{host}.node.hosts_all', node_host_entries)
+
         self.role.cache.set(f'hosts.{host}.is.pve', is_pve)
         self.role.cache.set(f'hosts.{host}.is.pve_cluster', is_pve_cluster)
         self.role.cache.set(f'hosts.{host}.is.pmg', 'pmg' in node_roles)
         self.role.cache.set(f'hosts.{host}.is.pbs', 'pbs' in node_roles)
-        self.role.cache.set(f'hosts.{host}.is.ceph', 'ceph' in node_roles)
-    
-        # if is_node_secure_sshd and self.role._is_play_deployment():
-        #     self.role.cache.append(
-        #         f'hosts.{host}.node.sshd.secure.config.content', 
-        #         ['PermitRootLogin no', 'PasswordAuthentication no'],
-        #         extend = True,
-        #     )
+        self.role.cache.set(f'hosts.{host}.is.ceph', is_pve and 'ceph' in node_roles)
 
         if is_pve:
             pve_has_chain = Validate.filled(cfg.get('pve_certificate_chain', ''))
@@ -132,52 +126,58 @@ class RoleDataInit:
             self.role.cache.set(f'hosts.{host}.is.required.pve.cert', is_pve_cluster)
 
         if is_pve_cluster:
-            cluster_name = cfg.get('pve_cluster_name', '')
-            cluster_initatitor = cfg.get('pve_cluster_initatitor', '')
-            cluster_inventory = cfg.get('pve_cluster_inventory', '')
-            cluster_hosts = self.role._lookup(
+            node_cluster_name = cfg.get('pve_cluster_name', '')
+            node_cluster_initatitor = cfg.get('pve_cluster_initatitor', '')
+            node_cluster_inventory = cfg.get('pve_cluster_inventory', '')
+            node_cluster_hosts = self.role._lookup(
                 'ansible.builtin.inventory_hostnames', 
-                cluster_inventory,
+                node_cluster_inventory,
             )
-            cluster_links = Data.where(
+
+            node_cluster_links = Data.where(
                 list(set(cfg.get('pve_cluster_links', []))),
                 lambda entry: Validate.is_ip(entry),
                 default=[]
             )
 
-            cluster_link_primary = cfg.get('pve_cluster_link_primary', '')
-            if not Validate.is_ip(cluster_link_primary):
-                cluster_link_primary = ''
+            node_hosts_all = list(set(node_host_entries + node_cluster_links))
+
+            node_cluster_link_primary = cfg.get('pve_cluster_link_primary', '')
+            if not Validate.is_ip(node_cluster_link_primary):
+                node_cluster_link_primary = ''
             
-            cluster_hosts_file = {
-                'ip': cluster_link_primary,
+            node_cluster_hosts_file = {
+                'ip': node_cluster_link_primary,
                 'hostname': node_hostname,
                 'fqdn': node_fqdn,
             }
 
-            self.role.cache.set(f'hosts.{host}.pve.cluster.name', cluster_name)
-            self.role.cache.set(f'hosts.{host}.pve.cluster.inventory', cluster_inventory)
-            self.role.cache.set(f'hosts.{host}.pve.cluster.hosts', Helper.copy(cluster_hosts))
-            self.role.cache.set(f'hosts.{host}.pve.cluster.initatitor', cluster_initatitor)
-            self.role.cache.set(f'hosts.{host}.pve.cluster.links', Helper.copy(cluster_links))
-            self.role.cache.set(f'hosts.{host}.pve.cluster.link_primary', cluster_link_primary)
+            self.role.cache.set(f'hosts.{host}.node.hosts_all', node_hosts_all)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.name', node_cluster_name)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.inventory', node_cluster_inventory)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.hosts', node_cluster_hosts)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.initatitor', node_cluster_initatitor)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.links', node_cluster_links)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.link_primary', node_cluster_link_primary)
 
-            if self.role.cache.blank(f'pve.clusters.{cluster_name}'):
+            if self.role.cache.blank(f'pve.clusters.{node_cluster_name}'):
                self.role.cache.set(
-                   f'pve.clusters.{cluster_name}', 
+                   f'pve.clusters.{node_cluster_name}', 
                     {
-                       'name': cluster_name,
-                       'initatitor': cluster_initatitor,
-                       'inventory': cluster_inventory,
-                       'hosts': Helper.copy(cluster_hosts),
+                       'name': node_cluster_name,
+                       'initatitor': node_cluster_initatitor,
+                       'inventory': node_cluster_inventory,
+                       'hosts': Helper.copy(node_cluster_hosts),
                     }
                 )
             
-            self.role.cache.append(f'pve.clusters.{cluster_name}.hostnames', node_hostname, unique=True)
-            self.role.cache.append(f'pve.clusters.{cluster_name}.fqdns', node_fqdn, unique=True)
-            self.role.cache.append(f'pve.clusters.{cluster_name}.links', cluster_links, unique=True, extend=True)
-            self.role.cache.append(f'pve.clusters.{cluster_name}.links_primary', cluster_link_primary, unique=True)
-            self.role.cache.append(f'pve.clusters.{cluster_name}.hosts_file', cluster_hosts_file)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.hostnames', node_hostname, unique=True, sort=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.fqdns', node_fqdn, unique=True, sort=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.host_entries', node_host_entries, unique=True, sort=True, extend=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.hosts_all', node_hosts_all, unique=True, sort=True, extend=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.links', node_cluster_links, unique=True, sort=True, extend=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.links_primary', node_cluster_link_primary, sort=True, unique=True)
+            self.role.cache.append(f'pve.clusters.{node_cluster_name}.hosts_file', node_cluster_hosts_file)
 
     def _validate_host_cfg(self, host: str)-> None:
         self._validate_host_cfg_basics(host)
@@ -198,9 +198,9 @@ class RoleDataInit:
         self._validate_host_cfg_pve_cluster(host)
     
     def _validate_host_cfg_basics(self, host: str)-> None:
-        node_hostname = self.role._get_node_hostname(host)
-        node_roles = self.role._get_node_roles(host)
-        node_ssh_port = self.role._get_node_ssh_port(host)
+        node_hostname = self.role._get_node(host, 'hostname')
+        node_roles = self.role._get_node(host, 'roles')
+        node_ssh_port = self.role._get_node(host, 'ssh_port')
 
         if Validate.blank(node_hostname):
             self._add_error(host, 'Missing node hostname')
@@ -212,24 +212,24 @@ class RoleDataInit:
             self._add_error(host, 'Invalid SSH port')
     
     def _validate_host_cfg_pve_cluster(self, host: str)-> None:
-        node_fqdn = self.role._get_node_fqdn(host)
-        cluster_name = self.role._get_pve_cluster_name(host)
-        cluster_initatitor = self.role._get_pve_cluster_initatitor(host)
-        cluster_inventory = self.role._get_pve_cluster_inventory(host)
-        cluster_hosts = self.role._get_pve_cluster_hosts(host)
-        cluster_missing = Data.difference(cluster_hosts, self.role.play_batch())
-        cluster_links = self.role._get_pve_cluster_links(host)
-        cluster_link_primary = self.role._get_pve_cluster_link_primary(host)
+        node_fqdn = self.role._get_node(host, 'fqdn')
+        node_cluster_name = self.role._get_host_pve_cluster(host, 'name')
+        node_cluster_initatitor = self.role._get_host_pve_cluster(host, 'initatitor')
+        node_cluster_inventory = self.role._get_host_pve_cluster(host, 'inventory')
+        node_cluster_hosts = self.role._get_host_pve_cluster(host, 'hosts')
+        node_cluster_missing = Data.difference(node_cluster_hosts, self.role.play_batch())
+        node_cluster_links = self.role._get_host_pve_cluster(host, 'links')
+        node_cluster_link_primary = self.role._get_host_pve_cluster(host, 'link_primary')
 
         invalid_cluster_name_hosts = []
         invalid_cluster_initatitors = []
         invalid_cluster_links = []
         invalid_cluster_fqdns = []
 
-        is_cluster_name_valid = Validate.filled(cluster_name)
-        is_cluster_initatitor_valid = Validate.filled(cluster_initatitor) and cluster_initatitor in self.role.play_batch()
-        is_cluster_links_valid = Validate.filled(cluster_links)
-        is_cluster_link_primary_valid = is_cluster_links_valid and cluster_link_primary in cluster_links
+        is_cluster_name_valid = Validate.filled(node_cluster_name)
+        is_cluster_initatitor_valid = Validate.filled(node_cluster_initatitor) and node_cluster_initatitor in self.role.play_batch()
+        is_cluster_links_valid = Validate.filled(node_cluster_links)
+        is_cluster_link_primary_valid = is_cluster_links_valid and node_cluster_link_primary in node_cluster_links
 
         if not is_cluster_name_valid:
             self._add_error(host, 'Invalid pve cluster name')
@@ -242,32 +242,32 @@ class RoleDataInit:
         elif not is_cluster_link_primary_valid:
             self._add_error(host, 'Invalid pve cluster primary link (IPs)')
 
-        if Validate.blank(cluster_inventory):
+        if Validate.blank(node_cluster_inventory):
             self._add_error(host, 'Missing pve cluster inventory')
-        elif Validate.blank(cluster_hosts):
+        elif Validate.blank(node_cluster_hosts):
             self._add_error(host, 'Missing pve cluster hosts (Cluster inventory could not be resolved)')
         else:
-            if len(cluster_missing) > 0:
-                self._add_error(host, f'Pve cluster members [{', '. join(cluster_missing)}] are missing in the play')
+            if len(node_cluster_missing) > 0:
+                self._add_error(host, f'Pve cluster members [{', '. join(node_cluster_missing)}] are missing in the play')
         
-        for member in Data.difference(cluster_hosts, (cluster_missing + [host])):
-            member_node_fqdn = self.role._get_node_fqdn(member)
+        for member in Data.difference(node_cluster_hosts, (node_cluster_missing + [host])):
+            member_node_fqdn = self.role._get_node(member, 'fqdn')
             if member_node_fqdn == node_fqdn:
                 invalid_cluster_fqdns.append(member)
 
             if is_cluster_name_valid:
-                member_cluster_name = self.role._get_pve_cluster_name(member)
-                if member_cluster_name != cluster_name:
+                member_cluster_name = self.role._get_host_pve_cluster(member, 'name')
+                if member_cluster_name != node_cluster_name:
                     invalid_cluster_name_hosts.append(member)
             
             if is_cluster_initatitor_valid:
-                member_cluster_initatitor = self.role._get_pve_cluster_initatitor(member)
-                if member_cluster_initatitor != cluster_initatitor:
+                member_cluster_initatitor = self.role._get_host_pve_cluster(member, 'initatitor')
+                if member_cluster_initatitor != node_cluster_initatitor:
                     invalid_cluster_initatitors.append(member)
             
             if is_cluster_links_valid:
-                member_cluster_links = self.role._get_pve_cluster_links(member)
-                if Validate.filled(Data.intersect(cluster_links, member_cluster_links)):
+                member_cluster_links = self.role._get_host_pve_cluster(member, 'links')
+                if Validate.filled(Data.intersect(node_cluster_links, member_cluster_links)):
                     invalid_cluster_links.append(member)
         
         if Validate.filled(invalid_cluster_fqdns):
@@ -297,16 +297,16 @@ class RoleDataInit:
             return
         
         is_pve_cluster = self.role._is(host, 'pve_cluster')
-        node_hostname = self.role._get_node_hostname(host)
-        node_fqdn = self.role._get_node_fqdn(host)
-        node_cert_chain = self.role._get_cfg(host, 'pve_certificate_chain')
-        node_cert_key = self.role._get_cfg(host, 'pve_certificate_key')
-        node_cert_key_passphrase = self.role._get_cfg(host, 'pve_certificate_key_passphrase')
+        node_hostname = self.role._get_node(host, 'hostname')
+        node_fqdn = self.role._get_node(host, 'fqdn')
+        node_cert_chain = self.role._get_host_cfg(host, 'pve_certificate_chain')
+        node_cert_key = self.role._get_host_cfg(host, 'pve_certificate_key')
+        node_cert_key_passphrase = self.role._get_host_cfg(host, 'pve_certificate_key_passphrase')
         node_cert_key_has_pass = self.role._has(host, 'pve.cert.key_pass')
         cert_required_subjects = [f'DNS:{node_hostname}', f'DNS:{node_fqdn}']
 
         if is_pve_cluster:
-            cluster_links = self.role._get_pve_cluster_links(host)
+            cluster_links = self.role._get_host_pve_cluster(host, 'links')
             cert_required_subjects.extend(Data.map(cluster_links, lambda entry: f'IP:{entry}'))
 
         cert_required_subjects = list(set(cert_required_subjects))
@@ -374,14 +374,14 @@ class RoleDataInit:
             return
         
     def _resolve_pve_clusters(self)-> None:
-        for name_, cfg in self.role._get_pve_clusters().items():
+        for name_, cfg in self.role._get_pve_clusters('', {}).items():
             ssh_config_content = []
             ssh_ports = {}
 
             for host in Data.get(cfg, 'hosts', []):
-                host_ssh_port = str(self.role._get_node_ssh_port(host))
-                host_ssh_hosts = [self.role._get_node_fqdn(host), self.role._get_node_hostname(host)]
-                host_ssh_hosts.extend(self.role._get_pve_cluster_links(host))
+                host_ssh_port = str(self.role._get_node(host, 'ssh_port'))
+                host_ssh_hosts = [self.role._get_node(host, 'fqdn'), self.role._get_node(host, 'hostname')]
+                host_ssh_hosts.extend(self.role._get_host_pve_cluster(host, 'links'))
                 Data.append(ssh_ports, host_ssh_port, host_ssh_hosts, unique=True, extend=True)
             
             for ssh_port, ssh_hosts in ssh_ports.items():

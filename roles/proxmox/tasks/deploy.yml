@@ -1,5 +1,6 @@
 ---
 - name: Proxmox Node | Deploy - Ensure sshd_config includes the config directory at the end
+  become: true
   ansible.builtin.blockinfile:
     path: /etc/ssh/sshd_config
     block: Include /etc/ssh/sshd_config.d/*.conf
@@ -16,12 +17,14 @@
   notify: proxmox__handler_sshd_reload
   tags: always
 
-- name: Proxmox Node | Deploy - Implement secure sshd configuration
+- name: Proxmox Node | Deploy - Implement sshd daemon configuration
+  become: true
   ansible.builtin.blockinfile:
     create: true
     path: "{{ __proxmox_host.cfg.node_path_sshd_config }}"
-    block: "{{ __proxmox_host.cfg.node_secure_sshd_config_lines | join('\n') }}"
-    insertafter: EOF
+    block: "{{ __lines | join('\n') }}"
+    insertbefore: "{{ __insert_before if __insert_before is aybarsm.utils.filled else omit }}"
+    insertafter: "{{ __insert_after if __insert_after is aybarsm.utils.filled else omit }}"
     state: present
     marker: "# {mark} {{ proxmox__data.result.role.conf.markers.secure_sshd }}"
     validate: sshd -t -f %s
@@ -29,9 +32,15 @@
     owner: root
     group: root
     backup: true
-  register: proxmox__exec_secure_ssh
+  vars:
+    __insert_before: "{{ __proxmox_host.cfg.node_sshd_config_insert_before | default(none, true) }}"
+    __insert_after: "{{ __proxmox_host.cfg.node_sshd_config_insert_after | default(none, true) }}"
+    __lines_extra: "{{ __proxmox_host.cfg.node_sshd_config_extra_lines | default([], true) }}"
+    __lines_cluster: "{{ __pve_cluster.sshd.config.content | default([]) }}"
+    __lines: "{{ __lines_cluster + __lines_extra }}"
+  register: proxmox__exec_sshd_config
   when:
     - __proxmox_host.cfg.node_secure_sshd
-    - __proxmox_host.cfg.node_secure_sshd_config_lines is aybarsm.utils.filled
+    - __lines is aybarsm.utils.filled
   notify: proxmox__handler_sshd_reload
   tags: always

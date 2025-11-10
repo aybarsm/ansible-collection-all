@@ -21,97 +21,37 @@ class Network(RoleManager):
         self._append('ret', ['source /etc/network/interfaces.d/*', ''], extend=True)
 
         return {'content': '\n'.join(self._('ret', []))}
-
-    def hosts_file(self):
-        err_duplicates = self.args('config.error_on_duplicates', True)
-        lines = []
-        meta = {'ips': [], 'names': []}
-        stages = []
-        last_type = None
-        for entry in self.args('config.hosts', []):
-                if 'raw' in entry:
-                    if last_type == 'host' or last_type == None:
-                        stages.append({'type': 'raw', 'lines': []})
-                    
-                    stages[-1]['lines'].append(entry.get('raw'))
-                    last_type = 'raw'
-                    continue
-
-                ip = str(Data.get(entry, 'ip', '')).strip()
-                
-                if ip in meta['names']:
-                    if err_duplicates:
-                        raise ValueError(f'Duplicate value for [{ip}] IP in hosts file')
-                    else:
-                        continue
-
-                meta['ips'].append(ip)
-                ip_prefix = 'IPv' + ('4' if Validate.is_ip_v4(ip) else '6')
-                fqdn = str(Data.get(entry, 'fqdn', '')).strip()
-                hostname = str(Data.get(entry, 'hostname', '')).strip()
-
-                line = [ip]
-                
-                if Validate.filled(fqdn):
-                    if f'{ip_prefix}:{fqdn}' in meta['names']:
-                        if err_duplicates:
-                            raise ValueError(f'Duplicate value for {ip_prefix} [{fqdn}] FQDN in hosts file')
-                        else:
-                            continue
-                    meta['names'].append(f'{ip_prefix}:{fqdn}')
-                    line.append(fqdn)
-                    
-                
-                if Validate.filled(hostname):
-                    if f'{ip_prefix}:{hostname}' in meta['names']:
-                        if err_duplicates:
-                            raise ValueError(f'Duplicate value for {ip_prefix} [{hostname}] hostname in hosts file')
-                        else:
-                            continue
-                    meta['names'].append(f'{ip_prefix}:{hostname}')
-                    line.append(hostname)
-                
-                if last_type == 'raw' or last_type == None:
-                    stages.append({'type': 'host', 'lines': []})
-
-                stages[-1]['lines'].append(' '.join(line))
-                last_type = 'host'
-        
-        for stage in stages:
-            stage_lines = list(stage['lines'])
-            
-            if stage['type'] == 'host':
-                stage_lines.sort()
-            
-            lines.extend(stage_lines)
-
-        self._set('ret', lines)
     
-    def parse_hosts_file(self):
-        content = self.args('config.content', '')
-        items = []
+    def from_hosts_file(self):
+        self._set(
+            'ret', 
+            Helper.from_file_hosts(self.args('config.content', ''))
+        )
 
-        for line in iter(str(content).splitlines()):
-            normalised = re.sub(r'\s+', ' ', str(line).strip())
-            segments = list(normalised.split(maxsplit=2))
-            ip = Data.get(segments, '0')
-            fqdn = Data.get(segments, '1')
-            hostname = Data.get(segments, '2')
-
-            if not Validate.is_ip(ip) or not Validate.filled(fqdn):
-                items.append({'raw': line})
-                continue
-
-            item = {'ip': ip}
-            if Validate.filled(fqdn) and Validate.filled(hostname):
-                item['fqdn'] = fqdn
-                item['hostname'] = hostname
-            else:
-                item['hostname'] = fqdn
-            
-            items.append(item)
-        
-        self._set('ret', items)
+    def to_hosts_file(self):
+        self._set(
+            'ret', 
+            Helper.to_file_hosts(
+                self.args('config.hosts', []),
+                **{
+                    'error_on_duplicates': self.args('config.error_on_duplicates', True)
+                }
+            )
+        )
+    
+    def from_known_hosts_file(self):
+        self._set(
+            'ret', 
+            Helper.from_file_known_hosts(self.args('config.content', ''))
+        )
+    
+    def to_known_hosts_file(self):
+        self._set(
+            'ret', 
+            Helper.to_file_known_hosts(
+                self.args('config.known_hosts', []),
+            )
+        )
 
     def _resolve_interfaces_dummy(self, host: str):
         ifaces = Helper.dictsort(Data.where(
@@ -223,7 +163,78 @@ class Network(RoleManager):
                     }}
                 }},
             }
-        elif op == 'hosts_file':
+        elif op == 'to_known_hosts_file':
+            ret = {
+                'config': {
+                    'required': True, 
+                    'type': 'dict', 
+                    'allow_unknown': True, 
+                    'schema': {
+                        'known_hosts': {
+                            'required': True,
+                            'empty': False,
+                            'type': 'list',
+                            'schema': {
+                                'type': 'dict',
+                                'anyof': [
+                                    {
+                                        'schema': {
+                                            'raw': {
+                                                'required': True,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                    {
+                                        'schema': {
+                                            'host': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'type': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'key': {
+                                                'required': True,
+                                                'nullable': False,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                    {
+                                        'schema': {
+                                            'hash': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'hmac_key': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'type': {
+                                                'required': True,
+                                                'empty': False,
+                                                'type': 'string',
+                                            },
+                                            'key': {
+                                                'required': True,
+                                                'nullable': False,
+                                                'type': 'string',
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    },
+                },
+            }
+        elif op == 'to_hosts_file':
             ret = {
                 'config': {
                     'required': True, 
@@ -296,7 +307,7 @@ class Network(RoleManager):
                     },
                 },
             }
-        elif op == 'parse_hosts_file':
+        elif op in ['from_hosts_file', 'from_known_hosts_file']:
             ret = {
                 'config': {
                     'required': True, 

@@ -7,7 +7,7 @@
   register: proxmox__stat_cluster_root_user_ssh_public_key
   tags: always
 
-- name: PVE Cluster | Prepare - Configure root user when ed25519 ssh key missing
+- name: PVE Cluster | Prepare - Create root user ed25519 ssh key when missing
   become: true
   ansible.builtin.user:
     generate_ssh_key: true
@@ -33,12 +33,30 @@
   register: proxmox__get_cluster_root_user_ssh_public_key
   tags: always
 
-- name: PVE Cluster | Prepare - Retrieve host key file content to distribute member nodes
+- name: PVE Cluster | Prepare - Check root user has ssh known_hosts file
+  become: true
+  ansible.builtin.stat:
+    path: /root/.ssh/known_hosts
+  when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
+  register: proxmox__stat_cluster_root_user_ssh_known_hosts
+  tags: always
+
+- name: PVE Cluster | Prepare - Retrieve root user ssh known_hosts file to distribute member nodes
+  become: true
+  ansible.builtin.slurp:
+    src: /root/.ssh/known_hosts
+  when:
+    - proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
+    - proxmox__stat_cluster_root_user_ssh_known_hosts.stat.exists is aybarsm.utils.truthy
+  register: proxmox__get_cluster_root_user_ssh_known_hosts
+  tags: always
+
+- name: PVE Cluster | Prepare - Retrieve host public key file content to distribute member nodes
   become: true
   ansible.builtin.slurp:
     src: /etc/ssh/ssh_host_ed25519_key.pub
   when: proxmox__data.result.hosts[inventory_hostname].is.pve_cluster
-  register: proxmox__get_cluster_host_key_file
+  register: proxmox__get_cluster_host_public_key_file
   tags: always
 
 - name: PVE Cluster | Prepare - Retrieve hosts file content to configure member nodes

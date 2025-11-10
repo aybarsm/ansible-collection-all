@@ -11,16 +11,11 @@ class HostDataInit:
         host = self.role.host()
         self.role.set_cache(Fluent(self.role.vars('proxmox__data.result', {})))
 
-        is_pve = self.role._is(host, 'pve')
-        is_deploy_tagged = self.role._run_tag('pve.deploy')
-        is_deploy_cluster_tagged = self.role._run_tag('pve.cluster.deploy')
-
-        if is_pve and (is_deploy_tagged or is_deploy_cluster_tagged):
+        if self.role._is(host, 'pve'):
             self._resolve_pve(host)
-            # self._resolve_pve_deployment(host)
-            # self._resolve_pve_cluster_preparations(host)
+            self._resolve_pve_cluster_preparations(host)
         
-        self.role._set('ret', self.role.cache.get(f'hosts.{host}'))
+        self.role._set('ret', self.role._get_host(host, '', {}))
     
     def _resolve_pve(self, host: str)-> None:
         cluster_ = self.role._pve_sh('get', 'cluster/status')
@@ -47,24 +42,28 @@ class HostDataInit:
         self.role.cache.set(f'hosts.{host}.pve.info.repos', repos_)
         self.role.cache.set(f'hosts.{host}.pve.info.certs', certs_)
     
-    def _resolve_pve_cluster_preparations(self, host: str)-> None:        
+    def _resolve_pve_cluster_preparations(self, host: str)-> None:
+        if not self.role._is(host, 'pve_cluster'):
+            return
+
         self._resolve_pve_cluster_ssh_public_key(host)
-        self._resolve_pve_cluster_host_key(host)
+        self._resolve_pve_cluster_ssh_known_hosts(host)
+        self._resolve_pve_cluster_host_public_key(host)
         self._resolve_pve_cluster_hosts_file(host)
     
     def _resolve_pve_cluster_ssh_public_key(self, host: str)-> None:
-        pub_key_exists = Validate.truthy(self.role.host_vars(host, 'proxmox__stat_cluster_root_user_ssh_public_key.stat.exists'))
+        file_exists = Validate.truthy(self.role.host_vars(host, self.role._conf('tasks.pve_c.stat_ssh_key')))
         
-        if pub_key_exists:
-            pub_key = self.role.host_vars(host, 'proxmox__get_cluster_root_user_ssh_public_key.content')
+        if file_exists:
+            pub_key = self.role.host_vars(host, self.role._conf('tasks.pve_c.content_ssh_key'))
         else:
-            pub_key = self.role.host_vars(host, 'proxmox__exec_cluster_root_user.ssh_public_key')
+            pub_key = self.role.host_vars(host, self.role._conf('tasks.pve_c.ssh_key'))
     
         if Validate.blank(pub_key):
             return
         
         pub_key = str(pub_key).strip()
-        pub_key = Helper.b64_decode(pub_key).strip() if pub_key_exists else pub_key
+        pub_key = Helper.b64_decode(pub_key).strip() if file_exists else pub_key
         pub_key = re.sub(r'\\s+', ' ', pub_key)
         pub_key = re.search(fr'{re.escape('ssh-ed25519')}\s(\S+)', pub_key)
         if not pub_key:
@@ -73,8 +72,65 @@ class HostDataInit:
         pub_key = str(pub_key.group(1)).strip()
         self.role.cache.set(f'hosts.{host}.node.pub_key', pub_key)
     
-    def _resolve_pve_cluster_host_key(self, host: str)-> None:
-        host_key = self.role.host_vars(host, 'proxmox__get_cluster_host_key_file.content')
+    def _resolve_pve_cluster_ssh_known_hosts(self, host: str)-> None:
+        known_hosts_raw = self.role.host_vars(host, self.role._conf('tasks.pve_c.content_known_hosts'))
+    
+        if Validate.blank(known_hosts_raw):
+            return
+        
+        known_hosts_raw = str(known_hosts_raw).strip()
+        known_hosts_raw = Helper.b64_decode(known_hosts_raw).strip()
+        known_hosts = []
+
+        if Validate.blank(known_hosts_raw):
+            self.role.cache.set(f'hosts.{host}.node.known_hosts', known_hosts)
+            return
+        
+        known_hosts_raw = Helper.from_file_known_hosts(known_hosts_raw)
+        markers = Data.only_with([
+            self.role._conf('markers.pve.cluster.known_hosts'),
+        ], filled=True)
+
+        reject = []
+        temp_blank_raw = []
+        for idx, entry in enumerate(known_hosts_raw):
+            if idx in reject:
+                continue
+            
+            if 'raw' in entry:
+                raw = str(entry['raw']).strip()
+                is_begin_blank = Validate.blank(known_hosts) and Validate.blank(raw)
+                is_marker_line = Validate.filled(markers) and raw.startswith('#') and Validate.str_endswith(raw, *markers)
+                
+                if is_marker_line:
+                    self.role.cache.increase(f'hosts.{host}._meta.node.markers.known_hosts')
+                    
+                    is_prev_raw = len(known_hosts) > 0 and 'raw' in known_hosts[-1]
+                    if is_prev_raw and str(known_hosts[-1]['raw']).strip() == '#':
+                        known_hosts.pop()
+                    
+                    is_next_raw = Data.has(known_hosts, idx+1) and 'raw' in known_hosts[idx+1]
+                    if is_next_raw and str(known_hosts[idx+1]['raw']).strip() == '#':
+                        reject.append(idx+1)
+
+
+                if is_begin_blank or is_marker_line:
+                    continue
+                
+                if Validate.blank(raw):
+                    temp_blank_raw.append(entry)
+                    continue
+            
+            if Validate.filled(temp_blank_raw):
+                known_hosts.extend(temp_blank_raw)
+                temp_blank_raw = []
+            
+            known_hosts.append(entry)
+
+        self.role.cache.set(f'hosts.{host}.node.known_hosts', known_hosts)
+    
+    def _resolve_pve_cluster_host_public_key(self, host: str)-> None:
+        host_key = self.role.host_vars(host, self.role._conf('tasks.pve_c.content_host_key'))
         if Validate.blank(host_key):
             return
         
@@ -89,28 +145,23 @@ class HostDataInit:
         self.role.cache.set(f'hosts.{host}.node.host_key', host_key)
     
     def _resolve_pve_cluster_hosts_file(self, host: str)-> None:
-        hosts_file_raw = self.role.host_vars(host, 'proxmox__get_cluster_hosts_file.content')
+        hosts_file_raw = self.role.host_vars(host, self.role._conf('tasks.pve_c.content_hosts'))
         if Validate.blank(hosts_file_raw):
             return
 
         hosts_file_raw = str(hosts_file_raw).strip()
         hosts_file_raw = Helper.b64_decode(hosts_file_raw).strip()
-        hosts_file_raw = list(Data.get(self.role._lookup(
-            'aybarsm.all.role_network',
-            op='parse_hosts_file',
-            config={'content': hosts_file_raw},
-            flat_ret=True
-        ), 'result', []))
+        hosts_file_raw = Helper.from_file_hosts(hosts_file_raw)
 
-        cluster_name = self.role._get_pve(host, 'cluster.name')
+        cluster_name = self.role._get_host_pve_cluster(host, 'name')
         cluster_links = self.role._get_pve_cluster(cluster_name, 'links')
         cluster_hostnames = self.role._get_pve_cluster(cluster_name, 'hostnames')
         cluster_fqdns = self.role._get_pve_cluster(cluster_name, 'fqdns')
         cluster_host_entries = cluster_hostnames + cluster_fqdns
-        markers = [
-            self.role._CONF['markers']['pve']['cluster']['hosts_file_adjusted'],
-            self.role._CONF['markers']['pve']['cluster']['hosts_file_cluster'],
-        ]
+        markers = Data.only_with([
+            self.role._conf('markers.pve.cluster.hosts_file_adjusted'),
+            self.role._conf('markers.pve.cluster.hosts_file_cluster'),
+        ], filled=True)
         
         reject = []
         temp_blank_raw = []
@@ -122,7 +173,7 @@ class HostDataInit:
             if 'raw' in entry:
                 raw = str(entry['raw']).strip()
                 is_begin_blank = Validate.blank(hosts_file) and Validate.blank(raw)
-                is_marker_line = raw.startswith('#') and Validate.str_endswith(raw, *markers)
+                is_marker_line = Validate.filled(markers) and raw.startswith('#') and Validate.str_endswith(raw, *markers)
                 
                 if is_marker_line:
                     self.role.cache.increase(f'hosts.{host}._meta.node.markers.hosts_file')
