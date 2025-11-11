@@ -12,9 +12,9 @@
   vars:
     __hosts_file:
       - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted | comment }}"
-      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
+      - "{{ lookup('aybarsm.all.role_network', op='to_hosts_file', config={'hosts': __proxmox_host.node.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
       - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_cluster | comment }}"
-      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
+      - "{{ lookup('aybarsm.all.role_network', op='to_hosts_file', config={'hosts': __pve_cluster.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
   when:
     - __proxmox_host.is.pve_cluster
     - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled or __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
@@ -38,71 +38,100 @@
   register: proxmox__exec_cluster_ssh_config
   tags: always
 
-- name: Temp Shell
+- name: PVE Cluster | Implement - Distribute root user authorized keys across cluster members
   become: true
-  ansible.builtin.shell:
-    cmd: "echo '' > /root/.ssh/known_hosts"
-  tags: always
-
-- name: PVE Cluster | Implement - Root user ssh known_hosts configuration
-  become: true
-  ansible.builtin.blockinfile:
-    block: "{{ __pve_cluster.ssh.known_hosts.content | join('\n') }}"
-    insertbefore: BOF
-    create: true
-    marker: "# {mark}: {{ proxmox__data.result.role.conf.markers.pve.cluster.known_hosts }}"
-    mode: '0644'
-    owner: root
-    group: root
-    path: /root/.ssh/known_hosts
-  when:
-    - __proxmox_host.is.pve_cluster
-    - __pve_cluster.ssh.known_hosts.content | default([]) is aybarsm.utils.filled
-  register: proxmox__exec_cluster_known_hosts
-  tags: always
-
-- name: PVE Cluster | Implement - Include tasks to distribute root user authorized keys
-  ansible.builtin.include_role:
-    name: aybarsm.all.auth
-    tasks_from: authorized_key.yml
-  vars:
-    auth__authorized_key: "{{ __pve_cluster.ssh.auth_keys }}"
-    auth__no_log: true
+  aybarsm.utils.module_bulk:
+    exec:
+      ansible.posix.authorized_key: "{{ __pve_cluster.ssh.auth_keys }}"
   when:
     - __proxmox_host.is.pve_cluster
     - __pve_cluster.ssh.auth_keys | default([]) is aybarsm.utils.filled
+  register: proxmox__exec_cluster_auth_keys
   tags: always
 
-- name: PVE Cluster | Implement - Configure root user known hosts file
+- name: PVE Cluster | Implement - Create PVE cluster
   become: true
-  ansible.builtin.copy:
-    dest: /etc/hosts
-    content: "{{ __hosts_file | join('\n') }}"
-    owner: root
-    group: root
-    mode: '0644'
-    follow: true
-    backup: true
+  aybarsm.utils.pve_cm:
+    method: "{{ __module_action.method }}"
+    args: "{{ __module_action.args | default(omit, true) }}"
   vars:
-    __hosts_file:
-      - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_adjusted | comment }}"
-      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __proxmox_host.node.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
-      - "{{ proxmox__data.result.role.conf.markers.pve.cluster.hosts_file_cluster | comment }}"
-      - "{{ lookup('aybarsm.all.role_network', op='hosts_file', config={'hosts': __pve_cluster.hosts_file | default([{'raw': ''}])})['result'] | join('\n') | trim }}"
+    __module_action_query:
+      _meta:
+        hash: "{{ __proxmox_play.id.hash }}"
+        module: aybarsm.utils.pve_cm
+        segment: pve::cluster::deploy
+        purpose: cluster_create
+    __module_action: "{{ __proxmox_host.actions |
+      aybarsm.utils.data_where((__module_action_query | aybarsm.utils.data_to_dot), first=True, default={}) }}"
   when:
     - __proxmox_host.is.pve_cluster
-    - __proxmox_host.node.hosts_file | default([]) is aybarsm.utils.filled or __pve_cluster.hosts_file | default([]) is aybarsm.utils.filled
-  register: proxmox__exec_cluster_hosts_file
+    - __pve_cluster.initatitor == inventory_hostname
+    - __proxmox_host.is.pve_cluster_create | default(False)
+    - __module_action is aybarsm.utils.filled
+  register: proxmox__exec_cluster_initatitor_create
   tags: always
 
-# - name: PVE Cluster | Implement - Include tasks to configure root user known hosts
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.auth
-#     tasks_from: known_hosts.yml
-#   vars:
-#     auth__known_hosts: "{{ __pve_cluster.ssh.known_hosts }}"
-#     auth__no_log: true
-#   when:
-#     - __proxmox_host.is.pve_cluster
-#     - __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
-#   tags: always
+- name: PVE Cluster | Implement - Add root user known hosts on cluster initatitor (Hash comparision takes time. Please wait...)
+  become: true
+  aybarsm.utils.module_bulk:
+    exec:
+      ansible.builtin.known_hosts: "{{ __pve_cluster.ssh.known_hosts }}"
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __proxmox_host.is.pve_cluster_add | default(False)
+    - __pve_cluster.initatitor == inventory_hostname
+    - __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
+  register: proxmox__exec_cluster_initatitor_add_known_hosts
+  tags: always
+
+- name: PVE Cluster | Implement - Add missing PVE cluster members to cluster
+  throttle: 1
+  tags: always
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __pve_cluster.initatitor != inventory_hostname
+    - __proxmox_host.is.pve_cluster_add | default(False)
+  block:
+    - name: PVE Cluster | Implement - Add root user known hosts on cluster member (Hash comparision takes time. Please wait...)
+      aybarsm.utils.module_bulk:
+        exec:
+          ansible.builtin.known_hosts: "{{ __pve_cluster.ssh.known_hosts }}"
+      when: __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
+      register: proxmox__exec_cluster_member_add_known_hosts
+
+    - name: PVE Cluster | Implement - Add node to PVE cluster (Corosync initalisation takes time. Please wait...)
+      aybarsm.utils.pve_cm:
+        method: "{{ __module_action.method }}"
+        args: "{{ __module_action.args | default(omit, true) }}"
+      vars:
+        __module_action_query:
+          _meta:
+            hash: "{{ __proxmox_play.id.hash }}"
+            module: aybarsm.utils.pve_cm
+            segment: pve::cluster::deploy
+            purpose: cluster_add
+        __module_action: "{{ __proxmox_host.actions |
+          aybarsm.utils.data_where((__module_action_query | aybarsm.utils.data_to_dot), first=True, default={}) }}"
+      when: __module_action is aybarsm.utils.filled
+      register: proxmox__exec_cluster_member_add
+
+  always:
+    - name: PVE Cluster | Implement - Remove root user known hosts on cluster member (Hash comparision takes time. Please wait...)
+      aybarsm.utils.module_bulk:
+        exec:
+          ansible.builtin.known_hosts: "{{ __pve_cluster.ssh.known_hosts | map('combine', {'state': 'absent'}) }}"
+      when: __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
+      register: proxmox__exec_cluster_member_remove_known_hosts
+
+- name: PVE Cluster | Implement - Remove root user known hosts on cluster initatitor (Hash comparision takes time. Please wait...)
+  become: true
+  aybarsm.utils.module_bulk:
+    exec:
+      ansible.builtin.known_hosts: "{{ __pve_cluster.ssh.known_hosts | map('combine', {'state': 'absent'}) }}"
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __proxmox_host.is.pve_cluster_add | default(False)
+    - __pve_cluster.initatitor == inventory_hostname
+    - __pve_cluster.ssh.known_hosts | default([]) is aybarsm.utils.filled
+    - proxmox__exec_cluster_initatitor_add_known_hosts is changed
+  register: proxmox__exec_cluster_initatitor_remove_known_hosts

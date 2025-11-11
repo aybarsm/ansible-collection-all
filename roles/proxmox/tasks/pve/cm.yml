@@ -1,0 +1,14 @@
+- name: Run aybarsm.utils.pve_cm Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  aybarsm.utils.pve_cm:
+    method: "{{ item.method }}"
+    args: "{{ item.args | default(omit, true) }}"
+    no_exception: "{{ item.no_exception | default(omit, true) }}"
+    lines: "{{ item.lines | default(omit, true) }}"
+    clean_lines: "{{ item.clean_lines | default(omit, true) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ proxmox__pve_cm }}"
+  when: proxmox__pve_cm | default([]) | length > 0
+  register: proxmox__exec_pve_cm
+  no_log: "{{ (item._module.no_log is defined and item._module.no_log is aybarsm.utils.truthy) or (proxmox__no_log_pve_cm is defined and proxmox__no_log_pve_cm is aybarsm.utils.truthy) }}"
+  tags: always

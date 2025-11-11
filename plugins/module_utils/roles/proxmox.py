@@ -1,5 +1,5 @@
 import re, json, base64
-from typing import Any, Mapping, Optional
+from typing import Any, Mapping, Optional, Iterable
 from ansible.errors import AnsibleActionFail
 from ansible.playbook.task import ActionBase
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
@@ -50,6 +50,11 @@ class Proxmox(RoleManager):
                 'content_host_key': 'proxmox__get_cluster_host_public_key_file.content',
                 'content_hosts': 'proxmox__get_cluster_hosts_file.content',
             }
+        },
+        'regex': {
+            'pvecm': {
+                'cluster_missing': '^Error:.*is this node part of a cluster?$'
+            }
         }
     }
 
@@ -86,6 +91,35 @@ class Proxmox(RoleManager):
             raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: Invalid json string: {ret}')
         
         return json.loads(ret)
+    
+    def _pve_cm(self, method: str, options: str = '', **kwargs)-> dict:
+        method = method.strip().lower()
+        if method not in ['qdevice', 'addnode', 'apiver', 'create', 'delnode', 'add', 'expected', 'keygen', 'mtunnel', 'nodes', 'status', 'updatecerts']:
+            raise ValueError(f'Invalid pvecm method [{method}]')
+
+        no_exception = Validate.truthy(kwargs.pop('no_exception', False))
+        lines = Validate.truthy(kwargs.pop('lines', False))
+        clean_lines = Validate.truthy(kwargs.pop('clean_lines', False))
+
+        cmd = f'pvecm {method}'
+        if Validate.filled(options):
+           cmd += f' {options.strip()}'
+
+        ret = self._exec_cmd(cmd) #type: ignore
+        
+        if ret.get('rc', 1) != 0 and not no_exception:
+            raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: {ret.get('stderr', '')}')
+        
+        if lines or clean_lines:
+            ret['lines'] = ret.get('stderr_lines', []) + ret.get('stdout_lines', [])
+            if clean_lines:
+                ret['lines'] = Data.reject(Data.map(
+                    ret['lines'],
+                    lambda entry: re.sub(r'\s+', ' ', str(entry).strip())
+                ),
+                lambda entry: Validate.blank(entry)) 
+        
+        return ret
 
     def _play_hash(self):
         return self.cache.get('play.id.hash')
@@ -200,17 +234,33 @@ class Proxmox(RoleManager):
             ret['_module'] = Data.combine(_module, ret['_module'], recursive = True)
         
         kwargs = dict(kwargs)
-        if module == 'aybarsm.utils.pve_sh':
+        if module in ['aybarsm.utils.pve_sh', 'aybarsm.utils.pve_cm']:
+            include_parsed_cmd = Validate.truthy(kwargs.pop('include_parsed_cmd', False))
+            cmd_parts = ['pvesh' if module == 'aybarsm.utils.pve_sh' else 'pvecm']
+
             kwargs['method'] = str(kwargs['method']).lower()
-            kwargs['endpoint'] = self._get_pve_sh_endpoint(host, kwargs['endpoint'])
+            cmd_parts.append(kwargs['method'])
+            
+            if module == 'aybarsm.utils.pve_sh':
+                kwargs['endpoint'] = self._get_pve_sh_endpoint(host, kwargs['endpoint'])
+                cmd_parts.append(kwargs['endpoint'])
+            
+            new_args = []
+            params = kwargs.pop('params', [])
+            for param_ in params:
+                new_args.append(str(param_).strip().strip('-').strip())
+                
             if Validate.filled(kwargs.get('args'), type='str'):
-                kwargs['args'] = Str.start(str(kwargs['args']), '--')
+                new_args.append(Str.start(str(kwargs['args']), '--'))
             elif Validate.filled(kwargs.get('args'), type='iterable'):
-                new_args = []
                 for arg in kwargs.get('args', []):
                     new_args.append(Str.start(str(arg).strip(), '--'))
                 
-                kwargs['args'] = ' '.join(new_args)
+            kwargs['args'] = ' '.join(new_args)
+            cmd_parts.append(kwargs['args'])
+        
+            if include_parsed_cmd:
+                Data.set(ret, '_meta.parsed_cmd', ' '.join(cmd_parts))
 
         return Data.combine(ret, kwargs, recursive=True)
     
@@ -235,3 +285,63 @@ class Proxmox(RoleManager):
             raise AnsibleActionFail(f'Unknown operation: {op}')
         
         return ret
+    
+    @staticmethod
+    def _to_pve_cm_cluster_action(
+        method: str,
+        name: str, 
+        link_primary: str, 
+        links: Iterable[str],
+        link_priorities: Optional[Mapping] = None,
+        node_id: Optional[int] = None,
+        votes: Optional[int] = None,
+    )-> dict:
+        meta_ = {'links_done': []}
+        args = []
+        
+        if method == 'add':
+            args.append('use_ssh')
+        
+        links = list(links)
+        links.insert(0, link_primary)
+        
+        if not link_priorities:
+            link_priorities = {}
+        
+        if not node_id:
+            node_id = 0
+        
+        if not votes:
+            votes = 0
+
+        for link_ in links:
+            if link_ in meta_['links_done']:
+                continue
+            
+            link_arg = f'link{str(len(meta_['links_done']))} address={link_}'
+            if link_ in link_priorities:
+                link_arg += f',priority={str(link_priorities.get(link_))}'
+            
+            args.append(link_arg)
+            Data.append(meta_, 'links_done', link_, unique=True)
+        
+        if node_id > 0:
+            args.append(f'nodeid {str(node_id)}')
+        
+        if votes > 0:
+            args.append(f'votes {str(votes)}')
+
+        params = []
+        if method in ['create', 'add']:
+            params = [name]
+        
+        return {
+            'include_parsed_cmd': True,
+            'params': params,
+            '_meta': {
+                'segment': 'pve::cluster::deploy',
+                'purpose': f'cluster_{method}',
+            },
+            'method': method,
+            'args': args,
+        }

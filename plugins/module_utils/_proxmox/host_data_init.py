@@ -1,3 +1,4 @@
+from typing import Iterable, Optional, Mapping
 import re
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
@@ -13,7 +14,10 @@ class HostDataInit:
 
         if self.role._is(host, 'pve'):
             self._resolve_pve(host)
-            self._resolve_pve_cluster_preparations(host)
+            
+            if self.role._is_pve_cluster(host):
+                self._resolve_pve_cluster_preparations(host)
+                self._resolve_pve_cluster(host)
         
         self.role._set('ret', self.role._get_host(host, '', {}))
     
@@ -25,7 +29,7 @@ class HostDataInit:
             default={},
         )
         node_ = Data.get(local, 'name')
-        
+
         version_ = self.role._pve_sh('get', 'version')
         nodes_ = self.role._pve_sh('get', 'nodes')
         
@@ -41,11 +45,47 @@ class HostDataInit:
         self.role.cache.set(f'hosts.{host}.pve.info.nodes', nodes_)
         self.role.cache.set(f'hosts.{host}.pve.info.repos', repos_)
         self.role.cache.set(f'hosts.{host}.pve.info.certs', certs_)
+            
+    def _resolve_pve_cluster(self, host: str)-> None:
+        self._resolve_cm_status(host)
     
-    def _resolve_pve_cluster_preparations(self, host: str)-> None:
-        if not self.role._is(host, 'pve_cluster'):
-            return
+    def _resolve_cm_status(self, host: str)-> None:
+        cm_status = self.role._pve_cm('status', no_exception=True, clean_lines=True)
+        cluster_missing = cm_status.get('rc', 1) != 0 and Validate.str_is_regex(
+            cm_status.get('lines', []),
+            self.role._conf('regex.pvecm.cluster_missing')
+        )
+        cluster_initatitor = self.role._get_host_pve_cluster(host, 'initatitor')
 
+        self.role.cache.set(f'hosts.{host}.pvecm.info.status', cm_status)
+        self.role.cache.set(f'hosts.{host}.is.pve_cluster_missing', cluster_missing)
+        
+        if cluster_initatitor == host:
+            if cluster_missing:
+                self._resolve_cm_init_cluster(host)
+            else:
+                cluster_join_ = self.role._pve_sh('get', 'cluster/config/join')
+                self.role.cache.set(f'hosts.{host}.pve.info.cluster_join', cluster_join_)
+    
+    def _resolve_cm_init_cluster(self, host: str)-> None:
+        kwargs = Data.only_with(
+            self.role._get_host_pve_cluster(host, '', {}),
+            'name', 'link_primary', 'links', 'link_priorities', 'nodeid', 'votes',
+            default={}
+        )
+
+        kwargs['method'] = 'create' #type: ignore
+        
+        kwargs = self.role._to_pve_cm_cluster_action(**kwargs) #type: ignore
+
+        self.role.cache.append(
+            f'hosts.{host}.actions',
+            self.role.to_module_action('aybarsm.utils.pve_cm', host, **kwargs)
+        )
+
+        self.role.cache.set(f'hosts.{host}.is.pve_cluster_create', True)
+
+    def _resolve_pve_cluster_preparations(self, host: str)-> None:
         self._resolve_pve_cluster_ssh_public_key(host)
         self._resolve_pve_cluster_ssh_known_hosts(host)
         self._resolve_pve_cluster_host_public_key(host)

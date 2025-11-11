@@ -159,6 +159,9 @@ class RoleDataInit:
             self.role.cache.set(f'hosts.{host}.pve.cluster.initatitor', node_cluster_initatitor)
             self.role.cache.set(f'hosts.{host}.pve.cluster.links', node_cluster_links)
             self.role.cache.set(f'hosts.{host}.pve.cluster.link_primary', node_cluster_link_primary)
+            self.role.cache.set(f'hosts.{host}.pve.cluster.link_priorities', cfg.get('pve_cluster_link_priorities'))
+            self.role.cache.set(f'hosts.{host}.pve.cluster.node_id', cfg.get('pve_cluster_node_id'))
+            self.role.cache.set(f'hosts.{host}.pve.cluster.votes', cfg.get('pve_cluster_votes'))
 
             if self.role.cache.blank(f'pve.clusters.{node_cluster_name}'):
                self.role.cache.set(

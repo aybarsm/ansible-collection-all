@@ -64,59 +64,72 @@ class RoleDataConsolidate:
         )
     
     def _resolve_pve_clusters(self)-> None:
-        if not self.role._is_play_deployment():
+        if not self.role._is_play_deployment() and not self.role.tag_eligible('debug'):
             return
     
         for name_, cfg in self.role._get_pve_clusters().items():
             cluster_links = cfg['links']
-            cluster_hosts_all = cfg['hosts_all']
+            cluster_initatitor = cfg['initatitor']
 
             cluster_known_hosts = []
-            cluster_ssh_config_content = []
             cluster_ssh_ports = {}
+            cluster_ssh_config_content = []
             cluster_auth_keys = []
-
-            # member_known_hosts = self.role._get_node(member, 'known_hosts')
-
-            # member_cluster_known_hosts = Data.where(
-            #     member_known_hosts,
-            #     lambda entry: self._is_cluster_known_host(entry, cluster_hosts_all),
-            #     default=[]
-            # )
-
-            # self.role.cache.set(f'hosts.{member}.node.known_hosts', member_known_hosts)
             
             for member in Data.get(cfg, 'hosts', []):
                 member_fqdn = self.role._get_node(member, 'fqdn')
-                member_hostname = self.role._get_node(member, 'hostname')
                 member_ssh_port = str(self.role._get_node(member, 'ssh_port'))
                 member_host_key = self.role._get_node(member, 'host_key')
                 member_pub_key = self.role._get_node(member, 'pub_key')
-                member_cluster_links = self.role._get_host_pve_cluster(member, 'links')
                 member_hosts_all = self.role._get_node(member, 'hosts_all')
+
+                cluster_auth_keys.append(self._to_authorized_key_action(member_fqdn, member_pub_key))
                 
                 cluster_known_hosts.extend(Data.map(
                     member_hosts_all,
-                    lambda entry: Helper.to_known_host_entry(entry, 'ssh-ed25519', member_host_key, hashed=True)
+                    lambda entry: self._to_known_hosts_action(entry, member_host_key)
                 ))
                 
+                Data.append(cluster_ssh_ports, member_ssh_port, member_hosts_all, unique=True, extend=True)
 
-            #     auth_keys.append(self.to_auth_key_entry(play_hash, member, member_fqdn, member_pub_key))
-            #     known_hosts.extend(self.to_known_host_entries(play_hash, member, member_host_key, *([member_fqdn, member_hostname] + member_cluster_links)))
+                if member != cluster_initatitor and self.role._is(member, 'pve_cluster_missing'):
+                    kwargs = Data.pick(
+                        self.role._get_host_pve_cluster(member, '', {}),
+                        'link_primary', 'links', 'link_priorities', 'nodeid', 'votes',
+                    )
 
-            #     Data.append(ssh_ports, member_ssh_port, member_ssh_hosts, unique=True, extend=True)
-            
-            # for ssh_port, ssh_hosts in ssh_ports.items():
-            #     ssh_hosts.sort()
-            #     ssh_config_content.append(f'Host {' '.join(ssh_hosts)}')
-            #     ssh_config_content.append(Str.pad_left(f'Port {ssh_port}', dent=True))
-            #     ssh_config_content.append(Str.pad_left('User root', dent=True))
-            #     ssh_config_content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
+                    kwargs['name'] = self.role._get_node(cluster_initatitor, 'hostname') #type: ignore
+                    kwargs['method'] = 'add' #type: ignore
+                    # Helper.dump({
+                    #     'name': name_,
+                    #     'member': member,
+                    #     'kwargs': kwargs,
+                    # })
+                    kwargs = self.role._to_pve_cm_cluster_action(**kwargs) #type: ignore
 
+                    self.role.cache.append(
+                        f'hosts.{member}.actions',
+                        self.role.to_module_action('aybarsm.utils.pve_cm', member, **kwargs)
+                    )
+                    self.role.cache.set(
+                        f'hosts.{member}.is.pve_cluster_add',
+                        True
+                    )
+                    self.role.cache.set(
+                        f'hosts.{cluster_initatitor}.is.pve_cluster_add',
+                        True
+                    )
+
+            for ssh_port, ssh_hosts in cluster_ssh_ports.items():
+                ssh_hosts.sort()
+                cluster_ssh_config_content.append(f'Host {' '.join(ssh_hosts)}')
+                cluster_ssh_config_content.append(Str.pad_left(f'Port {ssh_port}', dent=True))
+                cluster_ssh_config_content.append(Str.pad_left('User root', dent=True))
+                cluster_ssh_config_content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
+
+            self.role.cache.set(f'pve.clusters.{name_}.ssh.auth_keys', cluster_auth_keys)
             self.role.cache.set(f'pve.clusters.{name_}.ssh.known_hosts', cluster_known_hosts)
-            # self.role.cache.set(f'pve.clusters.{name_}.ssh.auth_keys', auth_keys)
-            # self.role.cache.set(f'pve.clusters.{name_}.ssh.known_hosts', known_hosts)
-            # self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', ssh_config_content)
+            self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', cluster_ssh_config_content)
             self.role.cache.append(
                 f'pve.clusters.{name_}.sshd.config.content',
                 [
@@ -183,7 +196,7 @@ class RoleDataConsolidate:
         }
     
     @staticmethod
-    def to_authorized_key_action(fqdn: str, pub_key: str)-> dict:
+    def _to_authorized_key_action(fqdn: str, pub_key: str)-> dict:
         return {
             '_meta': {
                 'segment': 'pve::cluster::deploy',
