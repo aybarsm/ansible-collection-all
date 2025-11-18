@@ -1,18 +1,22 @@
 import re
-from typing import Mapping, Iterable
-from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
+from typing import Mapping, Iterable, Literal
+from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox as RoleProxmox
+from ansible_collections.aybarsm.all.plugins.module_utils.proxmox import Proxmox
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
 
 class RoleDataConsolidate:
-    def __init__(self, role: Proxmox):
-        self.role = role
+    def __init__(self, role: RoleProxmox):
+        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.host_data_validate import HostDataValidate
+        self.role: RoleProxmox = role
+        # self.validation: HostDataValidate = HostDataValidate(self.role)
 
     def run(self):
         task_ = self.role._conf('tasks.result_role_data')
         self.role.set_cache(Fluent(self.role.vars(task_, {})))
-        
+    
         for host in self.role.play_batch():
             self._resolve_host_data(host)
+            # self.validation.run(host)
             
             if self.role._is(host, 'pve'):
                 self._resolve_pve_deployment(host)
@@ -66,79 +70,120 @@ class RoleDataConsolidate:
     def _resolve_pve_clusters(self)-> None:
         if not self.role._is_play_deployment() and not self.role.tag_eligible('debug'):
             return
-    
-        for name_, cfg in self.role._get_pve_clusters().items():
-            cluster_links = cfg['links']
-            cluster_initatitor = cfg['initatitor']
+        
+        clusters = self.role._get_pve_clusters()
+        if Validate.blank(clusters):
+            return
+        
+        for name_ in clusters:
+            for member in self.role._get_pve_cluster(name_, 'hosts', []):
+                self._resolve_pve_cluster_member(name_, member)
 
-            cluster_known_hosts = []
-            cluster_ssh_ports = {}
-            cluster_ssh_config_content = []
-            cluster_auth_keys = []
+            self._resolve_pve_cluster_ssh_config(name_)
+            self._resolve_pve_cluster_sshd_config(name_)
+            self._resolve_pve_cluster_access(name_)
             
-            for member in Data.get(cfg, 'hosts', []):
-                member_fqdn = self.role._get_node(member, 'fqdn')
-                member_ssh_port = str(self.role._get_node(member, 'ssh_port'))
-                member_host_key = self.role._get_node(member, 'host_key')
-                member_pub_key = self.role._get_node(member, 'pub_key')
-                member_hosts_all = self.role._get_node(member, 'hosts_all')
+    def _resolve_pve_cluster_member(self, name_: str, member: str)-> None:
+        initatitor = self.role._get_pve_cluster(name_, 'initatitor', '')
+        member_fqdn = self.role._get_node(member, 'fqdn')
+        member_ssh_port = str(self.role._get_node(member, 'ssh_port'))
+        member_host_key = self.role._get_node(member, 'host_key')
+        member_pub_key = self.role._get_node(member, 'pub_key')
+        member_hosts_all = self.role._get_node(member, 'hosts_all')
 
-                cluster_auth_keys.append(self._to_authorized_key_action(member_fqdn, member_pub_key))
-                
-                cluster_known_hosts.extend(Data.map(
-                    member_hosts_all,
-                    lambda entry: self._to_known_hosts_action(entry, member_host_key)
-                ))
-                
-                Data.append(cluster_ssh_ports, member_ssh_port, member_hosts_all, unique=True, extend=True)
+        self.role.cache.append(
+            f'pve.clusters.{name_}.ssh.auth_keys', 
+            self._to_authorized_key_action(member_fqdn, member_pub_key)
+        )
+        
+        self.role.cache.append(
+            f'pve.clusters.{name_}.ssh.known_hosts', 
+            Data.map(
+                member_hosts_all,
+                lambda entry: self._to_known_hosts_action(entry, member_host_key)
+            ),
+            extend=True,
+        )
 
-                if member != cluster_initatitor and self.role._is(member, 'pve_cluster_missing'):
-                    kwargs = Data.pick(
-                        self.role._get_host_pve_cluster(member, '', {}),
-                        'link_primary', 'links', 'link_priorities', 'nodeid', 'votes',
-                    )
+        self.role.cache.append(
+            f'pve.clusters.{name_}.ssh.ports.{member_ssh_port}', 
+            member_hosts_all,
+            unique=True,
+            extend=True,
+        )
 
-                    kwargs['name'] = self.role._get_node(cluster_initatitor, 'hostname') #type: ignore
-                    kwargs['method'] = 'add' #type: ignore
-                    # Helper.dump({
-                    #     'name': name_,
-                    #     'member': member,
-                    #     'kwargs': kwargs,
-                    # })
-                    kwargs = self.role._to_pve_cm_cluster_action(**kwargs) #type: ignore
+        if member != initatitor and self.role._is(member, 'pve_cluster_missing'):
+            self._resolve_pve_cluster_member_initialisation(name_, member)
 
-                    self.role.cache.append(
-                        f'hosts.{member}.actions',
-                        self.role.to_module_action('aybarsm.utils.pve_cm', member, **kwargs)
-                    )
-                    self.role.cache.set(
-                        f'hosts.{member}.is.pve_cluster_add',
-                        True
-                    )
-                    self.role.cache.set(
-                        f'hosts.{cluster_initatitor}.is.pve_cluster_add',
-                        True
-                    )
+    def _resolve_pve_cluster_member_initialisation(self, name_: str, member: str)-> None:
+        initatitor = self.role._get_pve_cluster(name_, 'initatitor', '')
+        kwargs = Data.pick(
+            self.role._get_host_pve_cluster(member, '', {}),
+            'link_primary', 'links', 'link_priorities', 'nodeid', 'votes',
+        )
 
-            for ssh_port, ssh_hosts in cluster_ssh_ports.items():
-                ssh_hosts.sort()
-                cluster_ssh_config_content.append(f'Host {' '.join(ssh_hosts)}')
-                cluster_ssh_config_content.append(Str.pad_left(f'Port {ssh_port}', dent=True))
-                cluster_ssh_config_content.append(Str.pad_left('User root', dent=True))
-                cluster_ssh_config_content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
+        kwargs['name'] = self.role._get_node(initatitor, 'hostname') #type: ignore
+        kwargs['method'] = 'add' #type: ignore
+        kwargs = self.role._to_pve_cm_cluster_action(**kwargs) #type: ignore
 
-            self.role.cache.set(f'pve.clusters.{name_}.ssh.auth_keys', cluster_auth_keys)
-            self.role.cache.set(f'pve.clusters.{name_}.ssh.known_hosts', cluster_known_hosts)
-            self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', cluster_ssh_config_content)
-            self.role.cache.append(
-                f'pve.clusters.{name_}.sshd.config.content',
-                [
-                    f'Match Address {','.join(cluster_links)}',
-                    Str.pad_left('PermitRootLogin prohibit-password', dent=True),
-                    'Match all',
-                ],
-                extend = True
-            )
+        self.role.cache.append(
+            f'hosts.{member}.actions',
+            self.role.to_module_action('aybarsm.utils.pve_cm', member, **kwargs)
+        )
+        self.role.cache.set(
+            f'hosts.{member}.is.pve_cluster_add',
+            True
+        )
+        self.role.cache.set(
+            f'hosts.{initatitor}.is.pve_cluster_add',
+            True
+        )
+    
+    def _resolve_pve_cluster_ssh_config(self, name_: str)-> None:
+        ssh_ports = self.role.cache.get(f'pve.clusters.{name_}.ssh.ports', {})
+        content = []
+
+        for ssh_port, ssh_hosts in ssh_ports.items():
+            ssh_hosts.sort()
+            content.append(f'Host {' '.join(ssh_hosts)}')
+            content.append(Str.pad_left(f'Port {ssh_port}', dent=True))
+            content.append(Str.pad_left('User root', dent=True))
+            content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
+        
+        self.role.cache.set(
+            f'pve.clusters.{name_}.ssh.config.content', 
+            content
+        )
+    
+    def _resolve_pve_cluster_sshd_config(self, name_: str)-> None:
+        self.role.cache.append(
+            f'pve.clusters.{name_}.sshd.config.content',
+            [
+                f'Match Address {','.join(self.role._get_pve_cluster(name_, 'links', []))}',
+                Str.pad_left('PermitRootLogin prohibit-password', dent=True),
+                'Match all',
+            ],
+            extend = True
+        )
+    
+    def _resolve_pve_cluster_access(self, name_: str)-> None:
+        initatitor = self.role._get_pve_cluster(name_, 'initatitor', '')
+        cluster_access = Data.only_with(
+            self.role._get_host_cfg(initatitor, 'pve_cluster', {}),
+            'domains', 'roles', 'groups', 'users', 'acl'
+        )
+        
+        for type_, entries in cluster_access.items(): #type: ignore
+            for entry in entries:
+                method = 'set' if type_ == 'acl' else 'create'
+                kwargs = self._to_pve_cluster_access_action(type_, method, entry)
+                self.role.cache.append(
+                    f'hosts.{initatitor}.actions',
+                    self.role.to_module_action('aybarsm.utils.pve_sh', initatitor, **kwargs)
+                )
+
+        return
+        
     
     def _get_unlocked_cert_key(self, host: str, cert_key: str, cert_key_pass: str)-> str:
         kwargs = {
@@ -207,6 +252,34 @@ class RoleDataConsolidate:
             'user': 'root',
             'follow': True,
             'state': 'present',
+        }
+    
+    @staticmethod
+    def _to_pve_cluster_access_action(
+        type_: Literal['domains', 'groups', 'roles', 'users', 'acl'],
+        method: Literal['create', 'set', 'delete'],
+        entry: Mapping,
+        identifier: str = '',
+    )-> dict:
+        packed = []
+        if method in ['create', 'set']:
+            if type_ in ['users', 'acl']:
+                packed = ['groups']
+            
+            if type_ == 'acl':
+                packed.append('roles')
+            
+        return {
+            '_meta': {
+                'segment': 'pve::cluster::configure',
+                'purpose': f'access::{type_}',
+            },
+            '_module': {
+                'no_log': True,
+            },
+            'method': method,
+            'endpoint': f'access/{type_}' + (f'/{identifier}' if method != 'create' and Validate.filled(identifier) else ''),
+            'args': Proxmox.command_flatten_args(Data.all_except(entry, meta=True), packed=packed) #type: ignore
         }
     
     @staticmethod

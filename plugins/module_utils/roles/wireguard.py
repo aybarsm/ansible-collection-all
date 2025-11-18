@@ -4,8 +4,8 @@ from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Validate, Fluent
 
-class Wireguard(RoleManager):    
-    def conf_file(self)-> dict:
+class Wireguard(RoleManager):
+    def conf_file(self)-> None:
         host = self.args('config.host')
         self._set('host', host)
         iface = self.args('config.iface')
@@ -16,14 +16,14 @@ class Wireguard(RoleManager):
         self._set('secrets', Helper.first_filled(self.host_vars(host, var_host_secrets, {}), self.vars(var_host_secrets, {}), default={}))
 
         conf_iface = self._template(self._(f'facts.hosts.{host}.iface.{iface}', {}))
-        self._set('conf_iface', Helper.copy(conf_iface))
+        self._set('conf_iface', conf_iface)
         conf_group = {}
         group_name = conf_iface.get('group')
         
         if Validate.filled(group_name):
             conf_group = self._template(self._(f'facts.data.common.network.wg.{group_name}', {}))
         
-        self._set('conf_group', Helper.copy(conf_group))
+        self._set('conf_group', conf_group)
         conf = Data.combine(conf_group, conf_iface, recursive=True)
         conf['peers'] = Helper.first_filled(conf_iface.get('peers', {}), conf_group.get('peers', {}), default={})
         interface_table = Data.get(conf, 'interface.table')
@@ -41,7 +41,7 @@ class Wireguard(RoleManager):
         has_cmd_hooks = type_ == 'go'
         self._set('has_cmd_hooks', has_cmd_hooks)
         has_hooks = has_quick_hooks or has_cmd_hooks
-        self._set('has_hooks', has_hooks)        
+        self._set('has_hooks', has_hooks)
 
         self._resolve_wg_interface_conf(host, iface)
         for peer_host, peer_iface in conf.get('peers', {}).items():
@@ -74,8 +74,6 @@ class Wireguard(RoleManager):
                         self._append(f'ret.interface.{key_hook}', hooks, extend=True) 
 
         self._forget('ret._meta')
-
-        return self._('ret', {}).copy()
     
     def _resolve_wg_interface_conf(self, host: str, iface: str)-> None:
         conf = self._('conf', {})
@@ -146,7 +144,6 @@ class Wireguard(RoleManager):
                     Helper.to_iterable(conf.get('interface.ep.addr')),
                     lambda item_: ValueError(f'Invalid Wireguard endpoint address [{item_['raw']}] for host [{host}] [{iface}]')
                 )
-                
             elif conf.filled('interface.ep.iface'):
                 ep_iface = conf.get('interface.ep.iface')
                 ep_addrs = Data.pluck(Data.where(
@@ -243,9 +240,6 @@ class Wireguard(RoleManager):
         )
         
         return Data.pluck(ret, '_') if Validate.filled(ret) else ret
-
-    def _template(self, data, **kwargs)-> Any:
-        return self._module._templar.template(data, **kwargs) if Validate.filled(data) else data #type: ignore
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')

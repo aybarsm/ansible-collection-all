@@ -1,63 +1,9 @@
-import re, json, base64
-from typing import Any, Mapping, Optional, Iterable
-from ansible.errors import AnsibleActionFail
-from ansible.playbook.task import ActionBase
+import typing as T
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Validate, Fluent, Helper, Str
+from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.constants import CONF as ROLE_CONF
+from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Str, Validate, Utils
 
 class Proxmox(RoleManager):
-    _CONF = {
-        'markers': {
-            'sshd_config': 'Proxmox SSH Daemon Configuration (managed by ansible)',
-            'secure_sshd': 'Proxmox PVE Cluster SSH Daemon Configuration (managed by ansible)',
-            'pve': {
-                'cluster': {
-                    'hosts_file_adjusted': 'Proxmox PVE Adjusted Hosts File Configuration (managed by ansible)',
-                    'hosts_file_cluster': 'Proxmox PVE Cluster Hosts File Configuration (managed by ansible)',
-                    'ssh_config': 'Proxmox PVE Cluster SSH Client Configuration (managed by ansible)',
-                    'sshd_config': 'Proxmox PVE Cluster SSH Daemon Configuration (managed by ansible)',
-                    'known_hosts': 'Proxmox PVE Cluster Known Hosts File Configuration (managed by ansible)'
-                }
-            },
-        },
-        'type_role_cfg': {
-            'node_roles': 'iterable',
-            'node_sshd_config_extra_lines': 'iterable',
-            'node_ssh_port': 'int',
-            'enterprise': 'truthy',
-        },
-        'default_role_cfg': [
-            'node_ssh_port', 
-            'node_sshd_config_extra_lines',
-            'node_path_sshd_config', 
-            'node_sshd_config_insert_before',
-            'node_sshd_config_insert_after'
-            'enterprise'
-        ],
-        'tags': [
-            'deploy', 
-            'pve::cluster::deploy', 
-            'pve::deploy'
-        ],
-        'tasks': {
-            'result_role_data': 'proxmox__data.result',
-            'result_host_data': 'proxmox__host_data.result',
-            'pve_c': {
-                'ssh_key': 'proxmox__exec_cluster_root_user.ssh_public_key',
-                'stat_ssh_key': 'proxmox__stat_cluster_root_user_ssh_public_key.stat.exists',
-                'content_ssh_key': 'proxmox__get_cluster_root_user_ssh_public_key.content',
-                'content_known_hosts': 'proxmox__get_cluster_root_user_ssh_known_hosts.content',
-                'content_host_key': 'proxmox__get_cluster_host_public_key_file.content',
-                'content_hosts': 'proxmox__get_cluster_hosts_file.content',
-            }
-        },
-        'regex': {
-            'pvecm': {
-                'cluster_missing': '^Error:.*is this node part of a cluster?$'
-            }
-        }
-    }
-
     def role_data_init(self):
         from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_init import RoleDataInit
         RoleDataInit(self).run()
@@ -65,10 +11,15 @@ class Proxmox(RoleManager):
     def host_data_init(self):
         from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.host_data_init import HostDataInit
         HostDataInit(self).run()
-    
+
     def role_data_consolidate(self):
         from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_consolidate import RoleDataConsolidate
         RoleDataConsolidate(self).run()
+    
+    def query_host_actions(self):
+        search = Data.all_except(self.args('config', {}), meta=True)
+        search['recv_host'] = self.host()
+        self._set('ret', {'search': search})
 
     def _pve_sh(self, method: str, endpoint: str, options: str = ''):
         method = method.strip().lower()
@@ -87,12 +38,13 @@ class Proxmox(RoleManager):
             raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: {ret.get('stderr', '')}')
         
         ret = str(ret['stdout']).strip()
-        if not Validate.is_json_string(ret):
+        if not Validate.str_is_json(ret):
             raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: Invalid json string: {ret}')
         
-        return json.loads(ret)
+        return Utils.json_parse(ret)
     
     def _pve_cm(self, method: str, options: str = '', **kwargs)-> dict:
+        import re
         method = method.strip().lower()
         if method not in ['qdevice', 'addnode', 'apiver', 'create', 'delnode', 'add', 'expected', 'keygen', 'mtunnel', 'nodes', 'status', 'updatecerts']:
             raise ValueError(f'Invalid pvecm method [{method}]')
@@ -111,10 +63,9 @@ class Proxmox(RoleManager):
             raise RuntimeError(f'Failed to execute pvesh command [{cmd}]. Error: {ret.get('stderr', '')}')
         
         if lines or clean_lines:
-            ret['lines'] = ret.get('stderr_lines', []) + ret.get('stdout_lines', [])
             if clean_lines:
                 ret['lines'] = Data.reject(Data.map(
-                    ret['lines'],
+                    ret.get('stderr_lines', []) + ret.get('stdout_lines', []),
                     lambda entry: re.sub(r'\s+', ' ', str(entry).strip())
                 ),
                 lambda entry: Validate.blank(entry)) 
@@ -154,62 +105,38 @@ class Proxmox(RoleManager):
         return False
     
     def _conf(self, key: str = '', default = None):
-        return Data.get(self._CONF, Helper.data_key(key), default)
+        return Data.get(ROLE_CONF, Convert.to_data_key(key), default)
     
     def _get_host(self, host: str, key: str = '', default = None):
-        return self.cache.get(Helper.data_key(f'hosts.{host}', key), default)
+        return self.cache.get(Convert.to_data_key(f'hosts.{host}', key), default)
     
     def _get_host_cfg(self, host: str, key: str = '', default = None):
-        return self.cache.get(Helper.data_key(f'hosts.{host}.cfg', key), default)
+        return self.cache.get(Convert.to_data_key(f'hosts.{host}.cfg', key), default)
 
     def _get_node(self, host: str, key: str = '', default = None):
-        return self.cache.get(Helper.data_key(f'hosts.{host}.node', key), default)
+        return self.cache.get(Convert.to_data_key(f'hosts.{host}.node', key), default)
 
     def _get_host_pve(self, host: str, key: str = '', default = None):
-        return self.cache.get(Helper.data_key(f'hosts.{host}.pve', key), default)
+        return self.cache.get(Convert.to_data_key(f'hosts.{host}.pve', key), default)
     
     def _get_host_pve_cluster(self, host: str, key: str = '', default = None):
-        return self.cache.get(Helper.data_key(f'hosts.{host}.pve.cluster', key), default)
+        return self.cache.get(Convert.to_data_key(f'hosts.{host}.pve.cluster', key), default)
     
-    def _get_pve(self, key: str = '', default: Any = None):
-        return self.cache.get(Helper.data_key('pve', key), default)
+    def _get_pve(self, key: str = '', default: T.Any = None):
+        return self.cache.get(Convert.to_data_key('pve', key), default)
     
-    def _get_pve_clusters(self, key: str = '', default: Any = None):
-        return self.cache.get(Helper.data_key('pve.clusters', key), default)
+    def _get_pve_clusters(self)-> list:
+        return list(self.cache.get(Convert.to_data_key('pve.clusters'), {}).keys())
     
-    def _get_pve_cluster(self, name: str, key: str = '', default: Any = None):
-        return self.cache.get(Helper.data_key(f'pve.clusters.{name}', key), default)
-    
-    # def _get_pve_clusters(self):
-    #     return self.cache.get('pve.clusters', {})
-    
-    # def _get_pve_cluster(self, cluster: str, key: str = '', default = None):
-    #     target_key = f'pve.clusters.{cluster}'
-    #     if Validate.filled(key):
-    #         target_key += f'.{key}'
-    #     return self.cache.get(target_key, default)
-    
-    # def _get_cfg(self, host: str, key: str, default: Any = None):
-    #     key = key.strip().strip('.').strip()
-    #     target_key = f'hosts.{host}.cfg'
-    #     if Validate.filled(key):
-    #         target_key += f'.{key}'
-    #     return self.cache.get(target_key, default)
-    
-    # def _get_pve(self, host: str, key: str, default: Any = None):
-    #     key = key.strip().strip('.').strip()
-    #     target_key = f'hosts.{host}.pve'
-    #     if Validate.filled(key):
-    #         target_key += f'.{key}'
-    #     return self.cache.get(target_key, default)
-    
-    
+    def _get_pve_cluster(self, name: str, key: str = '', default: T.Any = None):
+        return self.cache.get(Convert.to_data_key(f'pve.clusters.{name}', key), default)
+
     
     def _get_pve_sh_endpoint(self, host: str, endpoint: str)-> str:
         for stub in ['node']:
             stub_val = self._get_pve(host, f'info._meta.{stub}')
             if Validate.filled(stub_val):
-                endpoint = endpoint.replace(f'{{{stub}}}', Helper.to_text(stub_val))
+                endpoint = endpoint.replace(f'{{{stub}}}', Convert.to_text(stub_val))
         
         return endpoint
     
@@ -255,18 +182,20 @@ class Proxmox(RoleManager):
             elif Validate.filled(kwargs.get('args'), type='iterable'):
                 for arg in kwargs.get('args', []):
                     new_args.append(Str.start(str(arg).strip(), '--'))
+            # elif Validate.filled(kwargs.get('args'), type='mapping'):
+            #     new_args.append(ProxmoxHelper.pvesh_flatten_args(kwargs.get('args', {})))
                 
             kwargs['args'] = ' '.join(new_args)
             cmd_parts.append(kwargs['args'])
         
             if include_parsed_cmd:
-                Data.set(ret, '_meta.parsed_cmd', ' '.join(cmd_parts))
+                Data.set_(ret, '_meta.parsed_cmd', ' '.join(cmd_parts))
 
         return Data.combine(ret, kwargs, recursive=True)
     
     def _is_play_deployment(self)-> bool:
         tags_deploy = Data.where(
-            self._CONF['tags'],
+            ROLE_CONF['tags'],
             lambda entry: str(entry) == 'deploy' or str(entry).endswith('::deploy'),
             default = []
         )
@@ -275,14 +204,38 @@ class Proxmox(RoleManager):
     
     @staticmethod
     def _get_play_run_tag_key(tag_: str)-> str:
+        import re
         return re.sub(r'\:+', ':', tag_).replace(':', '.')
 
     def _get_validation_schema_operation(self, args, vars):
         op = args.get('op', '')
         if op in ['role_data_init', 'host_data_init', 'role_data_consolidate', 'debug']:
             ret = {}
+        elif op == 'query_host_actions':
+            inventory = Data.difference(vars.get('groups', {}).get('all', []), ['vars'])
+            ret = {
+                'config': {
+                    'type': 'dict',
+                    'required': True,
+                    'empty': False,
+                    'allow_unknown': True,
+                    'schema': {
+                        'hash': {
+                            'type': 'md5',
+                            'required': True,
+                            'empty': False,
+                        },
+                        'host': {
+                            'type': 'string',
+                            'required': True,
+                            'empty': False,
+                            'allowed': inventory,
+                        },
+                    }
+                }
+            }
         else:
-            raise AnsibleActionFail(f'Unknown operation: {op}')
+            raise ValueError(f'Unknown operation: {op}')
         
         return ret
     
@@ -291,10 +244,10 @@ class Proxmox(RoleManager):
         method: str,
         name: str, 
         link_primary: str, 
-        links: Iterable[str],
-        link_priorities: Optional[Mapping] = None,
-        node_id: Optional[int] = None,
-        votes: Optional[int] = None,
+        links: T.Iterable[str],
+        link_priorities: T.Optional[T.Mapping] = None,
+        node_id: T.Optional[int] = None,
+        votes: T.Optional[int] = None,
     )-> dict:
         meta_ = {'links_done': []}
         args = []
@@ -345,3 +298,95 @@ class Proxmox(RoleManager):
             'method': method,
             'args': args,
         }
+    
+    @staticmethod
+    def serialize_arg_value(value: str|int|float|bool, escape: bool = True, wrap: bool = True)-> str:
+        if Validate.is_type_name(value, 'bool'):
+            return '1' if value else '0'
+        elif Validate.is_type_name(value, 'int', 'float'):
+            return Convert.to_native(value)
+        else:
+            value = Convert.to_native(value)
+
+            if escape:
+                value = Str.escape_quotes(value)
+            
+            if wrap:
+                value = Str.wrap(value, '"', '"')
+            
+            return value
+    
+    @staticmethod
+    def flatten_args(params: T.Mapping, **kwargs)-> dict:
+        params = Data.dot(params, sort=True)
+        packed = kwargs.pop('packed', [])
+        meta = {
+            'last': None,
+            'done': [],
+        }
+        ret = {}
+
+        for key, value in params.items():
+            key = str(key)
+            
+            if '.' not in key:
+                ret[key] = Proxmox.serialize_arg_value(value) if Validate.filled(value) else ''
+                continue
+                
+            value = Proxmox.serialize_arg_value(value, False, False)
+
+            segments = key.split('.')
+            nested = len(segments) > 2
+            master_sequence = Validate.is_str_int(segments[1])
+            master_unpacked = master_sequence and segments[0] not in packed
+            
+            if master_unpacked:
+                master_key = f'{segments[0]}{segments[1]}'
+            else:
+                master_key = segments[0]
+            
+            if meta['last'] != None and meta['last'] != master_key:
+                ret[meta['last']] = Proxmox.serialize_arg_value(ret[meta['last']])
+                meta['done'].append(meta['last'])
+            
+            if master_key not in ret:
+                ret[master_key] = ''
+            
+            is_sequence = Validate.is_str_int(segments[-1])
+            is_parent_sequence = Validate.is_str_int(segments[-2])
+            glue = ',' if not is_sequence else (';' if len(segments) > 2 else ',')
+
+            if is_sequence:
+                if segments[-1] == '0':
+                    if nested and not is_parent_sequence:
+                        ret[master_key] += f',{segments[-2]}={value}'
+                    else:
+                        ret[master_key] += f'{value}'
+                else:
+                    ret[master_key] += f'{glue}{value}'
+            else:
+                ret[master_key] += f'{glue}{segments[-1]}={value}'
+            
+            ret[master_key] = str(ret[master_key]).strip().strip(glue).strip()
+
+            meta['last'] = master_key
+        
+        if meta['last'] != None and meta['last'] not in meta['done']:
+            ret[meta['last']] = Proxmox.serialize_arg_value(ret[meta['last']])
+            meta['done'].append(meta['last'])
+        
+        return ret
+
+    @staticmethod
+    def command_flatten_args(params: T.Mapping, **kwargs)-> str:
+        ret = []
+        
+        for key_, value_ in Proxmox.flatten_args(params, **kwargs).items():
+            entry = f'{Str.start(key_, '--')}'
+            
+            if Validate.filled(value_):
+                entry += f' {value_}'
+            
+            ret.append(entry)
+        
+        return ' '.join(ret)

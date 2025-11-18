@@ -14,6 +14,7 @@ proxmox__node_sshd_config_insert_after: ~
 proxmox__pve_certificate_chain: ~
 proxmox__pve_certificate_key: ~
 proxmox__pve_certificate_key_passphrase: ~
+proxmox__pve_repositories: []
 
 proxmox__pve_cluster_inventory: ~
 proxmox__pve_cluster_name: ~
@@ -23,11 +24,12 @@ proxmox__pve_cluster_link_primary: ~
 proxmox__pve_cluster_link_priorities: {}
 proxmox__pve_cluster_node_id: ~
 proxmox__pve_cluster_votes: ~
+proxmox__pve_cluster: {}
 
-proxmox__pve_cluster_configure_authorized_keys: true
-proxmox__pve_cluster_configure_known_hosts: true
-proxmox__pve_cluster_configure_hosts_file: true
-proxmox__pve_cluster_configure_certificates: true
+# proxmox__pve_cluster_configure_authorized_keys: true
+# proxmox__pve_cluster_configure_known_hosts: true
+# proxmox__pve_cluster_configure_hosts_file: true
+# proxmox__pve_cluster_configure_certificates: true
 
 proxmox__url_repo_enterprise: https://enterprise.proxmox.com/debian
 proxmox__url_repo_no_subscription: http://download.proxmox.com/debian

@@ -1,15 +1,21 @@
 ---
 - name: PVE | Deploy - Install certificate
-  ansible.builtin.include_tasks:
-    file: sh.yml
+  become: true
+  aybarsm.utils.pve_sh:
+    method: "{{ __module_action.method }}"
+    endpoint: "{{ __module_action.endpoint }}"
+    args: "{{ __module_action.args | default(omit, true) }}"
   vars:
-    proxmox__pve_sh: "{{ __proxmox_host.actions | default([]) |
-      selectattr('_meta.hash', 'eq', __proxmox_play.id.hash) |
-      selectattr('_meta.host', 'eq', inventory_hostname) |
-      selectattr('_meta.module', 'eq', 'aybarsm.utils.pve_sh') |
-      selectattr('_meta.segment', 'defined') | selectattr('_meta.segment', 'eq', 'pve::deploy') |
-      selectattr('_meta.purpose', 'defined') | selectattr('_meta.purpose', 'eq', 'certificate') }}"
-  when: proxmox__pve_sh is aybarsm.utils.filled
+    __module_action_query:
+      _meta:
+        hash: "{{ __proxmox_play.id.hash }}"
+        module: aybarsm.utils.pve_sh
+        segment: pve::deploy
+        purpose: certificate
+    __module_action: "{{ __proxmox_host.actions |
+      aybarsm.utils.data_where((__module_action_query | aybarsm.utils.data_to_dot), first=True, default={}) }}"
+  when: __module_action is aybarsm.utils.filled
+  register: proxmox__exec_pve_certificate
   tags: always
 
 # - name: Include PVE SH Tasks for Deployment

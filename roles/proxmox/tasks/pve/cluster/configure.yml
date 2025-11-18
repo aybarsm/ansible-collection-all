@@ -1,0 +1,42 @@
+---
+- name: PVE Cluster | Configure - Access domains
+  become: true
+  aybarsm.utils.pve_cm:
+    method: "{{ __module_action.method }}"
+    args: "{{ __module_action.args | default(omit, true) }}"
+  vars:
+    __module_action_query:
+      _meta:
+        hash: "{{ __proxmox_play.id.hash }}"
+        module: aybarsm.utils.pve_sh
+        segment: pve::cluster::configure
+        purpose: access::domains
+    __module_actions: "{{ __proxmox_host.actions |
+      aybarsm.utils.data_where((__module_action_query | aybarsm.utils.data_to_dot), first=True, default={}) }}"
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __pve_cluster.initatitor == inventory_hostname
+    - __module_actions is aybarsm.utils.filled
+  register: proxmox__exec_cluster_access_domains
+  tags: always
+
+- name: PVE Cluster | Configure - Access roles
+  become: true
+  aybarsm.utils.pve_cm:
+    method: "{{ __module_action.method }}"
+    args: "{{ __module_action.args | default(omit, true) }}"
+  vars:
+    __module_action_query:
+      _meta:
+        hash: "{{ __proxmox_play.id.hash }}"
+        module: aybarsm.utils.pve_sh
+        segment: pve::cluster::configure
+        purpose: access::roles
+    __module_actions: "{{ __proxmox_host.actions |
+      aybarsm.utils.data_where((__module_action_query | aybarsm.utils.data_to_dot), first=True, default={}) }}"
+  when:
+    - __proxmox_host.is.pve_cluster
+    - __pve_cluster.initatitor == inventory_hostname
+    - __module_actions is aybarsm.utils.filled
+  register: proxmox__exec_cluster_access_roles
+  tags: always

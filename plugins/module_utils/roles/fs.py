@@ -1,10 +1,10 @@
-from typing import Mapping, Sequence
+from typing import Mapping
 from ansible.errors import AnsibleActionFail
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Validator
-from jinja2.runtime import TemplateReference
+
 class Fs(RoleManager):
-    def actions(self):
+    def actions(self)-> None:
         self._meta_set('req_dirs', {})
         self._meta_set('actions', [])
         self._resolve_common_actions()
@@ -16,7 +16,7 @@ class Fs(RoleManager):
         self._resolve_shared_actions('capabilities')
         self._resolve_required_directory_actions()
         
-        return self.meta('actions', [])
+        self._set('ret', self.meta('actions', []))
 
     def post_test(self):                
         entry = self.args('entry')
@@ -50,10 +50,10 @@ class Fs(RoleManager):
                 'path': backup_file,
             }
         
-        return ret
+        self._set('ret', ret)
 
     def handlers(self):
-        return self._resolve_handlers()
+        self._set('ret', self._resolve_handlers())
 
     def _resolve_handlers(self):
         ret = {}

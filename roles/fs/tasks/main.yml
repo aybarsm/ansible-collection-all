@@ -32,7 +32,7 @@
     fs__mount: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'mount') }}"
     fs__capabilities: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'capabilities') }}"
   vars:
-    fs__host_all: "{{ fs__exec_actions.response | selectattr('_meta.host', 'eq', _hn) }}"
+    fs__host_all: "{{ fs__exec_actions.result | selectattr('_meta.host', 'eq', _hn) }}"
     fs__copy_all: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'copy') }}"
     fs__template_all: "{{ fs__host_all | selectattr('_meta.mod', 'eq', 'template') }}"
   tags: always
@@ -126,7 +126,7 @@
     apply:
       tags: always
   vars:
-    fs__handlers__host: "{{ fs__exec_handlers.response | selectattr('_meta.host', 'eq', _hn) }}"
+    fs__handlers__host: "{{ fs__exec_handlers.result | selectattr('_meta.host', 'eq', _hn) }}"
     handler__debug: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'debug') }}"
     handler__command: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'command') }}"
     handler__shell: "{{ fs__handlers__host | selectattr('_module.name', 'eq', 'shell') }}"

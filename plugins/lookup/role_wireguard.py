@@ -1,5 +1,6 @@
 from __future__ import annotations
 from ansible.plugins.lookup import LookupBase
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Helper
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.wireguard import Wireguard
 
 DOCUMENTATION = """
@@ -30,5 +31,5 @@ RETURN = """
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
         role = Wireguard(kwargs.copy(), variables.copy(), self)
-        
+
         return [role.get_result()]
