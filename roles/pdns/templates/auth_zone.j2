@@ -17,7 +17,7 @@
 {% set _pdns_additionals = [] %}
 {% set _pdns_zone_base = _pdns_get_file_content(_vt.pdcommon + '/powerdns/zone', {}) %}
 {% set _pdns_zone_defaults = _pdns_get_file_content(_vt.pdcommon + '/powerdns/zones/' + _pdns_zone, {}) %}
-{% for _pdns_additional in [_pdns_zone_base, _pdns_zone_defaults] | aybarsm.utils.dq('_meta.add defined') | map(attribute='_meta.add') | flatten | unique %}
+{% for _pdns_additional in [_pdns_zone_base, _pdns_zone_defaults] | aybarsm.utils.data_query('_meta.add defined') | map(attribute='_meta.add') | flatten | unique %}
 {%  set _ = _pdns_additionals.append(_pdns_get_file_content(_vt.pdcommon + '/powerdns/zone_add.' + _pdns_additional, {})) %}
 {% endfor %}
 {% set _pdns_zone_module = {

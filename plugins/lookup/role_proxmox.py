@@ -1,6 +1,6 @@
 from __future__ import annotations
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox as RoleProxmox
+from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
 
 DOCUMENTATION = """
     name: role_proxmox
@@ -29,6 +29,6 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        role = RoleProxmox(kwargs.copy(), variables.copy(), self)
+        role = Proxmox(kwargs.copy(), variables.copy(), self)
         
         return [role.get_result()]

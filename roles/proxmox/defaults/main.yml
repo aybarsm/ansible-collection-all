@@ -1,38 +1,43 @@
 ---
-proxmox__node_hostname: ~
-proxmox__node_domain: ~
-proxmox__node_ssh_port: 22
-proxmox__node_roles: []
-proxmox__node_sshd_config_extra_lines:
-  - PasswordAuthentication no
-  - PermitRootLogin no
-  - UseDNS yes
-proxmox__node_path_sshd_config: /etc/ssh/sshd_config.d/00-proxmox.conf
-proxmox__node_sshd_config_insert_before: BOF
-proxmox__node_sshd_config_insert_after: ~
+proxmox__common:
+  repo:
+    url_enterprise: https://enterprise.proxmox.com/debian
+    url_no_subscription: http://download.proxmox.com/debian
+    url_key: "https://enterprise.proxmox.com/debian/proxmox-release-{{ ansible_distribution_release }}.gpg"
+    path_key: /usr/share/keyrings/proxmox-archive-keyring.gpg
 
-proxmox__pve_certificate_chain: ~
-proxmox__pve_certificate_key: ~
-proxmox__pve_certificate_key_passphrase: ~
-proxmox__pve_repositories: []
+proxmox__node:
+  hostname: ~
+  domain: ~
+  ssh_port: 22
+  roles: []
+  sshd:
+    config:
+      extra_lines:
+        - PasswordAuthentication no
+        - PermitRootLogin no
+        - UseDNS yes
+      path: /etc/ssh/sshd_config.d/00-proxmox.conf
+      insert_before: BOF
+      insert_after: ~
 
-proxmox__pve_cluster_inventory: ~
-proxmox__pve_cluster_name: ~
-proxmox__pve_cluster_initatitor: ~
-proxmox__pve_cluster_links: []
-proxmox__pve_cluster_link_primary: ~
-proxmox__pve_cluster_link_priorities: {}
-proxmox__pve_cluster_node_id: ~
-proxmox__pve_cluster_votes: ~
-proxmox__pve_cluster: {}
+proxmox__pve:
+  repositories: []
+  certificate:
+    chain: ~
+    key: ~
+    key_passphrase: ~
 
-# proxmox__pve_cluster_configure_authorized_keys: true
-# proxmox__pve_cluster_configure_known_hosts: true
-# proxmox__pve_cluster_configure_hosts_file: true
-# proxmox__pve_cluster_configure_certificates: true
-
-proxmox__url_repo_enterprise: https://enterprise.proxmox.com/debian
-proxmox__url_repo_no_subscription: http://download.proxmox.com/debian
-proxmox__enterprise: false
-proxmox__url_repo_key: "{{ proxmox__url_repo_enterprise }}/proxmox-release-{{ ansible_distribution_release }}.gpg"
-proxmox__path_repo_key: /usr/share/keyrings/proxmox-archive-keyring.gpg
+proxmox__pve_cluster:
+  name: ~
+  inventory: ~
+  initatitor: ~
+  links: []
+  node_id: ~
+  votes: ~
+  pools: []
+  domains: []
+  roles: []
+  groups: []
+  users: []
+  acl: []

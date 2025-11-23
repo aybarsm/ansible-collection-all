@@ -4,22 +4,54 @@ from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.constants imp
 from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Str, Validate, Utils
 
 class Proxmox(RoleManager):
-    def role_data_init(self):
-        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_init import RoleDataInit
-        RoleDataInit(self).run()
-            
+    _CONF = ROLE_CONF
+
     def host_data_init(self):
         from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.host_data_init import HostDataInit
         HostDataInit(self).run()
 
+    def role_data_init(self):
+        from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_init import RoleDataInit
+        RoleDataInit(self).run()
+
     def role_data_consolidate(self):
         from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.role_data_consolidate import RoleDataConsolidate
-        RoleDataConsolidate(self).run()
+        # RoleDataConsolidate(self).run()
     
     def query_host_actions(self):
         search = Data.all_except(self.args('config', {}), meta=True)
         search['recv_host'] = self.host()
         self._set('ret', {'search': search})
+    
+    def _resolve_role_var_type(self, cfg_key: str, cfg_val: T.Any)-> T.Any:
+        cfg_val_type = self._conf(f'role_cfg_types.{cfg_key}')
+        if Validate.blank(cfg_val_type):
+            return cfg_val
+        
+        if cfg_val_type == 'truthy':
+            return Validate.truthy(cfg_val)
+        elif cfg_val_type == 'falsy':
+            return Validate.falsy(cfg_val)
+        elif cfg_val_type == 'iterable':
+            return Convert.to_iterable(cfg_val)
+        elif cfg_val_type in ['int', 'integer']:
+            return int(cfg_val)
+        elif cfg_val_type in ['str', 'string', 'text']:
+            return Convert.to_text(cfg_val)
+        else:
+            raise ValueError(f'Undefined role var type [{cfg_val_type}]')
+    
+    def _resolve_role_vars(self) -> None:
+        role_vars = list(set(Data.where(
+            list(self.vars(default={}).keys()),
+            lambda var_name: str(var_name).startswith('proxmox__'),
+            default=[]
+        )))
+        
+        for role_var in role_vars:
+            cfg_key = Str.chop_start(role_var, 'proxmox__')
+            
+            self.cache.set(f'role.cfg.{cfg_key}', self._template(self.vars(role_var)))
 
     def _pve_sh(self, method: str, endpoint: str, options: str = ''):
         method = method.strip().lower()
@@ -195,7 +227,7 @@ class Proxmox(RoleManager):
     
     def _is_play_deployment(self)-> bool:
         tags_deploy = Data.where(
-            ROLE_CONF['tags'],
+            self._CONF['tags'],
             lambda entry: str(entry) == 'deploy' or str(entry).endswith('::deploy'),
             default = []
         )

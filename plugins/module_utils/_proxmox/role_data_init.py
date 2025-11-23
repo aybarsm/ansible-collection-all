@@ -1,6 +1,7 @@
 import re
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Data, Helper, Cache, Validate, Str, Validator, Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.helpers.fluent import Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Str, Utils, Validate
 
 class RoleDataInit:
     def __init__(self, role: Proxmox):
@@ -8,23 +9,24 @@ class RoleDataInit:
 
     def run(self):
         self.role.set_cache(Fluent({
-            'play': Helper.play_meta(self.role.vars()),
+            'play': self.role.get_play_meta(),
             'role': {
                 'conf': self.role._CONF.copy(),
             }
         }))
-        self._resolve_tags()
-        self._resolve_role_vars()
 
-        for host in self.role.play_batch():
-            self._resolve_host_role_vars(host)
-            self._resolve_host_role_var_types(host)
-            self._resolve_host_cfg(host)
+        # self._resolve_tags()
+        # self._resolve_role_vars()
+
+        # for host in self.role.play_batch():
+        #     self._resolve_host_role_vars(host)
+        #     self._resolve_host_role_var_types(host)
+        #     self._resolve_host_cfg(host)
         
-        for host in self.role.play_batch():
-            self._validate_host_cfg(host)
+        # for host in self.role.play_batch():
+        #     self._validate_host_cfg(host)
         
-        self.role._set('ret', Helper.copy(self.role.cache.all()))
+        self.role._set('ret', self.role.cache.all())
     
     def _resolve_tags(self) -> None:
         for tag_ in self.role._CONF['tags']:
@@ -77,11 +79,11 @@ class RoleDataInit:
             elif cfg_val_type == 'falsy':
                 cfg_val = Validate.falsy(cfg_val)
             elif cfg_val_type == 'iterable':
-                cfg_val = Helper.to_iterable(cfg_val)
+                cfg_val = Convert.to_iterable(cfg_val)
             elif cfg_val_type in ['int', 'integer']:
                 cfg_val = int(cfg_val)
             elif cfg_val_type in ['str', 'string', 'text']:
-                cfg_val = Helper.to_text(cfg_val)
+                cfg_val = Convert.to_text(cfg_val)
             else:
                 raise ValueError(f'Undefined role var type [{cfg_val_type}]')
 
@@ -170,7 +172,7 @@ class RoleDataInit:
                        'name': node_cluster_name,
                        'initatitor': node_cluster_initatitor,
                        'inventory': node_cluster_inventory,
-                       'hosts': Helper.copy(node_cluster_hosts),
+                       'hosts': node_cluster_hosts,
                     }
                 )
             
@@ -338,12 +340,12 @@ class RoleDataInit:
             self._add_error(host, f'Pve certificate chain missing [{', '. join(cert_subjects_missing)}] subjects')
             return
             
-        not_before = Helper.crypto_get_relative_time_option(
+        not_before = Utils.crypto_get_relative_time_option(
             input_string = cert_info['not_before'],
             input_name = 'not_before',
             with_timezone = True,
         )
-        not_after = Helper.crypto_get_relative_time_option(
+        not_after = Utils.crypto_get_relative_time_option(
             input_string = cert_info['not_after'],
             input_name = 'not_after',
             with_timezone = True,
@@ -362,7 +364,7 @@ class RoleDataInit:
         }
 
         if node_cert_key_has_pass:
-            Data.set(key_info_args, 'module_args.passphrase', node_cert_key_passphrase)
+            Data.set_(key_info_args, 'module_args.passphrase', node_cert_key_passphrase)
 
         key_info = self.role._exec_module(**key_info_args)
         if Validate.truthy(key_info.get('failed')):
@@ -377,11 +379,11 @@ class RoleDataInit:
             return
         
     def _resolve_pve_clusters(self)-> None:
-        for name_, cfg in self.role._get_pve_clusters('', {}).items():
+        for name_ in self.role._get_pve_clusters():
             ssh_config_content = []
             ssh_ports = {}
 
-            for host in Data.get(cfg, 'hosts', []):
+            for host in self.role._get_pve_cluster(name_, 'hosts', []):
                 host_ssh_port = str(self.role._get_node(host, 'ssh_port'))
                 host_ssh_hosts = [self.role._get_node(host, 'fqdn'), self.role._get_node(host, 'hostname')]
                 host_ssh_hosts.extend(self.role._get_host_pve_cluster(host, 'links'))
@@ -394,7 +396,7 @@ class RoleDataInit:
                 ssh_config_content.append(Str.pad_left('User root', dent=True))
                 ssh_config_content.append(Str.pad_left('IdentityFile /root/.ssh/id_ed25519', dent=True))
 
-            self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', Helper.copy(ssh_config_content))
+            self.role.cache.set(f'pve.clusters.{name_}.ssh.config.content', ssh_config_content)
 
     def _add_error(self, host: str, message: str)-> None:
         message = message.strip()

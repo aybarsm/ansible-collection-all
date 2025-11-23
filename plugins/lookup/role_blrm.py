@@ -1,7 +1,5 @@
 from __future__ import annotations
-from typing import Mapping, Optional
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Validate, Data, Str, Helper, Fluent
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.blrm import Blrm
 
 DOCUMENTATION = """
@@ -24,21 +22,6 @@ DOCUMENTATION = """
             required: True
             type: dict
 """
-
-# data_path:
-#     description: BLRM Data Json File Path
-#     required: True
-#     type: string
-# vars_suffixes:
-#     description: BLRM Multi level variable suffixes
-#     type: list
-#     elements: string
-#     required: False
-# vars_config:
-#     description: BLRM Multi level variables config
-#     required: False
-#     type: list
-#     elements: dict
 
 RETURN = """
     _dict:

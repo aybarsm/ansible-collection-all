@@ -1,11 +1,12 @@
 from __future__ import annotations
 from ansible.plugins.action import ActionBase
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.generic_action import GenericAction
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Helper
 
 class ActionModule(ActionBase):
     def run(self, tmp=None, task_vars={}):
         action = GenericAction(self._task.args.copy(), task_vars, self) #type: ignore
+
+        return {'result': list(action.host_vars.keys())}
 
         # action._set('ret.misc', {
         #     'lookup': {
@@ -22,30 +23,30 @@ class ActionModule(ActionBase):
         #     }
         # })
 
-        passphrase = action._template(action.vars('_s_blrm_tls_server_private_key_passphrase'))
-        file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.key.pem'
-        file_content = action._lookup('file', file_path, flat_ret=True)
-        dest_path = Helper.path_tmp('server.pve7.key.pem')
-        # dest_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/dev/server.pve7.key.pem'
+        # passphrase = action._template(action.vars('_s_blrm_tls_server_private_key_passphrase'))
+        # file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.key.pem'
+        # file_content = action._lookup('file', file_path, flat_ret=True)
+        # dest_path = Helper.path_tmp('server.pve7.key.pem')
+        # # dest_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/dev/server.pve7.key.pem'
 
-        module_kwargs = {
-            'module_name': 'community.crypto.openssl_privatekey_convert',
-            'module_args': {
-                'src_content': file_content,
-                'src_passphrase': passphrase,
-                'dest_path': dest_path,
-                'format': 'pkcs1',
-                'mode': '0600',
-                'owner': Helper.get_uname(),
-                'group': Helper.get_gname(),
-            }
-        }
+        # module_kwargs = {
+        #     'module_name': 'community.crypto.openssl_privatekey_convert',
+        #     'module_args': {
+        #         'src_content': file_content,
+        #         'src_passphrase': passphrase,
+        #         'dest_path': dest_path,
+        #         'format': 'pkcs1',
+        #         'mode': '0600',
+        #         'owner': Helper.get_uname(),
+        #         'group': Helper.get_gname(),
+        #     }
+        # }
 
-        module_result = action._exec_module(**module_kwargs)
-        action._set('ret.convert_result', module_result)
-        cert_key_unlocked = Helper.fs_get(module_result['invocation']['module_args']['dest_path'])
-        cert_key_unlocked = cert_key_unlocked.strip()
-        Helper.fs_delete(module_result['invocation']['module_args']['dest_path'])
+        # module_result = action._exec_module(**module_kwargs)
+        # action._set('ret.convert_result', module_result)
+        # cert_key_unlocked = Helper.fs_get(module_result['invocation']['module_args']['dest_path'])
+        # cert_key_unlocked = cert_key_unlocked.strip()
+        # Helper.fs_delete(module_result['invocation']['module_args']['dest_path'])
         
         # file_path = '/Users/aybarsm/PersonalSync/Coding/ansible/blrm/data/crypto/server.pve7.chain.pem'
         # file_content = Helper.fs_get(file_path)
@@ -79,4 +80,4 @@ class ActionModule(ActionBase):
         # action._set('ret.valid_pub_keys', cert_pub_key == key_pub_key)
 
     
-        return action.get_result()
+        # return action.get_result()

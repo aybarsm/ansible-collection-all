@@ -12,13 +12,5 @@
 
 - name: Set Facts - Host
   ansible.builtin.set_fact:
-    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host', config=lookup_cfg)['result'] | default({}) }}"
-  vars:
-    lookup_cfg:
-      host: "{{ inventory_hostname }}"
-      vars:
-        facts_common: 'blrm__facts'
-        suffixes: "{{ blrm__var_suffixes }}"
-        config: "{{ blrm__vars }}"
-        defaults: "{{ blrm__var_defaults }}"
+    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host')['result'] | default({}) }}"
   tags: always

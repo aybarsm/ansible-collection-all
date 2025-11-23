@@ -1,34 +1,4 @@
 ---
-- name: Initiate proxmox role data
-  become: false
-  aybarsm.all.role_proxmox:
-    op: role_data_init
-  register: proxmox__data
-  delegate_to: localhost
-  run_once: true
-  tags: always, role::data
-
-- name: Debug validation errors
-  ansible.builtin.debug:
-    msg: "{{ proxmox__data.result.errors }}"
-  when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always, validation
-
-- name: Fail on validation error
-  ansible.builtin.fail:
-    msg: Promox initalisation validation failed
-  when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always, validation
-
-- name: Include pve cluster deploy preparation tasks
-  ansible.builtin.include_tasks:
-    file: pve/cluster/deploy/prepare.yml
-  tags: pve::cluster::deploy
-
 - name: Initiate proxmox host data
   become: true
   aybarsm.all.role_proxmox:
@@ -37,76 +7,114 @@
   register: proxmox__host_data
   tags: always, host::data
 
-- name: Consolidate proxmox role data
-  become: false
-  aybarsm.all.role_proxmox:
-    op: role_data_consolidate
-  delegate_to: localhost
-  register: proxmox__data
-  run_once: true
-  tags: always, role::data
-
 - name: Debug validation errors
   ansible.builtin.debug:
-    msg: "{{ proxmox__data.result.errors }}"
-  when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always, validation
-
-- name: Fail on validation error
-  ansible.builtin.fail:
-    msg: Promox initalisation validation failed
-  when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
-  delegate_to: localhost
-  run_once: true
-  tags: always, validation
-
-- name: Set proxmox role host facts
-  ansible.builtin.set_fact:
-    __proxmox_play: "{{ proxmox__data.result.play }}"
-    __proxmox_host: "{{ __proxmox_host }}"
-    __pve_cluster_name: "{{ __proxmox_host.pve.cluster.name if __proxmox_host.is.pve_cluster else none }}"
-    __pve_cluster: "{{ proxmox__data.result.pve.clusters[__proxmox_host.pve.cluster.name] if __proxmox_host.is.pve_cluster else {} }}"
-  vars:
-    __proxmox_host: "{{ proxmox__data.result.hosts[inventory_hostname] | default({}) }}"
-  tags: always, facts::host
-
-- name: Debug host facts
-  ansible.builtin.debug:
     msg:
-      # __proxmox_host.cfg: "{{ __proxmox_host.cfg | default('na') }}"
-      # __proxmox_host.cfg.pve_cluster: "{{ __proxmox_host.cfg.pve_cluster | default('na') }}"
-      # __proxmox_host.actions: "{{ __proxmox_host.actions | default('na') }}"
-      host_actions: "{{ lookup('aybarsm.all.role_proxmox', op='query_host_actions', config={'hash': }) }}"
-  when:
-    - __proxmox_host.is.pve_cluster
-    - __pve_cluster.initatitor == inventory_hostname
-  vars:
-    __config:
-      hash: "{{ __proxmox_play.id.hash }}"
-      host: "{{ inventory_hostname }}"
-      module: aybarsm.utils.pve_sh
-      segment: pve::cluster::configure
-      purpose: access::domains
-  tags: always, debug
+      proxmox__host_data: "{{ proxmox__host_data | default('na') }}"
+  delegate_to: localhost
+  # run_once: true
+  tags: always, validation
 
-- name: Include proxmox node deployment tasks
-  ansible.builtin.include_tasks:
-    file: deploy.yml
-  tags: deploy, pve::deploy, pve::cluster::deploy
+# - name: Initiate proxmox role data
+#   become: false
+#   aybarsm.all.role_proxmox:
+#     op: role_data_init
+#   register: proxmox__data
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always, role::data
 
-- name: Include PVE Deploy Tasks
-  ansible.builtin.include_tasks:
-    file: pve/deploy.yml
-  tags: pve::deploy
+# - name: Debug validation errors
+#   ansible.builtin.debug:
+#     msg: "{{ proxmox__data.result.errors }}"
+#   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always, validation
 
-- name: Include PVE Cluster Deploy Implementation Tasks
-  ansible.builtin.include_tasks:
-    file: pve/cluster/deploy/implement.yml
-  tags: pve::cluster::deploy
+# - name: Fail on validation error
+#   ansible.builtin.fail:
+#     msg: Promox initalisation validation failed
+#   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always, validation
 
-- name: Include PVE Cluster Configuration Tasks
-  ansible.builtin.include_tasks:
-    file: pve/cluster/configure.yml
-  tags: pve::cluster::deploy, pve::cluster::configure
+# - name: Include pve cluster deploy preparation tasks
+#   ansible.builtin.include_tasks:
+#     file: pve/cluster/deploy/prepare.yml
+#   tags: pve::cluster::deploy
+
+# - name: Consolidate proxmox role data
+#   become: false
+#   aybarsm.all.role_proxmox:
+#     op: role_data_consolidate
+#   delegate_to: localhost
+#   register: proxmox__data
+#   run_once: true
+#   tags: always, role::data
+
+# - name: Debug validation errors
+#   ansible.builtin.debug:
+#     msg: "{{ proxmox__data.result.errors }}"
+#   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always, validation
+
+# - name: Fail on validation error
+#   ansible.builtin.fail:
+#     msg: Promox initalisation validation failed
+#   when: proxmox__data.result.errors | default([]) is aybarsm.utils.filled
+#   delegate_to: localhost
+#   run_once: true
+#   tags: always, validation
+
+# - name: Set proxmox role host facts
+#   ansible.builtin.set_fact:
+#     __proxmox_play: "{{ proxmox__data.result.play }}"
+#     __proxmox_host: "{{ __proxmox_host }}"
+#     __pve_cluster_name: "{{ __proxmox_host.pve.cluster.name if __proxmox_host.is.pve_cluster else none }}"
+#     __pve_cluster: "{{ proxmox__data.result.pve.clusters[__proxmox_host.pve.cluster.name] if __proxmox_host.is.pve_cluster else {} }}"
+#   vars:
+#     __proxmox_host: "{{ proxmox__data.result.hosts[inventory_hostname] | default({}) }}"
+#   tags: always, facts::host
+
+# - name: Debug host facts
+#   ansible.builtin.debug:
+#     msg:
+#       # __proxmox_host.cfg: "{{ __proxmox_host.cfg | default('na') }}"
+#       # __proxmox_host.cfg.pve_cluster: "{{ __proxmox_host.cfg.pve_cluster | default('na') }}"
+#       # __proxmox_host.actions: "{{ __proxmox_host.actions | default('na') }}"
+#       host_actions: "{{ lookup('aybarsm.all.role_proxmox', op='query_host_actions', config={'hash': }) }}"
+#   when:
+#     - __proxmox_host.is.pve_cluster
+#     - __pve_cluster.initatitor == inventory_hostname
+#   vars:
+#     __config:
+#       hash: "{{ __proxmox_play.id.hash }}"
+#       host: "{{ inventory_hostname }}"
+#       module: aybarsm.utils.pve_sh
+#       segment: pve::cluster::configure
+#       purpose: access::domains
+#   tags: always, debug
+
+# - name: Include proxmox node deployment tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: deploy, pve::deploy, pve::cluster::deploy
+
+# - name: Include PVE Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: pve/deploy.yml
+#   tags: pve::deploy
+
+# - name: Include PVE Cluster Deploy Implementation Tasks
+#   ansible.builtin.include_tasks:
+#     file: pve/cluster/deploy/implement.yml
+#   tags: pve::cluster::deploy
+
+# - name: Include PVE Cluster Configuration Tasks
+#   ansible.builtin.include_tasks:
+#     file: pve/cluster/configure.yml
+#   tags: pve::cluster::deploy, pve::cluster::configure

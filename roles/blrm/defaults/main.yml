@@ -1,4 +1,7 @@
 ---
+blrm__path_data: ~
+blrm__mac_addr_prefix: ~
+
 blrm__vars: []
 blrm__var_glue: '_'
 blrm__var_suffixes: ['cli', 'host', 'group', 'all', 'data']

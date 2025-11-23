@@ -40,7 +40,7 @@
 {# END: Configure the host bound ips and subnets #}
 {# BEGIN: Configure the host ifaces #}
 {%      if ip_map.bind | default('') is aybarsm.utils.filled %}
-{%          set iface_defaults = h_ethers | aybarsm.utils.dq('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.utils.dq('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays && ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.utils.filled else {} %}
+{%          set iface_defaults = h_ethers | aybarsm.utils.data_query('perm_macaddress eq ?', ip_map.mac, _first=true, _default=(h_ethers | aybarsm.utils.data_query('macaddress eq ?', ip_map.mac, _first=true, _default={}))) if h_plays && ip_map.ether | default(false) and ip_map.mac | default('') is aybarsm.utils.filled else {} %}
 {%          set _ = h_values.iface.update({ip_map.bind: ({'device': ip_map.bind} | combine(iface_defaults, ip_map, recursive=true))}) %}
 {%      endif %}
 {# END: Configure the host ifaces #}
@@ -58,7 +58,7 @@
 {% for service_id, service in (_meta.data.common.services | default({})).items() %}
 {%  set service_addr_v4 = (service.v4 | default('0.0.0.0') | ansible.utils.ipaddr('address')) %}
 {%  set service_addr_v6 = (service.v6 | default('0::0') | ansible.utils.ipaddr('address')) %}
-{%  set service_host = ret.ip | aybarsm.utils.dq('(type eq addr && id in ?) || (type eq subnet and (id a.u.supernet_of ? or id a.u.supernet_of ?))', [service_addr_v4, service_addr_v6], service_addr_v4, service_addr_v6, _first=true, _default={}) if service.host | default('', true) is aybarsm.utils.blank else service.host %}
+{%  set service_host = ret.ip | aybarsm.utils.data_query('(type eq addr && id in ?) || (type eq subnet and (id a.u.supernet_of ? or id a.u.supernet_of ?))', [service_addr_v4, service_addr_v6], service_addr_v4, service_addr_v6, _first=true, _default={}) if service.host | default('', true) is aybarsm.utils.blank else service.host %}
 {%  set service_type = service_id | regex_replace(_meta.service_type_regex, '') | regex_replace('^([a-zA-Z]+)[\d]+$', '\\1') if service.type | default('', true) is aybarsm.utils.blank else service.type %}
 {%  set service_final = (_meta.data.common.service[service_type] | default({})) | combine(service, ({
         'id': service_id,
