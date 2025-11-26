@@ -1,10 +1,4 @@
 CONF = {
-    'role_cfg_vars': [
-        'proxmox__common',
-        'proxmox__node',
-        'proxmox__pve',
-        'proxmox__pve_cluster',
-    ],
     'markers': {
         'sshd_config': 'Proxmox SSH Daemon Configuration (managed by ansible)',
         'secure_sshd': 'Proxmox PVE Cluster SSH Daemon Configuration (managed by ansible)',
@@ -18,26 +12,13 @@ CONF = {
             }
         },
     },
-    'role_cfg_types': {
-        'node_roles': 'iterable',
-        'node_sshd_config_extra_lines': 'iterable',
-        'node_ssh_port': 'int',
-        'enterprise': 'truthy',
+    'tags': {
+        'deploy': [
+            'deploy',
+            'pve::cluster::deploy', 
+            'pve::deploy'
+        ],
     },
-    # 'role_cfg_defaults': [
-    #     'node_ssh_port', 
-    #     'node_sshd_config_extra_lines',
-    #     'node_path_sshd_config', 
-    #     'node_sshd_config_insert_before',
-    #     'node_sshd_config_insert_after'
-    #     'enterprise',
-    #     'pve_cluster',
-    # ],
-    'tags': [
-        'deploy', 
-        'pve::cluster::deploy', 
-        'pve::deploy'
-    ],
     'tasks': {
         'result_role_data': 'proxmox__data.result',
         'result_host_data': 'proxmox__host_data.result',

@@ -1,4 +1,4 @@
-import typing as T
+import typing as t
 import re
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Factory, Str, Utils, Validate
@@ -17,7 +17,7 @@ class Blrm(RoleManager):
 
         for host in self.inventory():
             self.ret.set(
-                f'ret.hosts.{host}.tags',
+                f'hosts.{host}.tags',
                 self.ret.get(f'data.{host}.tags', []),
             )
             self._resolve_host_ethers(host)
@@ -300,7 +300,7 @@ class Blrm(RoleManager):
 
                 self.ret.set(f'vars.{var_name}', ret_new)
 
-    def _get_validation_schema_operation(self, args: T.Mapping[str, T.Any], vars: T.Mapping[str, T.Any]) -> dict:
+    def _get_operation_validation_schema(self, args: t.Mapping[str, t.Any], vars: t.Mapping[str, t.Any]) -> dict:
         op = args.get('op', '')
         
         if op == 'facts_common':
