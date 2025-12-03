@@ -10,7 +10,9 @@
 - name: Debug validation errors
   ansible.builtin.debug:
     msg:
-      proxmox__host_data: "{{ proxmox__host_data | default('na') }}"
+      # proxmox__host_data: "{{ proxmox__host_data | default('na') }}"
+      # proxmox__host_data.pve: "{{ proxmox__host_data.result.pve | default('na') }}"
+      proxmox__host_data.pve.meta: "{{ proxmox__host_data.result.pve._meta | default('na') }}"
   delegate_to: localhost
   # run_once: true
   tags: always, validation

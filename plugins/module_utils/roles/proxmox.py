@@ -1,4 +1,8 @@
 import typing as t
+import re
+from ansible_collections.aybarsm.utils.plugins.module_utils.helpers.definitions import (
+    CommandModel
+)
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.all.plugins.module_utils._proxmox.constants import CONF
 from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Str, Validate, Utils
@@ -53,6 +57,54 @@ class Proxmox(RoleManager):
         key = Convert.to_data_key('role', 'conf', 'tags', kind)
         return self.tag_eligible(self.meta.get(key, []))
     
+    def _pve_sh(self, method: str, endpoint: str, options: str = '', **kwargs) -> CommandModel:
+        is_as_command = kwargs.pop('as_command', False) == True
+
+        method = method.strip().lower()
+        if method not in ['create', 'delete', 'get', 'ls', 'set', 'usage']:
+            raise ValueError(f'Invalid pvesh method [{method}]')
+        
+        endpoint = '/' + str(endpoint).strip().strip('/')
+
+        cmd = f'pvesh {method} {endpoint} --output-format=json'
+        if Validate.filled(options):
+           cmd += f' {options.strip()}'
+        
+        if is_as_command:
+            return CommandModel(command=cmd)
+        
+        return self._exec_cmd(cmd)
+
+    def _pve_cm(self, method: str, options: str = '', **kwargs) -> CommandModel:
+        is_as_command = kwargs.pop('as_command', False) == True
+
+        method = method.strip().lower()
+        if method not in ['qdevice', 'addnode', 'apiver', 'create', 'delnode', 'add', 'expected', 'keygen', 'mtunnel', 'nodes', 'status', 'updatecerts']:
+            raise ValueError(f'Invalid pvecm method [{method}]')
+
+        no_exception = Validate.truthy(kwargs.pop('no_exception', False))
+
+        cmd = f'pvecm {method}'
+        if Validate.filled(options):
+           cmd += f' {options.strip()}'
+        
+        if is_as_command:
+            return CommandModel(command=cmd)
+
+        ret = self._exec_cmd(cmd)
+        
+        if ret.failed and not no_exception:
+            msg = [f'Failed to execute pvesh command [{cmd}].']
+            
+            if ret.has_error:
+                msg.append(f'Error: {ret.err}')
+            elif ret.has_output:
+                msg.append(f'Output: {ret.out}')
+            
+            raise RuntimeError(' '.join(msg))
+        
+        return ret
+    
     @staticmethod
     def make(args: t.Mapping[str, t.Any], vars: t.Mapping[str, t.Any], module):
         if args.get('op') == 'host_data_init':
@@ -66,3 +118,4 @@ class Proxmox(RoleManager):
             return RoleDataConsolidate(args, vars, module)
         else:
             return Proxmox(args, vars, module)
+    

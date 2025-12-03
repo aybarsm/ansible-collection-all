@@ -2,7 +2,7 @@ import typing as t
 import re
 from ansible_collections.aybarsm.utils.plugins.module_utils.abstracts.role_manager import RoleManager
 from ansible_collections.aybarsm.utils.plugins.module_utils.helpers import Convert, Data, Factory, Str, Utils, Validate
-from ansible_collections.aybarsm.utils.plugins.module_utils.helpers.fluent import Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.tools.fluent import Fluent
 
 class Blrm(RoleManager):
     def facts_common(self) -> None:
