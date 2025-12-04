@@ -1,7 +1,9 @@
+# BEGIN: Imports
 from __future__ import annotations
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.utils.plugins.module_utils.tools import Helper
-from ansible_collections.aybarsm.all.plugins.module_utils.roles.wireguard import Wireguard
+# END: Imports
+# BEGIN: ImportManager
+# END: ImportManager
 
 DOCUMENTATION = """
     name: role_wireguard
