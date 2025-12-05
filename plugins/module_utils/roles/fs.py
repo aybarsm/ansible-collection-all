@@ -1,9 +1,9 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
 from ansible.errors import AnsibleActionFail
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class Fs(RoleManager):
     def actions(self)-> None:

@@ -1,10 +1,10 @@
-# BEGIN: Imports
+### BEGIN: Imports
 from __future__ import annotations
 from typing import Mapping
 from ansible.plugins.lookup import LookupBase
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 DOCUMENTATION = """
     name: wg_conf

@@ -1,7 +1,7 @@
-# BEGIN: Imports
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### BEGIN: Imports
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class HostDataValidate:
     def __init__(self, role: Proxmox):

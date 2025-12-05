@@ -1,8 +1,8 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class Proxmox(RoleManager):
     def _calback_pre_op(self) -> None:

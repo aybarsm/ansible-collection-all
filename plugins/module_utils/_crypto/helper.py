@@ -1,10 +1,10 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
 import re, json
 from datetime import timedelta
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class CryptoHelper:
     @staticmethod

@@ -1,10 +1,10 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
 import re
 from ansible.errors import AnsibleActionFail
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class Network(RoleManager):
     def interfaces_file(self):

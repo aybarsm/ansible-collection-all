@@ -1,9 +1,9 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
 from ansible.plugins.action import ActionBase
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class Pdns(RoleManager):
     def __init__(self, args: Mapping = {}, vars: Mapping = {}, module = None):

@@ -1,8 +1,8 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class HostDataInit(Proxmox):
     def host_data_init(self) -> None:

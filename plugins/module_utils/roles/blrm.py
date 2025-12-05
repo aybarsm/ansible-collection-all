@@ -1,9 +1,9 @@
-# BEGIN: Imports
+### BEGIN: Imports
 import typing as t
 import re
-# END: Imports
-# BEGIN: ImportManager
-# END: ImportManager
+### END: Imports
+### BEGIN: ImportManager
+### END: ImportManager
 
 class Blrm(RoleManager):
     def facts_common(self) -> None:
