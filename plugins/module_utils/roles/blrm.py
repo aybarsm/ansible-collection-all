@@ -11,7 +11,7 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.support.convert impo
 from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import (
 	Data_append, Data_combine, Data_first,
 	Data_first_filled, Data_get, Data_pluck,
-	Data_reject, Data_set_,
+	Data_reject, Data_set,
 )
 from ansible_collections.aybarsm.utils.plugins.module_utils.support.factory import (
 	Factory_net_random_mac, Factory_play_meta,
@@ -85,8 +85,8 @@ class Blrm(RoleManager):
 
             if host != hn_sb:
                hostname_alt = hn_sb + entry_ids
-               Data_set_(entry, '_alt.hostname', hostname_alt)
-               Data_set_(entry, '_alt.fqdn', Str_finish(hostname_alt, f'.{self.domain(host)}'))
+               Data_set(entry, '_alt.hostname', hostname_alt)
+               Data_set(entry, '_alt.fqdn', Str_finish(hostname_alt, f'.{self.domain(host)}'))
 
             if Validate_filled(entry.get('mac')):
                 ether = Data_first(ethers, lambda dev: dev.get('perm_macaddress', '') == entry['mac'] or dev.get('macaddress', '') == entry['mac'], {})
