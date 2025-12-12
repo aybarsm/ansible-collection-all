@@ -1,0 +1,31 @@
+- name: Run ansible.builtin.blockinfile Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  ansible.builtin.blockinfile:
+    append_newline: "{{ item.append_newline | default(omit) }}"
+    attributes: "{{ item.attributes | default(omit) }}"
+    backup: "{{ item.backup | default(omit) }}"
+    block: "{{ item.block | default(omit) }}"
+    create: "{{ item.create | default(omit) }}"
+    encoding: "{{ item.encoding | default(omit) }}"
+    group: "{{ item.group | default(omit) }}"
+    insertafter: "{{ item.insertafter | default(omit) }}"
+    insertbefore: "{{ item.insertbefore | default(omit) }}"
+    marker: "{{ item.marker | default(omit) }}"
+    marker_begin: "{{ item.marker_begin | default(omit) }}"
+    marker_end: "{{ item.marker_end | default(omit) }}"
+    mode: "{{ item.mode | default(omit) }}"
+    owner: "{{ item.owner | default(omit) }}"
+    path: "{{ item.path }}"
+    prepend_newline: "{{ item.prepend_newline | default(omit) }}"
+    selevel: "{{ item.selevel | default(omit) }}"
+    serole: "{{ item.serole | default(omit) }}"
+    setype: "{{ item.setype | default(omit) }}"
+    seuser: "{{ item.seuser | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    unsafe_writes: "{{ item.unsafe_writes | default(omit) }}"
+    validate: "{{ item.validate | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ fs__blockinfile }}"
+  when: fs__blockinfile | default([]) is aybarsm.utils.filled
+  register: fs__exec_blockinfile
+  tags: always

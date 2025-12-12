@@ -1,0 +1,29 @@
+- name: Run community.proxmox.proxmox_nic Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.proxmox.proxmox_nic:
+    api_host: "{{ item.api_host }}"
+    api_password: "{{ item.api_password | default(omit) }}"
+    api_port: "{{ item.api_port | default(omit) }}"
+    api_token_id: "{{ item.api_token_id | default(omit) }}"
+    api_token_secret: "{{ item.api_token_secret | default(omit) }}"
+    api_user: "{{ item.api_user }}"
+    bridge: "{{ item.bridge | default(omit) }}"
+    firewall: "{{ item.firewall | default(omit) }}"
+    interface: "{{ item.interface }}"
+    link_down: "{{ item.link_down | default(omit) }}"
+    mac: "{{ item.mac | default(omit) }}"
+    model: "{{ item.model | default(omit) }}"
+    mtu: "{{ item.mtu | default(omit) }}"
+    name: "{{ item.name | default(omit) }}"
+    queues: "{{ item.queues | default(omit) }}"
+    rate: "{{ item.rate | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    tag: "{{ item.tag | default(omit) }}"
+    trunks: "{{ item.trunks | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+    vmid: "{{ item.vmid | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ proxmox__pve_nic }}"
+  when: proxmox__pve_nic | default([]) | length > 0
+  register: proxmox__exec_pve_nic
+  tags: always

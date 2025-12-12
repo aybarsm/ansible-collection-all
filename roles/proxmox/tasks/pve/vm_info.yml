@@ -1,0 +1,21 @@
+- name: Run community.proxmox.proxmox_vm_info Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.proxmox.proxmox_vm_info:
+    api_host: "{{ item.api_host }}"
+    api_password: "{{ item.api_password | default(omit) }}"
+    api_port: "{{ item.api_port | default(omit) }}"
+    api_token_id: "{{ item.api_token_id | default(omit) }}"
+    api_token_secret: "{{ item.api_token_secret | default(omit) }}"
+    api_user: "{{ item.api_user }}"
+    config: "{{ item.config | default(omit) }}"
+    name: "{{ item.name | default(omit) }}"
+    network: "{{ item.network | default(omit) }}"
+    node: "{{ item.node | default(omit) }}"
+    type: "{{ item.type | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+    vmid: "{{ item.vmid | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ proxmox__pve_vm_info }}"
+  when: proxmox__pve_vm_info | default([]) | length > 0
+  register: proxmox__exec_pve_vm_info
+  tags: always

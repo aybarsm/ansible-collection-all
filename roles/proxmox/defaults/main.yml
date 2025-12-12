@@ -5,6 +5,12 @@ proxmox__common:
     url_no_subscription: http://download.proxmox.com/debian
     url_key: "https://enterprise.proxmox.com/debian/proxmox-release-{{ ansible_distribution_release }}.gpg"
     path_key: /usr/share/keyrings/proxmox-archive-keyring.gpg
+  pve:
+    snippet:
+      user: {}
+      network: {}
+      meta: {}
+      vendor: {}
 
 proxmox__node:
   hostname: ~
