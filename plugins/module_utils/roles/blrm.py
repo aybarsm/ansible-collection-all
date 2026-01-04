@@ -1,49 +1,30 @@
 ### BEGIN: Imports
-import typing as t
-import re
+from ansible_collections.aybarsm.utils.plugins.module_utils import (
+    t, re, dt, netaddr, 
+    to_text, dump_, raise_if,
+    App,
+)
+from ansible_collections.aybarsm.all.plugins.module_utils.abstracts.manager import Manager
+from ansible_collections.aybarsm.utils.plugins.module_utils.support.fluent import Fluent
+from ansible_collections.aybarsm.utils.plugins.module_utils.support.net import IP
+
 ### END: Imports
 ### BEGIN: ImportManager
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.convert import (
-	Convert_as_ip_merged_cidrs, Convert_as_ip_segments, Convert_as_ip_segments_validated,
-	Convert_to_iterable, Convert_to_md5, Convert_to_safe_json,
-	Convert_to_text,
-)
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import (
-	Data_append, Data_combine, Data_first,
-	Data_first_filled, Data_get, Data_pluck,
-	Data_reject, Data_set,
-)
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.factory import (
-	Factory_net_random_mac, Factory_play_meta,
-)
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.str import (
-	Str_finish, Str_start,
-)
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.utils import (
-	Utils_json_load,
-)
-from ansible_collections.aybarsm.utils.plugins.module_utils.support.validate import (
-	Validate_blank, Validate_filled, Validate_is_falsy,
-	Validate_is_mapping, Validate_is_supernet_of, Validate_is_truthy,
-)
 ### END: ImportManager
 
-class Blrm(RoleManager):
+class Blrm(Manager):
     def facts_common(self) -> None:
-        self.ret = Fluent({
+        self.ret.reset({
             'hosts': {}, 
             'ip': [], 
             'services': [],
             'subnets': {},
-            'play': Factory_play_meta(self.vars.all()),
-            'data': Utils_json_load(self.args.get('config.data_path')),
+            'play': App.Factory.Play.meta(self.vars.all()),
+            'data': App.Utils.Fs.Load.json(self.args.get('config.data_path')),
         })
 
         for host in self.inventory():
-            self.ret.set(
-                f'hosts.{host}.tags',
-                self.ret.get(f'data.{host}.tags', []),
-            )
+            self._resolve_host_basics(host)
             self._resolve_host_ethers(host)
             self._resolve_host_ip_map(host)
         
@@ -53,16 +34,19 @@ class Blrm(RoleManager):
     def facts_host(self) -> None:
         self._resolve_host_vars()
     
+    def _resolve_host_basics(self, host: str)-> None:
+        self.ret.set(f'hosts.{host}.tags', self.ret.get(f'data.{host}.tags', []))
+
     def _resolve_host_ethers(self, host: str)-> None:
         ethers = []
         
         ifaces = self.host_ansible_facts(host, 'interfaces', [])
-        if Validate_filled(ifaces):
+        if len(ifaces) == 0:
             for key_, fact in self.host_ansible_facts(host, '', {}).items():
-                if key_ not in ifaces or not Validate_is_mapping(fact):
+                if key_ not in ifaces or not App.Validate.Data.mapping(fact):
                     continue
 
-                if Validate_blank(fact.get('device')) or fact.get('type') != 'ether':
+                if App.Validate.Data.blank(fact.get('device')) or fact.get('type') != 'ether':
                     continue
 
                 ethers.append(fact)
@@ -74,257 +58,276 @@ class Blrm(RoleManager):
         ethers = self.ret.get(f'hosts.{host}.ethers', [])
         hn_sb = re.sub(r'^(.*?)(0)([1-9])-(.*?)(0)([1-9])$', '\\1\\3-\\4\\6', host)
 
-        for ip_map in self.ret.get(f'data.{host}.ip.map', []):
-            entry = dict(ip_map).copy()
-            if Validate_blank(entry.get('bind')):
+        for ip_map in self.ret.get(f'data.{host}.ip.map', []):            
+            entry = Fluent(ip_map)
+
+            if entry.blank('bind'):
                 continue
             
-            entry_ids = Str_start(str(entry.get('ids')).strip().strip('-').strip(), '-') if Validate_filled(entry.get('ids', '')) else ''
-            entry['hostname'] = entry.get('id', '') if Validate_filled(entry.get('id', '')) else (host + entry_ids)
-            entry['fqdn'] = entry.get('fqdn', '') if Validate_filled(entry.get('fqdn', '')) else Str_finish(entry['hostname'], f'.{self.domain(host)}')
+            entry['ids'] = App.Str.start(str(entry.get('ids')).strip().strip('-').strip(), '-') if entry.filled('ids') else ''
+            entry['hostname'] = entry.filled_or('id', (host + entry['ids']))
+            entry['fqdn'] = entry.filled_or('fqdn', App.Str.finish(entry['hostname'], f'.{self.domain(host)}'))
 
             if host != hn_sb:
-               hostname_alt = hn_sb + entry_ids
-               Data_set(entry, '_alt.hostname', hostname_alt)
-               Data_set(entry, '_alt.fqdn', Str_finish(hostname_alt, f'.{self.domain(host)}'))
+               hostname_alt = hn_sb + entry['ids']
+               entry.set('_alt.hostname', hostname_alt)
+               entry.set('_alt.fqdn', App.Str.finish(hostname_alt, f'.{self.domain(host)}'))
 
-            if Validate_filled(entry.get('mac')):
-                ether = Data_first(ethers, lambda dev: dev.get('perm_macaddress', '') == entry['mac'] or dev.get('macaddress', '') == entry['mac'], {})
-                entry['device'] = ether.get('device')
-                # if Validate_filled(entry['device']) and Validate_blank(self.ret.get(f'hosts.{host}.ethers.{entry['device']}')):
-                #     self.ret.set(f'hosts.{host}.ethers.{entry['device']}', ether.copy())
-            else:
-                entry['device'] = None
+            ether = {}
+            if entry.filled('mac'):
+                ether = App.Data.find(
+                    ethers,
+                    lambda dev: dev.get('perm_macaddress', '') == entry['mac'] or dev.get('macaddress', '') == entry['mac'], 
+                    {}
+                )
+                
+            entry['device'] = ether.get('device', None)
+            entry.unset('ids')
 
-            Data_forget(entry, 'ids')
-
-            if Validate_filled(entry.get('cfg', [])):
+            if entry.filled('cfg'):
                 entry['cfg'] = list(set(entry['cfg']))
 
-            self.ret.set(f'hosts.{host}.iface.{entry['bind']}', entry.copy())
-
-            addresses = Convert_as_ip_segments_validated(
-                entry.get('addr', []), 
-                lambda item_: ValueError(f'Invalid IP addr [{item_['raw']}] configuration for host [{host}] ip map bind [{entry['bind']}]')
-            )
-
-            gateways = Convert_as_ip_segments_validated(
-                entry.get('gw', []), 
-                lambda item_: ValueError(f'Invalid gateway IP addr [{item_['raw']}] configuration for host [{host}] ip map bind [{entry['bind']}]')
-            )
+            self.ret.set(f'hosts.{host}.iface.{entry['bind']}', entry.all())
             
-            for addr in addresses:
-                proto = addr.get('proto')
-                if Validate_is_truthy(entry.get('primary', False)) and Validate_blank(self.ret.get(f'hosts.{host}.ip.id_{proto}')):
-                    self.ret.set(f'hosts.{host}.ip.id_{proto}', addr['addr'])
-
-                gw = Data_first(gateways, lambda gw_: gw_['proto'] == proto, default={})
-
-                item = {
-                    'host': host,
-                    'proto': proto,
-                    'subnet': addr['cidr'],
-                    'address': addr['addr'],
-                    'prefix': addr['prefix'],
-                    'network': addr['net']['cidr'],
-                    'gw': gw.get('addr'),
-                    'pub': addr['ctrl']['pub'],
-                    'primary': Validate_is_truthy(entry.get('primary', False)),
-                    '_': addr,
-                    '_gw': gw,
-                }
+            addresses = App.Data.map(entry.get('addr', []), lambda item: IP.make(item))
+            gateways = App.Data.map(entry.get('gw', []), lambda item: IP.make(item))
+            
+            for ip in addresses:
+                isPrimary = entry.truthy('primary', False)
+                if isPrimary and self.ret.blank(f'hosts.{host}.ip.id_{ip.short.proto}'):
+                    self.ret.set(f'hosts.{host}.ip.id_{ip.short.proto}', ip.short.addr)
                 
-                item = Data_combine(entry.copy(), item, recursive=True)
-                Data_forget(item, 'addr')
+                gw = App.Data.find(gateways, lambda item: item.version == ip.version, default={})
+                self.meta.append('ip', {'host': host, 'ip': ip, 'gw': gw})
                 
-                ret.append(item.copy())
-        
-        if Validate_filled(ret):
-            self.ret.append('.ip', ret, extend=True)
+                ret.append(
+                    entry.copy().
+                    combine(
+                        ip.to_dict(), 
+                        {'host': host, 'primary': isPrimary}, 
+                        {'gw': App.Convert.To.Ansible.storage(gw)},
+                    recursive=True)
+                    .all()
+                )
+
+        if App.Validate.Data.filled(ret):
+            self.ret.append('ip', *ret)
             self.ret.set(f'hosts.{host}.ip.all', ret)
     
     def _resolve_services(self)-> None:
-        group_names = Data_reject(list(self.vars.get('groups', {}).keys()), lambda group_name: group_name in ['all', 'ungrouped'] or str(group_name).startswith('_'))        
-        service_type_regex = '^([' + '|'.join(map(lambda group_name: re.escape(group_name), group_names)) + ']+\\-)'
-        inventory_ip = self.ret.get('ip', [])
-
-        for id, cfg in self.ret.get('data.common.services', {}).items():
-            entry = cfg.copy()
-            Data_forget(entry, *['v4', 'v6'])
+        for id, cfg in dict(self.ret.get('data.common.services', {})).items():
+            id = str(id)
+            entry = Fluent(cfg)
             entry['id'] = id
+            entry.unset('v4', 'v6')
             
-            if Validate_blank(entry.get('host', '')):
-                if Validate_blank(entry.get('addr', [])):
-                    raise ValueError(f'Invalid service [{id}] configuration with missing host and addresss')
+            raise_if(
+                entry.blank('host') and entry.blank('addr'),
+                f'Invalid service [{id}] configuration with missing host and addresss',
+            )
 
-                addresses = Convert_as_ip_segments_validated(
-                    entry.get('addr', []), 
-                    lambda item_: ValueError(f'Invalid IP addr [{item_['raw']}] configuration for service [{entry['id']}]')
+            entry['addr'] = App.Data.map(entry.get('addr', []), lambda item: IP.make(item))
+            entry['v4'] = App.Data.find(entry['addr'], lambda item: item.version == 4, {})
+            entry['v6'] = App.Data.find(entry['addr'], lambda item: item.version == 6, {})
+
+            if entry.blank('host'):
+                cidrs = App.Data.map(entry['addr'], lambda item: item.short.cidr)                
+                entry['host'] = App.Data.get(App.Data.find(
+                    self.meta.get('ip', []), 
+                    lambda item: item['ip'].contains(*cidrs),
+                    default={}
+                ), 'host')
+
+            raise_if(
+                entry.blank('host'),
+                f'Invalid service [{id}] configuration: could not resolve host'
+            )
+
+            if entry.blank('type'):
+                service_type_regex = self.meta.filled_or(
+                    'service_type_regex', 
+                    lambda: self._make_service_type_regex()
                 )
-                
-                for addr in addresses:                    
-                    proto = addr['proto']
-                    if Validate_blank(entry.get(proto)):
-                        entry[proto] = addr['addr']
-                    
-                    h_ip = Data_first(
-                        inventory_ip, 
-                        lambda i_ip_: Validate_filled(Data_get(i_ip_, '_.net.cidr')) and Data_get(i_ip_, '_.proto') == proto and Validate_is_supernet_of(Data_get(i_ip_, '_.net.cidr'), addr['cidr']),
-                        default={}
-                    )
-
-                    entry['host'] = h_ip.get('host')
-                    if Validate_filled(entry['host']):
-                        break
-
-            if Validate_blank(entry.get('host')):
-                raise ValueError(f'Invalid service [{id}] configuration: could not resolve host')
-
-            if Validate_blank(entry.get('type', '')):
                 entry['type'] = re.sub(r'^([a-zA-Z]+)[\d]+$', '\\1', re.sub(rf'{service_type_regex}', '', id))
             
-            entry['mac'] = entry.get('mac', Factory_net_random_mac(self.args.get('config.mac_addr_prefix'), id))
-            entry['fqdn'] = str(entry.get('fqdn', Str_finish(id, Str_start(self.domain(), '.')))).strip('.')
-            entry['zone'] = Str_finish(str(entry.get('zone', self.domain())).strip('.'), '.')
-            entry['record'] = Str_finish(str(entry['fqdn']).strip('.'), '.')
-            self.ret.append('.services', entry.copy())
-            self.ret.set(f'hosts.{entry['host']}.services.{entry['type']}', entry.copy())
+            entry['mac'] = entry.filled_or(
+                'mac', 
+                lambda: App.Factory.Net.random_mac(self.args.get('config.mac_addr_prefix'), id)
+            )
+            entry['fqdn'] = entry.filled_or(
+                'fqdn',
+                lambda: id.strip('.') + '.' + self.domain().strip('.')
+            )
+            entry['zone'] = App.Str.finish(App.Str.after(entry['fqdn'], id).strip('.'), '.')
+            entry['record'] = App.Str.finish(entry['fqdn'], '.')
+            
+            self.ret.append('services', entry.all())
+            self.ret.set(f'hosts.{entry['host']}.services.{entry['type']}', entry.all())
     
     def _resolve_subnets(self)-> None:
-        subnets = Convert_as_ip_segments_validated(
-            self.ret.get('data.common.ip.subnets', []), 
-            lambda item_: ValueError(f'Invalid IP entry [{item_['raw']}] in data.common.subnets'),
+        subnets = App.Data.map(
+            self.ret.get('data.common.ip.subnets', []),
+            lambda item: IP.make(item)
         )
-        
-        for add in Data_pluck(self.ret.get('ip', []), '_'):
-            if Data_get(add, 'ctrl.pub') == True:
-                prefix = '32' if add['proto'] == 'v4' else '128'
-                subnets.append(Convert_as_ip_segments(f'{add['addr']}/{prefix}'))
-            else:
-                subnets.append(add)
-       
-        for proto in ['v4', 'v6']:
-            subnets_proto = Data_pluck(Data_where(subnets, lambda subnet_: Validate_filled(subnet_['cidr']) and subnet_['proto'] == proto), 'cidr')
-            subnets_proto = list(set(Convert_as_ip_merged_cidrs(subnets_proto))) #type: ignore
-            self.ret.append('.subnets.all', subnets_proto, extend=True)
-            self.ret.set(f'subnets.{proto}.all', subnets_proto)
-            
-            for subnet_proto in Convert_as_ip_segments_validated(subnets_proto):
-                sub_segment = 'pub' if Data_get(subnet_proto, 'ctrl.pub') == True else 'pri'
-                self.ret.append(f'subnets.{proto}.{sub_segment}', subnet_proto['cidr'])
-    
+
+        subnets.extend(App.Data.filter(
+            App.Data.pluck(self.meta.get('ip', []), 'ip'),
+            lambda item: item.ip.is_global()
+            )
+        )
+
+        private = App.Data.map(
+            App.Data.filter(subnets, lambda item: not item.ip.is_global()),
+            lambda item: item.to_dict()
+        )
+        public = App.Data.map(
+            App.Data.filter(subnets, lambda item: item.ip.is_global()),
+            lambda item: item.single
+        )
+        public = App.Data.map(netaddr.cidr_merge(public), lambda item: IP.make(item).to_dict())
+
+        self.ret.set('subnets', private + public)
+
     def _resolve_host_vars(self)-> None:
         host = self.host()
         vars = self.host_var_default(host, 'blrm__vars', [])
-        glue = self.host_var_default(host, 'blrm__var_glue', [])
+        glue = self.host_var_default(host, 'blrm__var_glue', '_')
         suffixes = self.host_var_default(host, 'blrm__var_suffixes', ['cli', 'host', 'group', 'all', 'data'])
         defaults = self.host_var_default(host, 'blrm__var_defaults', {})
 
-        if Validate_blank(suffixes) or Validate_blank(vars):
+        if len(suffixes) == 0 or len(vars) == 0:
             return
         
         for cfg in vars:
             type_ = cfg.get('type', '')
+            names_ = App.Convert.To.enumeratable(cfg.get('name', ''))
 
             if type_ not in ['list', 'dict', 'list_of_dicts', 'bool']:
-                raise ValueError(f'Invalid var config type [{type_}] for [{', '.join(Convert_to_iterable(cfg.get('name')))}]')
+                raise ValueError(f'Invalid var config type [{type_}] for [{to_text(names_)}]')
 
-            for var_name in Convert_to_iterable(cfg.get('name', [])):
-                if Validate_blank(var_name):
+            for var_name in names_:
+                if str(var_name).strip() == '':
                     raise ValueError(f'Blank var name')
                 
-                ret = []
-                if type_ in ['list', 'list_of_dicts']:
-                    default_ = []
-                elif type_ == 'dict':
-                    default_ = {}
-                else:
-                    default_ = None
+                results = {}
                 
                 for suffix in suffixes:
                     var_name_suffix = f'{var_name}{glue}{suffix}'
-                    val = self.host_var_default(host, var_name_suffix, default_)
+                    val = self.host_var_default(host, var_name_suffix, App.Sentinel.UNSET)
 
-                    if Validate_blank(val):
+                    if val == App.Sentinel.UNSET:
                         continue
 
-                    val = self._template(val)
-                    
-                    if suffix == 'cli':
-                        val = Convert_to_text(val, strip_quotes=True)
-                        val = Convert_to_safe_json(val) if type_ != 'bool' else val
+                    val = self._resolve_host_var_suffix_value(val, suffix, type_)
 
-                    if type_ == 'bool':
-                        val = True if Validate_is_truthy(val) else (False if Validate_is_falsy(val) else None)
+                    if App.Validate.Data.blank(val):
+                        continue
                     
-                    if type_ in ['list', 'list_of_dicts']:
-                        val = Convert_to_iterable(val)
-
-                    if type_ in ['bool', 'dict']:
-                        ret.append(val) #type: ignore
-                    else:
-                        ret.extend(val) #type: ignore
+                    results[suffix] = val
                 
-                if Validate_blank(ret):
+                if App.Validate.Data.blank(results):
                     if var_name in defaults:
                         self.ret.set(f'vars.{var_name}', defaults[var_name])
                     continue
+                
+                var_value = None
 
-                ret_new = []
                 if type_ == 'dict':
-                    combine_args = cfg.get('combine', {})
-                    combine_args['reverse'] = True
-                    ret_new = Data_combine(*ret, **combine_args) #type: ignore
-                elif type_ == 'list_of_dicts':
-                    ret_new = ret
-                    filterable = cfg.get('filter')
-                    
-                    if Validate_is_truthy(filterable):
-                        ret = Data_reject(ret, lambda item: Validate_is_truthy(item.get('_skip')) or Validate_is_falsy(item.get('_keep')), default=[])
-                    
-                    if Validate_blank(ret):
-                        continue
-
-                    unique_attr = cfg.get('unique')
-                    
-                    if Validate_filled(unique_attr):
-                        ret_new = Data_unique_by(ret_new, Convert_to_iterable(unique_attr))
-                    
-                    combine_attrs = cfg.get('combine_by')
-                    if Validate_filled(combine_attrs):
-                        ph = Factory_placeholder(mod='hashed')
-                        combine_attrs = Convert_to_iterable(combine_attrs)
-                        ret_iter = ret_new
-                        ret_combine = {}
-                        for ret_item in ret_iter:
-                            combine_key = []
-                            
-                            for combine_attr in combine_attrs:
-                                combine_key.append(Convert_to_text(Data_get(ret_item, combine_attr, ph)))
-                            
-                            Data_append(ret_combine, Convert_to_md5('|'.join(combine_key)), ret_item)
-                        
-                        combine_args = cfg.get('combine', {})
-                        combine_args['reverse'] = True
-
-                        ret_new = []
-                        for combine_values in ret_combine.values():
-                            ret_new.append(Data_combine(*combine_values, **combine_args)) #type: ignore
-
+                    var_value = self._resolve_dict_host_var(cfg, results)
                 elif type_ == 'bool':
-                    ret_new = Data_first_filled(*ret, default=None)                    
-                    if ret_new == None:
-                        continue
+                    var_value = self._resolve_bool_host_var(results)
                 elif type_ == 'list':
-                    is_unique = cfg.get('unique')
-                    if Validate_is_truthy(is_unique):
-                        ret_new = list(set(ret))
-                    else:
-                        ret_new = ret
+                    var_value = self._resolve_list_host_var(cfg, results)
+                elif type_ == 'list_of_dicts':
+                    var_value = self._resolve_list_of_dicts_host_var(cfg, results)
 
-                self.ret.set(f'vars.{var_name}', ret_new)
+                if var_value != None:
+                    self.ret.set(f'vars.{var_name}', var_value)
+    
+    def _resolve_host_var_suffix_value(self, value: t.Any, suffix: str, type_: str) -> t.Any:
+        value = self._template(value)
 
-    def _get_operation_validation_schema(self, args: t.Mapping[str, t.Any], vars: t.Mapping[str, t.Any]) -> dict:
+        if suffix == 'cli':
+            value = to_text(value, strip_quotes=True)
+            value = App.Convert.To.json_safe(value) if type_ != 'bool' else value
+        
+        if type_ == 'bool':
+            return True if App.Validate.Data.truthy(value) else (False if App.Validate.Data.falsy(value) else None)
+        
+        if type_ in ['list', 'list_of_dicts']:
+            return App.Convert.To.enumeratable(value)
+        
+        return value
+    
+    def _resolve_dict_host_var(
+        self, 
+        cfg: dict[str, t.Any], 
+        results: dict[str, t.Any], 
+    ) -> dict[t.Any, t.Any]:
+        combine_kwargs = cfg.get('combine', {})
+        combine_kwargs['reverse'] = True
+
+        return  App.Data.combine(*results.values(), **combine_kwargs)
+    
+    def _resolve_bool_host_var(
+        self, 
+        results: dict[str, t.Any], 
+    ) -> t.Optional[bool]:
+        return App.Data.find(results.values(), lambda item: item in [True, False])
+    
+    def _resolve_list_host_var(
+        self, 
+        cfg: dict[str, t.Any], 
+        results: dict[str, t.Any], 
+    ) -> t.Optional[list[t.Any]]:
+        ret = App.Data.flatten(results.values(), 1)
+
+        if App.Validate.Data.truthy(cfg.get('unique', None)):
+            ret = App.Data.uniq(ret)
+        
+        return ret
+    
+    def _resolve_list_of_dicts_host_var(
+        self, 
+        cfg: dict[str, t.Any], 
+        results: dict[str, t.Any], 
+    ) -> t.Optional[list[t.Mapping[t.Any, t.Any]]]:
+        ret = App.Data.flatten(results.values(), 1)
+        filterable = App.Validate.Data.truthy(cfg.get('filter', None))
+        unique_by: list[str] = App.Convert.To.enumeratable(cfg.get('unique_by', []))
+        combine_by: list[str] = App.Convert.To.enumeratable(cfg.get('combine_by', []))
+        combine_kwargs = dict(cfg.get('combine', {}))
+        combine_kwargs['reverse'] = True
+        no_dot = cfg.pop('no_dot', None) == True
+
+        ret = App.Data.reject(
+            ret, 
+            lambda item: not isinstance(item, t.Mapping) or (filterable and (App.Validate.Data.truthy(item.get('_skip', None)) or App.Validate.Data.falsy(item.get('_keep', None))))
+        )
+
+        if App.Validate.Data.blank(ret):
+            return None
+
+        if len(unique_by) > 0:
+            ret = App.Data.uniq_by(ret, unique_by)
+            # ret = App.Data.uniq(ret, unique_by)
+            # ret = App.Pydash.uniq_by(ret, lambda item: '|'.join([to_text(App.Data.get(item, uniq_attr, App.Sentinel.UNSET, no_dot)) for uniq_attr in unique_by]))
+
+        if len(combine_by) > 0:
+            ret = App.Data.combine_by(ret, combine_by, no_dot, **combine_kwargs)
+        
+        return ret
+
+    def _make_service_type_regex(self) -> str:
+        groups = App.Data.reject(
+            self.inventory_groups(), 
+            lambda item: item in ['all', 'ungrouped'] or str(item).startswith('_')
+        )
+
+        groups = App.Data.map(groups, lambda item: re.escape(item))
+        return '^([' + '|'.join(groups) + ']+\\-)'
+
+    def _get_operation_validation_schema(self, args, vars, module) -> dict:
         op = args.get('op', '')
         
         if op == 'facts_common':

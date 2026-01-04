@@ -10,7 +10,7 @@
   run_once: true
   tags: always
 
-- name: Set Facts - Host
-  ansible.builtin.set_fact:
-    blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host')['result'] | default({}) }}"
-  tags: always
+# - name: Set Facts - Host
+#   ansible.builtin.set_fact:
+#     blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host')['result'] | default({}) }}"
+#   tags: always
