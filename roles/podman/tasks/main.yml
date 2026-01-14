@@ -1,0 +1,46 @@
+---
+- name: Populate Auth Role Facts
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: set_facts.yml
+  when: hostvars[inventory_hostname].auth__facts is undefined
+  tags: podman::configure, podman::deploy
+
+- name: Populate Filesystem Role Facts
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    tasks_from: set_facts.yml
+  when: hostvars[inventory_hostname].fs__facts is undefined
+  tags: podman::configure, podman::deploy
+
+- name: Include Facts Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
+  when: hostvars[inventory_hostname].podman__facts is undefined
+  tags: always
+
+- name: Include Podman Configuration Tasks
+  ansible.builtin.include_tasks:
+    file: configure.yml
+  # tags: podman::configure, podman::deploy
+  tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      # podman__facts: "{{ podman__facts }}"
+      # fs__facts.cfg.zpool: "{{ fs__facts.cfg.zpool | default('na') }}"
+      auth__sudoers: "{{ auth__facts.cfg.sudoers | dict2items }}"
+  # vars:
+  #   __auth_sudoers_indexes: "{{ podman__facts.cfg._meta.auth.sudoers | default([]) }}"
+  tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       # common_path: "{{ ['templates/containers.conf.j2'] | commonpath }}"
+#       # first_found: "{{ lookup('first_found', 'templates/containers.conf.j2') }}"
+#       # first_found: "{{ lookup('first_found', 'data.json') }}"
+#   run_once: true
+#   delegate_to: localhost
+#   tags: always

@@ -1,0 +1,22 @@
+---
+__proxmox__vars_config:
+  common:
+    type: dict
+    exclude: [cli]
+    combine:
+      recursive: true
+  node:
+    type: dict
+    exclude: [cli]
+    combine:
+      recursive: true
+  pve:
+    type: dict
+    exclude: [cli]
+    combine:
+      recursive: true
+  pve_cluster:
+    type: dict
+    exclude: [cli]
+    combine:
+      recursive: true

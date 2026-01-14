@@ -20,6 +20,6 @@
     validate_certs: "{{ item.validate_certs | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ docker__plugin }}"
-  when: docker__plugin | default([]) | length > 0
+  when: docker__plugin | default([]) is aybarsm.utils.filled
   register: docker__exec_plugin
   tags: always

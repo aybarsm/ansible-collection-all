@@ -1,13 +1,4 @@
 ---
-- name: Configure Docker Users
-  ansible.builtin.user:
-    append: true
-    groups: [docker]
-    name: "{{ item }}"
-  loop: "{{ docker__users }}"
-  when: docker__users is aybarsm.utils.filled
-  tags: always
-
 - name: Ensure /etc/docker/ directory exists
   ansible.builtin.file:
     path: /etc/docker

@@ -16,7 +16,9 @@
   ansible.builtin.template:
     src: "{{ docker__template_apt_preferences }}"
     dest: "{{ docker__apt_preferences_path }}"
-  when: docker__template_apt_preferences
+  when:
+    - docker__template_apt_preferences is aybarsm.utils.filled
+    - docker__apt_preferences_path is aybarsm.utils.filled
   tags: always
 
 - name: Deploy Docker APT Repo

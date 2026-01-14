@@ -1,0 +1,13 @@
+- name: Run containers.podman.podman_import Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_import:
+    change: "{{ item.change | default(omit) }}"
+    commit_message: "{{ item.commit_message | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    src: "{{ item.src }}"
+    volume: "{{ item.volume | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__import }}"
+  when: podman__import | default([]) | length > 0
+  register: podman__exec_import
+  tags: always

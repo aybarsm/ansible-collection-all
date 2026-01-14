@@ -12,7 +12,9 @@
     state: "{{ docker__service.state | default(omit) }}"
   register: docker__handler_systemd_service
   listen: "docker__handler_service"
-  when: docker__service_manager == 'systemd_service'
+  when:
+    - not ansible_check_mode
+    - docker__service_manager == 'systemd_service'
 
 - name: Effect service for docker changes
   become: true
@@ -29,4 +31,6 @@
     service: "{{ auth__ssh_changes_strategy | aybarsm.utils.replace_aliases(__ansible.modules.ansible_builtin_service.aliases) }}"
   register: docker__handler_system_service
   listen: "docker__handler_service"
-  when: docker__service_manager == 'service'
+  when:
+    - not ansible_check_mode
+    - docker__service_manager == 'service'

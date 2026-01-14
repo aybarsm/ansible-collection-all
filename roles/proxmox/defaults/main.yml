@@ -3,7 +3,7 @@ proxmox__common:
   repo:
     url_enterprise: https://enterprise.proxmox.com/debian
     url_no_subscription: http://download.proxmox.com/debian
-    url_key: "https://enterprise.proxmox.com/debian/proxmox-release-{{ ansible_distribution_release }}.gpg"
+    url_key: "https://enterprise.proxmox.com/debian/proxmox-release-{{ ansible_facts['distribution_release'] | default('', true) }}.gpg"
     path_key: /usr/share/keyrings/proxmox-archive-keyring.gpg
   pve:
     snippet:
@@ -47,3 +47,10 @@ proxmox__pve_cluster:
   groups: []
   users: []
   acl: []
+  api:
+    host: ~
+    password: ~
+    port: ~
+    token_id: ~
+    token_secret: ~
+    user: ~

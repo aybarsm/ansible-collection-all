@@ -1,6 +1,11 @@
 ### BEGIN: Imports
 from __future__ import annotations
 from ansible.plugins.lookup import LookupBase
+from ansible_collections.aybarsm.utils.plugins.module_utils import (
+    dump_,
+    App,
+)
+from ansible_collections.aybarsm.all.plugins.module_utils.roles.proxmox import Proxmox
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -18,10 +23,10 @@ DOCUMENTATION = """
             required: True
             type: string
             choices:
-                host_actions: Query Host Actions
+                facts_host: Host Facts
         config:
             description: Operation Config
-            required: True
+            required: False
             type: dict
 """
 

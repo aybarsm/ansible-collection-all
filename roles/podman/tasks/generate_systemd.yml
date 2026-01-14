@@ -1,0 +1,26 @@
+- name: Run containers.podman.podman_generate_systemd Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_generate_systemd:
+    after: "{{ item.after | default(omit) }}"
+    container_prefix: "{{ item.container_prefix | default(omit) }}"
+    dest: "{{ item.dest | default(omit) }}"
+    env: "{{ item.env | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    name: "{{ item.name }}"
+    new: "{{ item.new | default(omit) }}"
+    no_header: "{{ item.no_header | default(omit) }}"
+    pod_prefix: "{{ item.pod_prefix | default(omit) }}"
+    requires: "{{ item.requires | default(omit) }}"
+    restart_policy: "{{ item.restart_policy | default(omit) }}"
+    restart_sec: "{{ item.restart_sec | default(omit) }}"
+    separator: "{{ item.separator | default(omit) }}"
+    start_timeout: "{{ item.start_timeout | default(omit) }}"
+    stop_timeout: "{{ item.stop_timeout | default(omit) }}"
+    use_names: "{{ item.use_names | default(omit) }}"
+    wants: "{{ item.wants | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__generate_systemd }}"
+  when: podman__generate_systemd | default([]) | length > 0
+  register: podman__exec_generate_systemd
+  tags: always

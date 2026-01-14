@@ -1,0 +1,18 @@
+- name: Run community.general.zpool Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.general.zpool:
+    altroot: "{{ item.altroot | default(omit) }}"
+    disable_new_features: "{{ item.disable_new_features | default(omit) }}"
+    filesystem_properties: "{{ item.filesystem_properties | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    mountpoint: "{{ item.mountpoint | default(omit) }}"
+    name: "{{ item.name }}"
+    pool_properties: "{{ item.pool_properties | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    temp_name: "{{ item.temp_name | default(omit) }}"
+    vdevs: "{{ item.vdevs | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ fs__zpool }}"
+  when: fs__zpool | default([]) | length > 0
+  register: fs__exec_zpool
+  tags: always

@@ -1,14 +1,21 @@
-fs__path_root: "{{ ansible_config_file | dirname }}/files"
-fs__template_actions: templates/actions.j2
-fs__template_handlers: templates/handlers.j2
-fs__run_handlers: false
+---
+fs__path_files: "{{ ansible_config_file | dirname }}/files"
 fs__run_tests: true
+fs__run_handlers: true
+
+fs__auto: []
+fs__include: []
+fs__exclude: []
+fs__defaults: []
+fs__cleanup: []
+
 fs__file: []
 fs__copy: []
 fs__template: []
 fs__mount: []
 fs__capabilities: []
-fs__filter: []
-fs__exempt: []
-fs__defaults: []
-fs__cleanup: []
+fs__autofs: []
+
+fs__zpool: []
+fs__zfs: []
+fs__zfs_delegate_admin: []

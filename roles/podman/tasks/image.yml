@@ -1,0 +1,29 @@
+- name: Run containers.podman.podman_image Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_image:
+    arch: "{{ item.arch | default(omit) }}"
+    auth_file: "{{ item.auth_file | default(omit) }}"
+    build: "{{ item.build | default(omit) }}"
+    ca_cert_dir: "{{ item.ca_cert_dir | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    name: "{{ item.name }}"
+    password: "{{ item.password | default(omit) }}"
+    path: "{{ item.path | default(omit) }}"
+    pull: "{{ item.pull | default(omit) }}"
+    pull_extra_args: "{{ item.pull_extra_args | default(omit) }}"
+    push: "{{ item.push | default(omit) }}"
+    push_args: "{{ item.push_args | default(omit) }}"
+    quadlet_dir: "{{ item.quadlet_dir | default(omit) }}"
+    quadlet_file_mode: "{{ item.quadlet_file_mode | default(omit) }}"
+    quadlet_filename: "{{ item.quadlet_filename | default(omit) }}"
+    quadlet_options: "{{ item.quadlet_options | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    tag: "{{ item.tag | default(omit) }}"
+    username: "{{ item.username | default(omit) }}"
+    validate_certs: "{{ item.validate_certs | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__image }}"
+  when: podman__image | default([]) | length > 0
+  register: podman__exec_image
+  tags: always

@@ -1,0 +1,9 @@
+---
+- name: Set Filesystem Role Facts
+  ansible.builtin.set_fact:
+    fs__facts: "{{ __facts }}"
+  vars:
+    __facts: "{{ lookup('aybarsm.all.role_fs', op='facts_host')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].fs__facts is undefined
+  register: fs__exec_set_facts
+  tags: always

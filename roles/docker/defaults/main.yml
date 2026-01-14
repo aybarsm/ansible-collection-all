@@ -1,10 +1,8 @@
 ---
-docker__template_facts: templates/facts.j2
-docker__backup_image: ~
-docker__backup_path: ~
 docker__backup: []
 docker__container_exec: []
 docker__container: []
+docker__daemon_config: {}
 docker__image: []
 docker__network: []
 docker__plugin: []
@@ -13,6 +11,12 @@ docker__swarm_service_info: []
 docker__swarm_service: []
 docker__swarm: []
 docker__volume: []
+
+docker__users: []
+
+docker__template_facts: templates/facts.j2
+docker__backup_image: ~
+docker__backup_path: ~
 docker__fs_discard: []
 docker__fs_defaults_base:
   _role:
@@ -22,7 +26,6 @@ docker__fs_defaults_base:
         ignore_errors: true
         become: true
 
-docker__users: []
 docker__edition: ce
 docker__packages:
   - "docker-{{ docker__edition }}"
@@ -37,9 +40,9 @@ docker__apt_gpg_url: https://download.docker.com/linux/debian/gpg
 docker__apt_gpg_path: /usr/share/keyrings/docker.asc
 docker__repo_url: https://download.docker.com/linux
 docker__apt_release_channel: stable
-docker__apt_ansible_distribution: "{{ 'ubuntu' if ansible_distribution in ['Pop!_OS', 'Linux Mint'] else ansible_distribution }}"
-docker__apt_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'armhf' if ansible_architecture == 'armv7l' else 'amd64' }}"
-docker__apt_repo: "deb [arch={{ docker__apt_arch }} signed-by={{ docker__apt_gpg_path }}] {{ docker__repo_url }}/{{ docker__apt_ansible_distribution | lower }} {{ ansible_distribution_release }} {{ docker__apt_release_channel }}"
+docker__apt_ansible_distribution: "{{ 'ubuntu' if ansible_facts['distribution'] in ['Pop!_OS', 'Linux Mint'] else ansible_facts['distribution'] }}"
+docker__apt_arch: "{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'armhf' if ansible_facts['architecture'] == 'armv7l' else 'amd64' }}"
+docker__apt_repo: "deb [arch={{ docker__apt_arch }} signed-by={{ docker__apt_gpg_path }}] {{ docker__repo_url }}/{{ docker__apt_ansible_distribution | lower }} {{ ansible_facts['distribution_release'] }} {{ docker__apt_release_channel }}"
 docker__apt_repo_file: docker
 docker__template_apt_preferences: templates/apt_preferences.j2
 docker__apt_preferences_path: /etc/apt/preferences.d/docker
@@ -54,7 +57,7 @@ docker__apt_obsolete_packages:
   - containerd
   - runc
 
-docker__daemon_config: {}
+
 docker__template_daemon: templates/daemon.json.j2
 docker__daemon_path: /etc/docker/daemon.json
 
@@ -63,4 +66,3 @@ docker__service:
   name: docker.service
   state: restarted
   enabled: true
-

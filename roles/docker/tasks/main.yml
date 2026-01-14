@@ -1,124 +1,144 @@
 ---
-- name: Init Docker Actions
-  aybarsm.all.role_docker:
-    op: actions
-    tags:
-      run: "{{ fs__tags | default([]) }}"
-      skip: "{{ fs__skip_tags | default([]) }}"
-  register: docker__exec_actions
-  delegate_to: localhost
-  run_once: true
+- name: Set Role Facts
+  ansible.builtin.set_fact:
+    # docker__facts: "{{ __facts }}"
+    docker__container_exec: "{{ __facts.cfg.container_exec | default([]) }}"
+    docker__container: "{{ __facts.cfg.container | default([]) }}"
+    docker__daemon_config: "{{ __facts.cfg.daemon_config | default({}) }}"
+    docker__image: "{{ __facts.cfg.image | default([]) }}"
+    docker__network: "{{ __facts.cfg.network | default([]) }}"
+    docker__plugin: "{{ __facts.cfg.plugin | default([]) }}"
+    docker__volume: "{{ __facts.cfg.volume | default([]) }}"
+    docker__users: "{{ __facts.cfg.users | default([]) }}"
+  vars:
+    __facts: "{{ lookup('aybarsm.all.role_docker', op='facts_host')['result'] | default({}) }}"
   tags: always
 
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       docker__exec_actions: "{{ docker__exec_actions }}"
+#       # docker__facts: "{{ docker__facts }}"
+#       # docker__container_exec: "{{ docker__container_exec }}"
+#       # docker__container: "{{ docker__container }}"
+#       # docker__daemon_config: "{{ docker__daemon_config }}"
+#       # docker__image: "{{ docker__image }}"
+#       # docker__network: "{{ docker__network }}"
+#       # docker__plugin: "{{ docker__plugin }}"
+#       # docker__volume: "{{ docker__volume }}"
+#       # docker__users: "{{ docker__users }}"
+#       services: "{{ ansible_facts['services'] | default('na') }}"
 #   tags: always
 
-- name: Set Host Docker Action Facts
-  ansible.builtin.set_fact:
-    docker__action_host: "{{ __action_host }}"
-    docker__container: "{{ __action_host | selectattr('_meta.mod', 'eq', 'container') }}"
-    docker__network: "{{ __action_host | selectattr('_meta.mod', 'eq', 'network') }}"
-  vars:
-    __action_host: "{{ docker__exec_actions.result | selectattr('_meta.host', 'eq', _hn) }}"
-  tags: always
+# - name: Set Host Docker Action Facts
+#   ansible.builtin.set_fact:
+#     docker__action_host: "{{ __action_host }}"
+#     docker__container: "{{ __action_host | selectattr('_meta.mod', 'eq', 'container') }}"
+#     docker__network: "{{ __action_host | selectattr('_meta.mod', 'eq', 'network') }}"
+#   vars:
+#     __action_host: "{{ docker__exec_actions.result | selectattr('_meta.host', 'eq', _hn) }}"
+#   tags: always
 
-- name: Include aybars.all.fs Role
-  ansible.builtin.include_role:
-    name: aybarsm.all.fs
+# - name: Include aybars.all.fs Role
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     apply:
+#       tags: "{{ fs__tags }}"
+#   vars:
+#     fs__filter_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_filter') | map(attribute='value') }}"
+#     fs__defaults_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_default') }}"
+#     # fs__tags: "{{ (ansible_run_tags | list) + ['file', 'copy', 'template'] }}"
+#     fs__tags: "{{ (ansible_run_tags | list) + ['template'] }}"
+#   when: fs__filter_external is aybarsm.utils.filled
+#   tags: always
+
+- name: Include Daemon Config Tasks
+  ansible.builtin.include_tasks:
+    file: config/daemon.yml
     apply:
-      tags: "{{ fs__tags }}"
-  vars:
-    fs__filter_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_filter') | map(attribute='value') }}"
-    fs__defaults_external: "{{ docker__action_host | selectattr('_meta.mod', 'eq', 'fs_default') }}"
-    # fs__tags: "{{ (ansible_run_tags | list) + ['file', 'copy', 'template'] }}"
-    fs__tags: "{{ (ansible_run_tags | list) + ['template'] }}"
-  when: fs__filter_external is aybarsm.utils.filled
-  tags: always
+      tags: always
+  tags: deploy, daemon_config
 
 - name: Include Debian Based Deploy Tasks
   ansible.builtin.include_tasks:
     file: deploy_debian.yml
     apply:
       tags: always
-  when: ansible_os_family | lower == 'debian'
+  when: ansible_facts['os_family'] | lower == 'debian'
   tags: deploy
 
-- name: Include Daemon Config Tasks
+- name: Include User Config Tasks
   ansible.builtin.include_tasks:
-    file: daemon_config.yml
+    file: config/daemon.yml
     apply:
       tags: always
-  tags: daemon_config
+  tags: deploy, users, daemon_config
 
-- name: Include Docker Plugin Tasks
-  ansible.builtin.include_tasks:
-    file: plugin.yml
-    apply:
-      tags: always
-  tags: plugin
+# - name: Include Docker Plugin Tasks
+#   ansible.builtin.include_tasks:
+#     file: plugin.yml
+#     apply:
+#       tags: always
+#   tags: plugin
 
-- name: Include Docker Network tasks
-  ansible.builtin.include_tasks:
-    file: network.yml
-    apply:
-      tags: always
-  tags: network
+# - name: Include Docker Network tasks
+#   ansible.builtin.include_tasks:
+#     file: network.yml
+#     apply:
+#       tags: always
+#   tags: network
 
-- name: Include Docker Volume Tasks
-  ansible.builtin.include_tasks:
-    file: volume.yml
-    apply:
-      tags: always
-  tags: volume
+# - name: Include Docker Volume Tasks
+#   ansible.builtin.include_tasks:
+#     file: volume.yml
+#     apply:
+#       tags: always
+#   tags: volume
 
-- name: Include Docker Image Tasks
-  ansible.builtin.include_tasks:
-    file: volume.yml
-    apply:
-      tags: always
-  tags: image
+# - name: Include Docker Image Tasks
+#   ansible.builtin.include_tasks:
+#     file: volume.yml
+#     apply:
+#       tags: always
+#   tags: image
 
-- name: Include Docker Container Tasks
-  ansible.builtin.include_tasks:
-    file: container.yml
-    apply:
-      tags: always
-  tags: container
+# - name: Include Docker Container Tasks
+#   ansible.builtin.include_tasks:
+#     file: container.yml
+#     apply:
+#       tags: always
+#   tags: container
 
-- name: Include Docker Container Exec Tasks
-  ansible.builtin.include_tasks:
-    file: container_exec.yml
-    apply:
-      tags: always
-  tags: container_exec
+# - name: Include Docker Container Exec Tasks
+#   ansible.builtin.include_tasks:
+#     file: container_exec.yml
+#     apply:
+#       tags: always
+#   tags: container_exec
 
-- name: Include Docker Swarm Info Tasks
-  ansible.builtin.include_tasks:
-    file: swarm_info.yml
-    apply:
-      tags: always
-  tags: swarm_info
+# - name: Include Docker Swarm Info Tasks
+#   ansible.builtin.include_tasks:
+#     file: swarm_info.yml
+#     apply:
+#       tags: always
+#   tags: swarm_info
 
-- name: Include Docker Swarm Tasks
-  ansible.builtin.include_tasks:
-    file: swarm.yml
-    apply:
-      tags: always
-  tags: swarm
+# - name: Include Docker Swarm Tasks
+#   ansible.builtin.include_tasks:
+#     file: swarm.yml
+#     apply:
+#       tags: always
+#   tags: swarm
 
-- name: Include Docker Swarm Service Tasks
-  ansible.builtin.include_tasks:
-    file: swarm_info.yml
-    apply:
-      tags: always
-  tags: swarm_service
+# - name: Include Docker Swarm Service Tasks
+#   ansible.builtin.include_tasks:
+#     file: swarm_info.yml
+#     apply:
+#       tags: always
+#   tags: swarm_service
 
-- name: Include Docker Swarm Service Info Tasks
-  ansible.builtin.include_tasks:
-    file: swarm_service_info.yml
-    apply:
-      tags: always
-  tags: swarm_service_info
+# - name: Include Docker Swarm Service Info Tasks
+#   ansible.builtin.include_tasks:
+#     file: swarm_service_info.yml
+#     apply:
+#       tags: always
+#   tags: swarm_service_info

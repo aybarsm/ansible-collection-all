@@ -1,0 +1,13 @@
+- name: Run containers.podman.podman_export Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_export:
+    container: "{{ item.container | default(omit) }}"
+    dest: "{{ item.dest }}"
+    executable: "{{ item.executable | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    volume: "{{ item.volume | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__export }}"
+  when: podman__export | default([]) | length > 0
+  register: podman__exec_export
+  tags: always

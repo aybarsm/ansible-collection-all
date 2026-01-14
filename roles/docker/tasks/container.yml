@@ -115,6 +115,6 @@
     working_dir: "{{ item.working_dir | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ docker__container }}"
-  when: docker__container | default([]) | length > 0
+  when: docker__container | default([]) is aybarsm.utils.filled
   register: docker__exec_container
   tags: always

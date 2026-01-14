@@ -1,0 +1,9 @@
+---
+- name: Configure Docker Users
+  ansible.builtin.user:
+    append: true
+    groups: [docker]
+    name: "{{ item }}"
+  loop: "{{ docker__users }}"
+  when: docker__users is aybarsm.utils.filled
+  tags: always

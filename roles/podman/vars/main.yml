@@ -1,0 +1,177 @@
+---
+__podman__vars_config:
+  config_containers:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  config_storage:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  config_registries:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  config_mounts:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  config_seccomp:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  config_policy:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  container_copy:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  container_exec:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  container_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  container:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  containers:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  export:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  generate_systemd:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  image_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  image:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  import:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  load:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  login:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  logout:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  network_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  network:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  play:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  pod_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  pod:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  prune:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  runlabel:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  save:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  search:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  secret_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  secret:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  system_connection_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  system_connection:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  tag:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  volume_info:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  volume:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true

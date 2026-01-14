@@ -1,10 +1,68 @@
 ---
-__fs__callback_tree_watch:
-  - fs__exec_file
-  - fs__exec_copy
-  - fs__exec_template
-  - fs__exec_test_stat
-  - fs__exec_test_copy
-  - fs__exec_test_template
-  - fs__exec_test_command
-  - fs__exec_test_shell
+__fs__vars_config:
+  run_handlers:
+    type: bool
+    default: true
+  run_tests:
+    type: bool
+    default: true
+  include:
+    type: list
+    unique: true
+  exclude:
+    type: list
+    unique: true
+  defaults:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: _p
+    filter: true
+  cleanup:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: _p
+    filter: true
+  file:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: path
+    filter: true
+  copy:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  template:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: dest
+    filter: true
+  mount:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: path
+    filter: true
+  capabilities:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: path
+    filter: true
+  auto:
+    type: list_of_dicts
+    exclude: [cli]
+    filter: true
+  zpool:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  zfs:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  zfs_delegate_admin:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true

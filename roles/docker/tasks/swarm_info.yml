@@ -24,6 +24,6 @@
 #  Ansible does not recognise run_once when its omitted and applies run_once always...
 #  run_once: "{{ item._module.run_once | default(omit, true) }}"
   loop: "{{ docker__swarm_info }}"
-  when: docker__swarm_info | default([]) | length > 0
+  when: docker__swarm_info | default([]) is aybarsm.utils.filled
   register: docker__exec_swarm_info
   tags: always

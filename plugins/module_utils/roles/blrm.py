@@ -1,13 +1,12 @@
 ### BEGIN: Imports
 from ansible_collections.aybarsm.utils.plugins.module_utils import (
-    t, re, dt, netaddr, 
-    to_text, dump_, raise_if,
+    t, re, netaddr, 
+    to_text, raise_if,
     App,
 )
 from ansible_collections.aybarsm.all.plugins.module_utils.abstracts.manager import Manager
 from ansible_collections.aybarsm.utils.plugins.module_utils.support.fluent import Fluent
 from ansible_collections.aybarsm.utils.plugins.module_utils.support.net import IP
-
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -58,7 +57,7 @@ class Blrm(Manager):
         ethers = self.ret.get(f'hosts.{host}.ethers', [])
         hn_sb = re.sub(r'^(.*?)(0)([1-9])-(.*?)(0)([1-9])$', '\\1\\3-\\4\\6', host)
 
-        for ip_map in self.ret.get(f'data.{host}.ip.map', []):            
+        for ip_map in self.ret.get(f'data.{host}.ip.map', []):
             entry = Fluent(ip_map)
 
             if entry.blank('bind'):
@@ -87,32 +86,29 @@ class Blrm(Manager):
             if entry.filled('cfg'):
                 entry['cfg'] = list(set(entry['cfg']))
 
-            self.ret.set(f'hosts.{host}.iface.{entry['bind']}', entry.all())
+            entry.set('primary', entry.truthy('primary', False))
+            entry.set('ip', [])
             
+            self.ret.set(f'hosts.{host}.iface.{entry['bind']}', entry.all())
+
             addresses = App.Data.map(entry.get('addr', []), lambda item: IP.make(item))
             gateways = App.Data.map(entry.get('gw', []), lambda item: IP.make(item))
             
             for ip in addresses:
-                isPrimary = entry.truthy('primary', False)
-                if isPrimary and self.ret.blank(f'hosts.{host}.ip.id_{ip.short.proto}'):
+                if entry['primary'] and self.ret.blank(f'hosts.{host}.ip.id_{ip.short.proto}'):
                     self.ret.set(f'hosts.{host}.ip.id_{ip.short.proto}', ip.short.addr)
                 
                 gw = App.Data.find(gateways, lambda item: item.version == ip.version, default={})
                 self.meta.append('ip', {'host': host, 'ip': ip, 'gw': gw})
                 
-                ret.append(
-                    entry.copy().
-                    combine(
-                        ip.to_dict(), 
-                        {'host': host, 'primary': isPrimary}, 
-                        {'gw': App.Convert.To.Ansible.storage(gw)},
-                    recursive=True)
-                    .all()
-                )
+                ip_item = App.Data.combine(ip.to_dict(), {'host': host, 'gw': App.Convert.To.Ansible.storage(gw)})
+                self.ret.append(f'hosts.{host}.iface.{entry['bind']}.ip', ip_item)
 
+                ret.append(entry.copy().combine(ip_item).all())
+        
+        self.ret.set(f'hosts.{host}.ip', ret)
         if App.Validate.Data.filled(ret):
             self.ret.append('ip', *ret)
-            self.ret.set(f'hosts.{host}.ip.all', ret)
     
     def _resolve_services(self)-> None:
         for id, cfg in dict(self.ret.get('data.common.services', {})).items():

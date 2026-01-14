@@ -1,21 +1,33 @@
 ---
-- name: Initiate proxmox host data
-  become: true
-  aybarsm.all.role_proxmox:
-    op: host_data_init
-  delegate_to: "{{ inventory_hostname }}"
-  register: proxmox__host_data
-  tags: always, host::data
+- name: Set Role Facts
+  ansible.builtin.set_fact:
+    proxmox__facts: "{{ __facts }}"
+  vars:
+    __facts: "{{ lookup('aybarsm.all.role_proxmox', op='facts_host')['result'] | default({}) }}"
+  tags: always
 
-- name: Debug validation errors
-  ansible.builtin.debug:
-    msg:
-      # proxmox__host_data: "{{ proxmox__host_data | default('na') }}"
-      # proxmox__host_data.pve: "{{ proxmox__host_data.result.pve | default('na') }}"
-      proxmox__host_data.pve.meta: "{{ proxmox__host_data.result.pve._meta | default('na') }}"
-  delegate_to: localhost
-  # run_once: true
-  tags: always, validation
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       proxmox__facts: "{{ proxmox__facts }}"
+#       # proxmox__common: "{{ proxmox__common }}"
+#       # proxmox__node: "{{ proxmox__node }}"
+#       # proxmox__pve: "{{ proxmox__pve }}"
+#       # proxmox__pve_cluster: "{{ proxmox__pve_cluster }}"
+#       # proxmox__host_data: "{{ proxmox__host_data | default('na') }}"
+#       # proxmox__host_data.pve: "{{ proxmox__host_data.result.pve | default('na') }}"
+#       # proxmox__host_data.pve.meta: "{{ proxmox__host_data.result.pve._meta | default('na') }}"
+#   tags: always
+
+# - name: Initiate proxmox host data
+#   become: true
+#   aybarsm.all.role_proxmox:
+#     op: host_data_init
+#   delegate_to: "{{ inventory_hostname }}"
+#   register: proxmox__host_data
+#   tags: always, host::data
+
+
 
 # - name: Initiate proxmox role data
 #   become: false

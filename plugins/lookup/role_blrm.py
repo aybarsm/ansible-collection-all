@@ -21,6 +21,7 @@ DOCUMENTATION = """
             choices:
                 facts_common: Common Facts
                 facts_host: Host Facts
+                play_meta: Play Meta
         config:
             description: Operation Config
             required: True

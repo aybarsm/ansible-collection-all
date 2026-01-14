@@ -1,1 +1,6 @@
 ---
+- name: Include Facts Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
+  when: hostvars[inventory_hostname].auth__facts is undefined
+  tags: always

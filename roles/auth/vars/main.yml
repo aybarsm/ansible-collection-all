@@ -1,0 +1,32 @@
+---
+__auth__vars_config:
+  authorized_key:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: user
+    filter: true
+  group:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  known_hosts:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  ssh_config:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: host
+    filter: true
+  sudoers:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true
+  user:
+    type: list_of_dicts
+    exclude: [cli]
+    unique_by: name
+    filter: true

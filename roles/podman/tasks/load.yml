@@ -1,0 +1,10 @@
+- name: Run containers.podman.podman_load Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_load:
+    executable: "{{ item.executable | default(omit) }}"
+    input: "{{ item.input }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__load }}"
+  when: podman__load | default([]) | length > 0
+  register: podman__exec_load
+  tags: always

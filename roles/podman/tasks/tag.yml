@@ -1,0 +1,11 @@
+- name: Run containers.podman.podman_tag Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_tag:
+    executable: "{{ item.executable | default(omit) }}"
+    image: "{{ item.image }}"
+    target_names: "{{ item.target_names }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__tag }}"
+  when: podman__tag | default([]) | length > 0
+  register: podman__exec_tag
+  tags: always

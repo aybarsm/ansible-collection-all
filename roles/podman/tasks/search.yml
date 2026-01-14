@@ -1,0 +1,12 @@
+- name: Run containers.podman.podman_search Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_search:
+    executable: "{{ item.executable | default(omit) }}"
+    limit: "{{ item.limit | default(omit) }}"
+    list_tags: "{{ item.list_tags | default(omit) }}"
+    term: "{{ item.term }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__search }}"
+  when: podman__search | default([]) | length > 0
+  register: podman__exec_search
+  tags: always

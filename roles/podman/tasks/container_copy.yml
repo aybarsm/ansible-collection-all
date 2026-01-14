@@ -1,0 +1,15 @@
+- name: Run containers.podman.podman_container_copy Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_container_copy:
+    archive: "{{ item.archive | default(omit) }}"
+    container: "{{ item.container }}"
+    dest: "{{ item.dest }}"
+    executable: "{{ item.executable | default(omit) }}"
+    from_container: "{{ item.from_container | default(omit) }}"
+    overwrite: "{{ item.overwrite | default(omit) }}"
+    src: "{{ item.src }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__container_copy }}"
+  when: podman__container_copy | default([]) | length > 0
+  register: podman__exec_container_copy
+  tags: always

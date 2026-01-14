@@ -1,0 +1,17 @@
+- name: Run containers.podman.podman_system_connection Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_system_connection:
+    default: "{{ item.default | default(omit) }}"
+    destination: "{{ item.destination | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    identity: "{{ item.identity | default(omit) }}"
+    name: "{{ item.name }}"
+    new_name: "{{ item.new_name | default(omit) }}"
+    port: "{{ item.port | default(omit) }}"
+    socket_path: "{{ item.socket_path | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__system_connection }}"
+  when: podman__system_connection | default([]) | length > 0
+  register: podman__exec_system_connection
+  tags: always

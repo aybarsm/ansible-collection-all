@@ -1,0 +1,20 @@
+- name: Run containers.podman.podman_volume Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  containers.podman.podman_volume:
+    debug: "{{ item.debug | default(omit) }}"
+    driver: "{{ item.driver | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    label: "{{ item.label | default(omit) }}"
+    name: "{{ item.name }}"
+    options: "{{ item.options | default(omit) }}"
+    quadlet_dir: "{{ item.quadlet_dir | default(omit) }}"
+    quadlet_file_mode: "{{ item.quadlet_file_mode | default(omit) }}"
+    quadlet_filename: "{{ item.quadlet_filename | default(omit) }}"
+    quadlet_options: "{{ item.quadlet_options | default(omit) }}"
+    recreate: "{{ item.recreate | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__volume }}"
+  when: podman__volume | default([]) | length > 0
+  register: podman__exec_volume
+  tags: always
