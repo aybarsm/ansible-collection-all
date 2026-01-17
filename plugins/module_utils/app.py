@@ -6,6 +6,8 @@ import dataclasses as dt
 import annotated_types as at
 import uuid, enum, re, datetime, hashlib, random, asyncio, inspect, time, pathlib, ipaddress, netaddr
 import itertools, sys, abc, functools, os, keyword, operator, collections, copy, tempfile, base64, io
+import operator
+import ansible.module_utils.common.text.converters as AnsibleTextConverters
 from ansible_collections.aybarsm.all.plugins.module_utils._app.main import App as BaseApp
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel as BaseSentinel
 ### END: Imports
@@ -62,22 +64,103 @@ class _App(BaseApp):
 
         return self.data['essential.conf']
     ##### END: Essentials
-
-    # Sentinel: MainSentinel = MainSentinel()
-    # Conf: "_AppConf"
-
-    # def _post_init(self):
-    #     from ansible_collections.aybarsm.all.plugins.module_utils._app.constants import CONF
-    #     self.Conf = _AppConf(CONF)
     
     ### BEGIN: Support
     @property
-    def Data(self):
-        if not self.has('support.data'):
-            from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
-            self.data['support.data'] = Data()
+    def Caller(self):
+        if not self.has('support.caller'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.caller import Caller
+            self.data['support.caller'] = Caller()
         
-        return self.data['support.data']
+        return self.data['support.caller']
+    
+    # @property
+    # def Collection(self):
+    #     if not self.has('support.collection'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.collection import Collection
+    #         self.data['support.collection'] = Collection
+        
+    #     return self.data['support.collection']
+
+    @property
+    def Convert(self):
+        if not self.has('support.convert'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
+            self.data['support.convert'] = Convert()
+        
+        return self.data['support.convert']
+
+    # @property
+    # def Data(self):
+    #     if not self.has('support.data'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import Data
+    #         self.data['support.data'] = Data()
+        
+    #     return self.data['support.data']
+    
+    # @property
+    # def DataFilter(self):
+    #     if not self.has('support.data_filter'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support._data_filter.executor import Executor
+    #         self.data['support.data_filter'] = Executor
+        
+    #     return self.data['support.data_filter']
+    
+    # @property
+    # def Event(self):
+    #     if not self.has('support.event'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.event import Event
+    #         self.data['support.event'] = Event()
+
+    #     return self.data['support.event']
+    
+    # @property
+    # def Factory(self):
+    #     if not self.has('support.factory'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.factory import Factory
+    #         self.data['support.factory'] = Factory()
+        
+    #     return self.data['support.factory']
+    
+    # @property
+    # def Fluent(self):
+    #     if not self.has('support.fluent'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.fluent import Fluent
+    #         self.data['support.fluent'] = Fluent
+        
+    #     return self.data['support.fluent']
+    
+    # @property
+    # def Pipe(self):
+    #     if not self.has('support.pipe'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.pipe import Pipe
+    #         self.data['support.pipe'] = Pipe
+        
+    #     return self.data['support.pipe']
+
+    # @property
+    # def Pipeline(self):
+    #     if not self.has('support.pipeline'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.pipeline import Pipeline
+    #         self.data['support.pipeline'] = Pipeline
+        
+    #     return self.data['support.pipeline']
+
+    # @property
+    # def Str(self):
+    #     if not self.has('support.str'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.str import Str
+    #         self.data['support.str'] = Str()
+        
+    #     return self.data['support.str']
+    
+    # @property
+    # def Utils(self):
+    #     if not self.has('support.utils'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.utils import Utils
+    #         self.data['support.utils'] = Utils()
+        
+    #     return self.data['support.utils']
     
     @property
     def Validate(self):
@@ -86,6 +169,14 @@ class _App(BaseApp):
             self.data['support.validate'] = Validate()
         
         return self.data['support.validate']
+    
+    # @property
+    # def Validator(self):
+    #     if not self.has('support.validator'):
+    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.validator import Validator
+    #         self.data['support.validator'] = Validator
+        
+    #     return self.data['support.validator']
     ### END: Support
 
     ### BEGIN: Helpers
@@ -94,6 +185,35 @@ class _App(BaseApp):
     
     def filled(self, *args, **kwargs) -> bool:
         return self.Validate.filled(*args, **kwargs)
+    
+    def to_text(
+        self,
+        data: t.Any, 
+        encoding: str = 'utf-8', 
+        errors: str | None = None,
+    ) -> str:
+        return AnsibleTextConverters.to_text(data, encoding, errors)
+    
+    def to_bytes(
+        self,
+        data: t.Any, 
+        encoding: str = 'utf-8', 
+        errors: str | None = None, 
+        nonstring: t.Optional[AnsibleTextConverters._NonStringAll] = None,
+    ) -> bytes:
+        if nonstring != None:
+            return AnsibleTextConverters.to_bytes(data, encoding, errors, nonstring)
+        
+        return AnsibleTextConverters.to_bytes(data, encoding, errors)
+    
+    def to_enumeratable(self, *data: t.Any) -> list:
+        return App.Convert.To.enumeratable(*data)
+    
+    def truthy(self, data: t.Any) -> bool:
+        return self.Validate.truthy(data)
+
+    def falsy(self, data: t.Any) -> bool:
+        return self.Validate.falsy(data)
     ### END: Helpers
 
 App = _App()
