@@ -1,0 +1,14 @@
+version: 3
+
+dependencies:
+  python:
+    - annotated-types
+    - netaddr
+    - pyyaml
+    - pydash
+    - cerberus
+    - rich
+    - xxhash
+    - luadata
+    - tomlkit
+    - deepdiff

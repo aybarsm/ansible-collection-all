@@ -1,5 +1,10 @@
+### BEGIN: Imports
 from __future__ import annotations
 from ansible.module_utils.basic import AnsibleModule
+from ansible_collections.aybarsm.all.plugins.module_utils.app import App
+##### END: Imports
+### BEGIN: ImportManager
+##### END: ImportManager
 
 def main():
     arg_spec = {
@@ -7,18 +12,19 @@ def main():
     }
     
     module = AnsibleModule(argument_spec=arg_spec)
-
-    ret = {
-        'response': {
-            'keys_globals': keys_globals,
-            'keys_locals': keys_locals,
-            # 'local_keys': list(locals().keys()),
-            # 'env': dict(os.environ),
-            # 'module': os.getpid(),
-            # 'retrieved': module.params.get('test_me', 'N/A'),
-            # 'env': os.environ.get('AYBARSM_ENV', 'N/A'),
+    data = {
+        'deneme': {
+            'hebe': {
+                'ok': 'asdads'
+            }
         }
     }
+    ret = {
+        'result': {
+            'deneme_blank': App.Validate.filled(data, 'deneme.hebe.ok')
+        }
+    }
+    
     module.exit_json(**ret)
 
 if __name__ == '__main__':
