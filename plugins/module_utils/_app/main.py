@@ -20,7 +20,7 @@ class App(MutableContainer):
         
         self.meta = AppMeta(meta)
         
-        post_init = getattr(self, '_post_init')
+        post_init = getattr(self, '_post_init', None)
         if callable(post_init):
             post_init()
         

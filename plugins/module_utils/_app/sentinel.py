@@ -26,7 +26,6 @@ class _SentinelStop(BaseSentinel):
         return '<<STOP>>'
 
 @dt.dataclass(frozen=True)
-@t.final
 class Sentinel:
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.now(datetime.timezone.utc))
     VOID: _SentinelVoid = dt.field(init=False, default_factory=_SentinelVoid)

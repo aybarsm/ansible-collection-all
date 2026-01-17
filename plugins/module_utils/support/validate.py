@@ -22,36 +22,39 @@ class Validate:
             return True
         elif isinstance(data, t.Mapping) and len(data.keys()) == 0:
             return True
-        # elif self.is_ansible_blank(data):
-        #     return True
+        elif Validate.Ansible.blank(data):
+            return True
         
         return False
     
     @staticmethod
-    def blank(data: t.Any) -> bool:
+    def blank(data: t.Any, key: t.Any = App.Sentinel.UNSET) -> bool:
+        if key != App.Sentinel.UNSET:
+            data = App.Data.get(data, key, App.Sentinel.UNSET)
+        
         return Validate.__blank(data)
     
     @staticmethod
     def filled(data: t.Any, key: t.Any = App.Sentinel.UNSET) -> bool:
         if key != App.Sentinel.UNSET:
-            return App.Data.filled(data, key)
+            data = App.Data.get(data, key, App.Sentinel.UNSET)
         
         return not Validate.__blank(data)
     
-    # class Ansible:
-    #     @staticmethod
-    #     def blank(data: t.Any) -> bool:
-    #         if not isinstance(data, (str, object, type)):
-    #             return False
+    class Ansible:
+        @staticmethod
+        def blank(data: t.Any) -> bool:
+            if not isinstance(data, (str, object, type)):
+                return False
 
-    #         if isinstance(data, str):
-    #             return data.startswith('__omit_place_holder__') or data == '<<Omit>>'
+            if isinstance(data, str):
+                return data.startswith('__omit_place_holder__') or data == '<<Omit>>'
             
-    #         if not isinstance(data, type):
-    #             data = type(data)
+            if not isinstance(data, type):
+                data = type(data)
             
-    #         for entry in self.Conf.get('ansible.blanks', []):
-    #             if data.__module__ == entry[0] and data.__name__ == entry[1]:
-    #                 return True
+            for entry in App.Conf.get('ansible.blanks', []):
+                if data.__module__ == entry[0] and data.__name__ == entry[1]:
+                    return True
 
-    #         return False
+            return False
