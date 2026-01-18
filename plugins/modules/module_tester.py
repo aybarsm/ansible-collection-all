@@ -21,7 +21,8 @@ def main():
     }
     ret = {
         'result': {
-            'deneme_blank': App.Validate.filled(data, 'deneme.hebe.ok')
+            # 'deneme_blank': App.Validate.filled(data, 'deneme.hebe.ok')
+            'deneme': 'ok',
         }
     }
     

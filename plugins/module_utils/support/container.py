@@ -26,10 +26,6 @@ class MutableContainer(collections.UserDict[t.Any, t.Any]):
     def set(self, key: t.Any, value: t.Any) -> None:
         self.__setitem__(key, value)
 
-    @staticmethod
-    def data_path(path: str) -> str:
-        return re.sub(r'\.+', '.', path).strip('.').strip()
-
 class ImmutableContainer(collections.UserDict[t.Any, t.Any]):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

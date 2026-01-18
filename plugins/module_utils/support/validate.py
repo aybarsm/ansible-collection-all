@@ -1,6 +1,6 @@
 ### BEGIN: Imports
 from ansible_collections.aybarsm.all.plugins.module_utils.app import (
-    t, inspect, operator, pathlib, base64, 
+    t, inspect, operator, pathlib, base64, re, 
     App,
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import (
@@ -830,7 +830,6 @@ class Validate:
                 if not Validate.Data.string(data):
                     return False
                 
-                import re
                 return re.match(r"^[-]?[0-9]+$", data) != None
 
             @staticmethod

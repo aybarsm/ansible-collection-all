@@ -4,6 +4,7 @@ dependencies:
   python:
     - annotated-types
     - netaddr
+    - passlib
     - pydash
     - cerberus
     - rich

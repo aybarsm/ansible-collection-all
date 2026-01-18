@@ -4,9 +4,8 @@ from ansible_collections.aybarsm.all.plugins.module_utils.app import (
     T, ENUMERATABLE, WhenCallback, PositiveInt, PositiveFloat, 
     App,
 )
-from ansible_collections.aybarsm.utils.plugins.module_utils.support._model.misc import (
-   ModeEnumeratableMerge, ModeFilter, ModeLookup, ModeMatch, ModeLookup, ModeResult, 
-   ModePredicate, ModeReturns, ModeSeqInsert, ModeSeqInsertKind, FlagsSeq, ModeCollection, 
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import (
+   ModeEnumeratableMerge, ModeMatch, ModeSeqInsert,
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -14,8 +13,40 @@ from ansible_collections.aybarsm.utils.plugins.module_utils.support._model.misc 
 
 class Data:
     @staticmethod
-    def product(*args, **kwargs):
-        return itertools.product(*args, **kwargs)
+    def get(data: t.Any, key: t.Any, default: t.Any = None) -> t.Any:
+        if not isinstance(key, (str, int)):
+            return App.Pydash.helpers.base_get(data, key, default) # type: ignore[assignment]
+        
+        key = App.data_path(key)
+        if not key == '*' and not Data.contains(key, '.*', '*.'):
+            return App.Pydash.get(data, key, default)
+        
+        skip_ = []
+        segments = key.split('.')
+        for idx_, segment in enumerate(segments):
+            if idx_ in skip_:
+                continue
+            
+            if segment == '*' and len(segments) > 1 and idx_ < len(segments) - 1 and segments[idx_ + 1] != '*' and App.Validate.Data.enumeratable_of_not_mappings(data):
+                _flatten = App.Pydash.flatten_depth(data, 1)
+                if App.Validate.Data.enumeratable_of_mappings(_flatten):
+                    data = _flatten
+
+                data = App.Pydash.pluck(data, segments[idx_ + 1])
+                skip_.append(idx_ + 1)
+            elif segment == '*' and App.Validate.Data.mapping(data):
+                data = list(dict(data).values())
+            elif segment != '*' and App.Validate.Data.enumeratable_of_mappings(data):
+                data = App.Pydash.pluck(data, segment)
+            elif segment != '*' and App.Validate.Data.mapping(data):
+                data = App.Pydash.get(data, segment)
+            elif segment == '*':
+                data = App.Pydash.flatten_depth(data, 1)
+            
+            if idx_ <= len(segments) - 1 and not App.Validate.Data.enumeratable(data):
+                return default
+
+        return data
     
     @staticmethod
     def _pick_or_omit(data, mod: t.Literal['pick', 'omit'], *properties):
@@ -58,54 +89,6 @@ class Data:
             return dict(sorted(data.items(), **kwargs)) #type: ignore[assignment]
         else:
             return list(sorted(data, **kwargs)) #type: ignore[assignment]
-    
-    # @staticmethod
-    # def pick(data, *properties, **kwargs):
-    #     is_pop = kwargs.get('pop', False) == True
-    #     is_no_dot = kwargs.get('no_dot', False) == True
-    #     missing = kwargs.pop('missing', App.Sentinel.UNSET)
-    #     has_missing = App.Sentinel.is_(missing)
-    #     blank = kwargs.pop('blank', App.Sentinel.UNSET)
-    #     has_blank = App.Sentinel.is_(blank)
-        
-    #     if has_missing or has_blank:
-    #         for prop in properties:
-    #             prop_exists = Data.has(data, prop, **kwargs)
-    #             prop_blank = App.blank(Data.get(data, prop, **kwargs))
-    #             if has_missing and not prop_exists:
-    #                 data = Data.set(data, prop, missing, **kwargs)
-    #             elif has_blank and prop_exists and prop_blank:
-    #                 data = Data.set(data, prop, blank, **kwargs)
-        
-    #     else:
-    #         ret = App.Pydash.pick(data, *properties)
-            
-    #         if is_pop:
-    #             for path in properties:
-    #                 App.Pydash.unset(data, path)
-        
-    #     return ret
-
-    class Ansible:
-        @staticmethod
-        def map(*args, **kwargs) -> t.Any:
-            return App.resolve('ansible.plugins.filter.core.wrapped_map')(*args, **kwargs)
-
-        @staticmethod
-        def select(*args, **kwargs) -> t.Any:
-            return App.resolve('ansible.plugins.filter.core.wrapped_select')(*args, **kwargs)
-
-        @staticmethod
-        def reject(*args, **kwargs) -> t.Any:
-            return App.resolve('ansible.plugins.filter.core.wrapped_reject')(*args, **kwargs)
-
-        @staticmethod
-        def selectattr(*args, **kwargs) -> t.Any:
-            return App.resolve('ansible.plugins.filter.core.wrapped_selectattr')(*args, **kwargs)
-
-        @staticmethod
-        def rejectattr(*args, **kwargs) -> t.Any:
-            return App.resolve('ansible.plugins.filter.core.wrapped_rejectattr')(*args, **kwargs)
 
 ### BEGIN: Arrays
     @staticmethod
@@ -317,57 +300,6 @@ class Data:
     @staticmethod
     def duplicates(data, iteratee = None, default: t.Any = []) -> t.Any:
         return App.default(App.Pydash.duplicates(data, iteratee), [], default)
-
-    @staticmethod
-    def get(data: t.Any, key: t.Any, default: t.Any = None, no_dot: bool = False, /) -> t.Any:
-        if no_dot:
-            try:
-                return data.get(key, default)
-            except Exception:
-                pass
-
-            try:
-                return getattr(data, key, default)
-            except Exception:
-                pass
-
-            try:
-                return object.__getattribute__(data, key)
-            except Exception:
-                pass
-
-            return default
-        
-        key = App.data_path(key)
-        if not key == '*' and not Data.contains(key, '.*', '*.'):
-            return App.Pydash.get(data, key, default)
-        
-        skip_ = []
-        segments = key.split('.')
-        for idx_, segment in enumerate(segments):
-            if idx_ in skip_:
-                continue
-            
-            if segment == '*' and len(segments) > 1 and idx_ < len(segments) - 1 and segments[idx_ + 1] != '*' and App.Validate.Data.enumeratable_of_not_mappings(data):
-                _flatten = App.Pydash.flatten_depth(data, 1)
-                if App.Validate.Data.enumeratable_of_mappings(_flatten):
-                    data = _flatten
-
-                data = App.Pydash.pluck(data, segments[idx_ + 1])
-                skip_.append(idx_ + 1)
-            elif segment == '*' and App.Validate.Data.mapping(data):
-                data = list(dict(data).values())
-            elif segment != '*' and App.Validate.Data.enumeratable_of_mappings(data):
-                data = App.Pydash.pluck(data, segment)
-            elif segment != '*' and App.Validate.Data.mapping(data):
-                data = App.Pydash.get(data, segment)
-            elif segment == '*':
-                data = App.Pydash.flatten_depth(data, 1)
-            
-            if idx_ <= len(segments) - 1 and not App.Validate.Data.enumeratable(data):
-                return default
-
-        return data
 ### END: Locate
 
 ### BEGIN: Manipulate
@@ -725,49 +657,16 @@ class Data:
         return Data.__increase_or_decrease(data, key, False, start, step, strict)
     
     @staticmethod
-    def dot_keys(data: t.Iterable[T], prepend: list[str] = []) -> list:
-        ret = []
-        
-        for key_, val_ in (data.items() if isinstance(data, t.Mapping) else enumerate(data)):
-            current = prepend + [str(key_)]
-            
-            if not isinstance(val_, str) and isinstance(val_, t.Iterable):
-                ret.extend(Data.dot_keys(val_, current))
-            else:
-                ret.append('.'.join(current))
-                
-        return ret
+    def dot_keys(data: t.Any, prepend: str = '') -> list:
+        return list(Data.dot(data, prepend).keys())
 
     @staticmethod
-    def dot(data: ENUMERATABLE[t.Any] | t.Mapping[t.Any, t.Any], prepend: str = '', **kwargs) -> dict:
-        is_main = prepend.strip() == ''
-        is_main_mapping = is_main and isinstance(data, t.Mapping)
-        if is_main_mapping:
-            data = Data.undot(data) #type: ignore
-
-        ret = {}
-        if isinstance(data, (set, list, tuple, frozenset)):
-            for key, value in enumerate(data):
-                new_key = f"{prepend}{str(key)}"
-                if value and (isinstance(value, t.Mapping) or isinstance(value, (set, list, tuple, frozenset))):
-                    ret.update(Data.dot(value, new_key + '.'))
-                else:
-                    ret[new_key] = value
-        elif isinstance(data, t.Mapping):
-            for key, value in data.items():
-                new_key = f"{prepend}{key}"
-                if value and (isinstance(value, t.Mapping) or isinstance(value, (set, list, tuple, frozenset))):
-                    ret.update(Data.dot(value, new_key + '.'))
-                else:
-                    ret[new_key] = value
-        
-        if is_main_mapping:
-            sorted = kwargs.pop('sorted', False)
-            if sorted:
-                asc = kwargs.pop('asc', True)
-                ret = dict(sorted(ret.items()) if asc else reversed(sorted(ret.items())))
-        
-        return ret
+    def dot(data: t.Any, prepend: str = '') -> dict:
+        return App.resolve('ansible_collections.ansible.utils.plugins.module_utils.common.to_paths.to_paths')(data, prepend, False)
+    
+    @staticmethod
+    def dot_list(data: t.Any, prepend: str = '') -> list:
+        return App.resolve('ansible_collections.ansible.utils.plugins.module_utils.common.to_paths.to_paths')(data, prepend, True)
 
     @staticmethod
     def undot(data: t.Mapping) -> dict:

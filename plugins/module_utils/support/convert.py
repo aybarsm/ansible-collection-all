@@ -5,12 +5,69 @@ from ansible_collections.aybarsm.all.plugins.module_utils.app import (
     PositiveInt, ENUMERATABLE, 
     App,
 )
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.callable import CallableParameterKind
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
 class Convert:
     class To:
+        @staticmethod
+        def default(data: t.Any, not_expected: t.Any, default: t.Any) -> t.Any:
+            data, not_expected, default = Convert.To.value(data), Convert.To.value(not_expected), Convert.To.value(default)
+            return default if data == not_expected else data
+
+        @staticmethod
+        def value(data: t.Any, *args, **kwargs) -> t.Any:
+            if not callable(data):
+                return data
+            
+            if len(args) == 0 and len(kwargs.keys()) == 0:
+                return data()
+            else:
+                return App.Caller.call(data, {'args': args, 'kwargs': kwargs})
+        
+        @staticmethod
+        def data_path_segments(*args: str | int) -> list[str]:
+            ret = []
+            base = '.'.join([re.sub(r'\.+', '.', re.sub(r'\.\[', '[', str(arg))).strip('.').strip() for arg in args])
+            
+            for segment in base.split('.'):
+                if App.Validate.Data.Str.int_(segment):
+                    if len(ret) > 0:
+                        ret[-1] = f'{ret[-1]}[{segment}]'
+                        continue
+                    else:
+                        segment = f'[{segment}]'
+                
+                ret.append(segment)
+            
+            return ret
+
+        @staticmethod
+        def data_path(*args: str | int) -> str:
+            return '.'.join(Convert.To.data_path_segments(*args))
+
+        @staticmethod
+        def text(
+            data: t.Any, 
+            encoding: str = 'utf-8', 
+            errors: str | None = None,
+        ) -> str:
+            return App.AnsibleTextConverters.to_text(data, encoding, errors)
+        
+        @staticmethod
+        def bytes(
+            data: t.Any, 
+            encoding: str = 'utf-8', 
+            errors: str | None = None, 
+            nonstring: t.Any = App.Sentinel.UNSET,
+        ) -> bytes:
+            if nonstring != App.Sentinel.UNSET:
+                return App.AnsibleTextConverters.to_bytes(data, encoding, errors, nonstring)
+        
+            return App.AnsibleTextConverters.to_bytes(data, encoding, errors)
+        
         @staticmethod
         def regex(args: str | t.Sequence[str], every: t.Literal['even', 'odd'] = 'odd') -> str:
             ret = []
@@ -30,7 +87,7 @@ class Convert:
             hash_ = {}
             
             for attr in list(set(list(by))):
-                hash_[attr] = App.to_text(App.Data.get(data, attr, App.Sentinel.UNSET, no_dot))
+                hash_[attr] = App.to_text(App.Data.get(data, attr, App.Sentinel.UNSET))
             
             hash_ = '&'.join([f'{key_}:{val_}' for key_, val_ in dict(sorted(hash_.items())).items()])
 
@@ -211,7 +268,7 @@ class Convert:
             return ret[0] if len(data) == 1 else ret
 
         @staticmethod
-        def copied(data) -> t.Any:
+        def copied(data: t.Any) -> t.Any:
             try:
                 return copy.deepcopy(data)
             except Exception:
@@ -350,20 +407,6 @@ class Convert:
         def uuid(data: t.Any) -> uuid.UUID:
             return uuid.UUID(hex=App.to_text(data))
         
-        # @staticmethod
-        # def as_command_model(data: t.Mapping[str, t.Any], command: t.Optional[str] = None) -> CommandModel:
-        #     data = dict(data)
-        #     data['stdout'] = Convert.to_text(data['stdout']).strip()
-        #     data['stderr'] = Convert.to_text(data['stderr']).strip()
-
-        #     ret = {
-        #         'rc': int(Convert.to_text(data['rc'])),
-        #         'out': data['stdout'] if Validate.filled(data['stdout']) else None,
-        #         'err': data['stderr'] if Validate.filled(data['stderr']) else None,
-        #         'command': command,
-        #     }
-            
-        #     return CommandModel(**ret)
         class Type:
             @staticmethod
             def name(data: t.Any) -> str:
@@ -647,28 +690,6 @@ class Convert:
                         return data
                     
                     return ipaddress.ip_network(App.to_text(data))
-            
-            # @staticmethod
-            # def ip_address(data: str, **kwargs)-> str:
-            #     default = kwargs.pop('default', Sentinel.hash)
-                
-                
-                        
-            #     from_network = kwargs.pop('from_network', True) != False
-            #     if from_network:
-            #         if Validate.is_ip_v4(addr) and Str.after_last(addr, '.') == '0':
-            #             return Str.before_last(addr, '.') + '.1'
-            #         elif Validate.is_ip_v6(addr):
-            #             if addr.endswith('::'):
-            #                 return Str.before_last(addr, '::') + '::1'
-            #             elif addr.endswith('::0'):
-            #                 return Str.before_last(addr, '::0') + '::1'
-            #             elif addr.endswith(':0'):
-            #                 return Str.before_last(addr, ':0') + ':1'
-            #             elif addr.endswith(':'):
-            #                 return Str.before_last(addr, ':') + ':1'
-                
-            #     return addr
 
         class Ansible:
             @staticmethod
@@ -693,7 +714,7 @@ class Convert:
             
             @staticmethod
             def trusted_template(*args, **kwargs) -> t.Any:
-                return App.resolve('ansible.template.trust_as_template')(*args, **kwargs)
+                return App.AnsibleTemplate.trust_as_template(*args, **kwargs)
             
             @staticmethod
             def ipaddr(value, query: str = ''):
@@ -884,7 +905,13 @@ class Convert:
             return ret
 
         @staticmethod
-        def __template(templar, data: t.Any, path: t.Sequence[str | int], omitted: list[str], **kwargs) -> t.Any:
+        def __template(
+            templar, 
+            data: t.Any, 
+            path: t.Sequence[str | int], 
+            omitted: list[str], 
+            **kwargs
+        ) -> t.Any:
             if App.Validate.Ansible.omitted(data):
                 path = App.data_path(*path)
                 omitted.append(path)
@@ -892,15 +919,6 @@ class Convert:
 
             if isinstance(data, str) and App.Validate.Ansible.trusted_template(data):
                 data = Convert.To.Ansible.trusted_template(data)
-                # result = App.Sentinel.UNSET
-                # prepared = data.strip().strip('{').strip('{').strip()
-                # try:
-                #     result = App.Caller.call(templar.evaluate_expression, {'args': [data], 'kwargs': kwargs})
-                # except Exception:
-                #     pass
-
-                # if App.Validate.Ansible.trusted_template(data):
-                #     data = Convert.To.Ansible.trusted_template(data)
             
             data = templar.template(data, **kwargs)
             

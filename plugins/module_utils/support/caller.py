@@ -3,6 +3,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.app import (
     t, asyncio, 
     App,
 )
+from ansible_collections.aybarsm.all.plugins.module_utils.support.callable import CallableSignature
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager

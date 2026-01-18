@@ -6,8 +6,7 @@ import dataclasses as dt
 import annotated_types as at
 import uuid, enum, re, datetime, hashlib, random, asyncio, inspect, time, pathlib, ipaddress, netaddr
 import itertools, sys, abc, functools, os, keyword, operator, collections, copy, tempfile, base64, io
-import operator
-import ansible.module_utils.common.text.converters as AnsibleTextConverters
+import operator, passlib
 from ansible_collections.aybarsm.all.plugins.module_utils._app.main import App as BaseApp
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel as BaseSentinel
 ### END: Imports
@@ -47,6 +46,22 @@ UniqueIdUuid = uuid.UUID
 UniqueAlias = str
 ### END: Types
 
+@dt.dataclass(kw_only=True)
+class Result:
+    value: t.Any = dt.field(init=True, default=None)
+
+    @property
+    def fail(self) -> bool:
+        return isinstance(self.value, Exception)
+    
+    @property
+    def success(self) -> bool:
+        return not self.fail
+    
+    @property
+    def msg(self) -> t.Optional[str]:
+        return str(self.value) if self.fail else None
+
 class _App(BaseApp):
     ### BEGIN: Essentials
     @property
@@ -67,6 +82,14 @@ class _App(BaseApp):
     
     ### BEGIN: Support
     @property
+    def CallableSignature(self):
+        if not self.has('support.callable.signature'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.callable import CallableSignature
+            self.data['support.callable.signature'] = CallableSignature
+        
+        return self.data['support.callable.signature']
+    
+    @property
     def Caller(self):
         if not self.has('support.caller'):
             from ansible_collections.aybarsm.all.plugins.module_utils.support.caller import Caller
@@ -74,13 +97,13 @@ class _App(BaseApp):
         
         return self.data['support.caller']
     
-    # @property
-    # def Collection(self):
-    #     if not self.has('support.collection'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.collection import Collection
-    #         self.data['support.collection'] = Collection
+    @property
+    def Collection(self):
+        if not self.has('support.collection'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.collection import Collection
+            self.data['support.collection'] = Collection
         
-    #     return self.data['support.collection']
+        return self.data['support.collection']
 
     @property
     def Convert(self):
@@ -93,7 +116,7 @@ class _App(BaseApp):
     @property
     def Data(self):
         if not self.has('support.data'):
-            from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import Data
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
             self.data['support.data'] = Data()
         
         return self.data['support.data']
@@ -101,66 +124,66 @@ class _App(BaseApp):
     # @property
     # def DataFilter(self):
     #     if not self.has('support.data_filter'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support._data_filter.executor import Executor
+    #         from ansible_collections.aybarsm.all.plugins.module_utils.support._data_filter.executor import Executor
     #         self.data['support.data_filter'] = Executor
         
     #     return self.data['support.data_filter']
     
-    # @property
-    # def Event(self):
-    #     if not self.has('support.event'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.event import Event
-    #         self.data['support.event'] = Event()
+    @property
+    def Event(self):
+        if not self.has('support.event'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.event import Event
+            self.data['support.event'] = Event()
 
-    #     return self.data['support.event']
+        return self.data['support.event']
     
-    # @property
-    # def Factory(self):
-    #     if not self.has('support.factory'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.factory import Factory
-    #         self.data['support.factory'] = Factory()
+    @property
+    def Factory(self):
+        if not self.has('support.factory'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.factory import Factory
+            self.data['support.factory'] = Factory()
         
-    #     return self.data['support.factory']
+        return self.data['support.factory']
     
-    # @property
-    # def Fluent(self):
-    #     if not self.has('support.fluent'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.fluent import Fluent
-    #         self.data['support.fluent'] = Fluent
+    @property
+    def Fluent(self):
+        if not self.has('support.fluent'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.fluent import Fluent
+            self.data['support.fluent'] = Fluent
         
-    #     return self.data['support.fluent']
+        return self.data['support.fluent']
     
-    # @property
-    # def Pipe(self):
-    #     if not self.has('support.pipe'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.pipe import Pipe
-    #         self.data['support.pipe'] = Pipe
+    @property
+    def Pipe(self):
+        if not self.has('support.pipe'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.pipe import Pipe
+            self.data['support.pipe'] = Pipe
         
-    #     return self.data['support.pipe']
+        return self.data['support.pipe']
 
-    # @property
-    # def Pipeline(self):
-    #     if not self.has('support.pipeline'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.pipeline import Pipeline
-    #         self.data['support.pipeline'] = Pipeline
+    @property
+    def Pipeline(self):
+        if not self.has('support.pipeline'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.pipeline import Pipeline
+            self.data['support.pipeline'] = Pipeline
         
-    #     return self.data['support.pipeline']
+        return self.data['support.pipeline']
 
-    # @property
-    # def Str(self):
-    #     if not self.has('support.str'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.str import Str
-    #         self.data['support.str'] = Str()
+    @property
+    def Str(self):
+        if not self.has('support.str'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
+            self.data['support.str'] = Str()
         
-    #     return self.data['support.str']
+        return self.data['support.str']
     
-    # @property
-    # def Utils(self):
-    #     if not self.has('support.utils'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.utils import Utils
-    #         self.data['support.utils'] = Utils()
+    @property
+    def Utils(self):
+        if not self.has('support.utils'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import Utils
+            self.data['support.utils'] = Utils()
         
-    #     return self.data['support.utils']
+        return self.data['support.utils']
     
     @property
     def Validate(self):
@@ -170,21 +193,57 @@ class _App(BaseApp):
         
         return self.data['support.validate']
     
-    # @property
-    # def Validator(self):
-    #     if not self.has('support.validator'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.validator import Validator
-    #         self.data['support.validator'] = Validator
+    @property
+    def Validator(self):
+        if not self.has('support.validator'):
+            from ansible_collections.aybarsm.all.plugins.module_utils.support.validator import Validator
+            self.data['support.validator'] = Validator
         
-    #     return self.data['support.validator']
+        return self.data['support.validator']
     ### END: Support
 
+    ### BEGIN: Ansible
+    @property
+    def AnsibleTextConverters(self):
+        if not self.has('ansible.module_utils.common.text.converters'):
+            import ansible.module_utils.common.text.converters as AnsibleTextConverters
+            self.data['ansible.module_utils.common.text.converters'] = AnsibleTextConverters
+        
+        return self.data['ansible.module_utils.common.text.converters']
+    
+    @property
+    def AnsibleTemplate(self):
+        if not self.has('ansible.template'):
+            import ansible.template as AnsibleTemplate
+            self.data['ansible.template'] = AnsibleTemplate
+        
+        return self.data['ansible.template']
+    ### END: Ansible
+
     ### BEGIN: Helpers
+    def data_path(self, *args: str | int) -> str:
+        return self.Convert.To.data_path(*args)
+    
+    def data_path_segments(self, *args: str | int) -> list[str]:
+        return self.Convert.To.data_path_segments(*args)
+    
+    def value(self, data: t.Any, *args, **kwargs) -> t.Any:
+        return self.Convert.To.value(data, *args, **kwargs)
+    
+    def default(self, data: t.Any, not_expected: t.Any, default: t.Any) -> t.Any:
+        return self.Convert.To.default(data, not_expected, default)
+    
     def blank(self, *args, **kwargs) -> bool:
         return self.Validate.blank(*args, **kwargs)
     
     def filled(self, *args, **kwargs) -> bool:
         return self.Validate.filled(*args, **kwargs)
+    
+    def raise_if(self, condition: t.Any, message: str, err: type[Exception] = RuntimeError) -> None:
+        return self.Utils.raise_if(condition, message, err)
+    
+    def to_copied(self, data: t.Any) -> t.Any:
+        return self.Convert.To.copied(data)
     
     def to_text(
         self,
@@ -192,19 +251,16 @@ class _App(BaseApp):
         encoding: str = 'utf-8', 
         errors: str | None = None,
     ) -> str:
-        return AnsibleTextConverters.to_text(data, encoding, errors)
+        return self.Convert.To.text(data, encoding, errors)
     
     def to_bytes(
         self,
         data: t.Any, 
         encoding: str = 'utf-8', 
         errors: str | None = None, 
-        nonstring: t.Optional[AnsibleTextConverters._NonStringAll] = None,
+        nonstring: t.Any = None,
     ) -> bytes:
-        if nonstring != None:
-            return AnsibleTextConverters.to_bytes(data, encoding, errors, nonstring)
-        
-        return AnsibleTextConverters.to_bytes(data, encoding, errors)
+        return self.Convert.To.bytes(data, encoding, errors, nonstring)
     
     def to_enumeratable(self, *data: t.Any) -> list:
         return App.Convert.To.enumeratable(*data)
