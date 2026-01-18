@@ -1,0 +1,26 @@
+---
+- name: Run community.general.pipx Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  community.general.pipx:
+    editable: "{{ item.editable | default(omit) }}"
+    executable: "{{ item.executable | default(omit) }}"
+    force: "{{ item.force | default(omit) }}"
+    global: "{{ item.global | default(omit) }}"
+    include_injected: "{{ item.include_injected | default(omit) }}"
+    index_url: "{{ item.index_url | default(omit) }}"
+    inject_packages: "{{ item.inject_packages | default(omit) }}"
+    install_apps: "{{ item.install_apps | default(omit) }}"
+    install_deps: "{{ item.install_deps | default(omit) }}"
+    name: "{{ item.name | default(omit) }}"
+    pip_args: "{{ item.pip_args | default(omit) }}"
+    python: "{{ item.python | default(omit) }}"
+    source: "{{ item.source | default(omit) }}"
+    spec_metadata: "{{ item.spec_metadata | default(omit) }}"
+    state: "{{ item.state | default(omit) }}"
+    suffix: "{{ item.suffix | default(omit) }}"
+    system_site_packages: "{{ item.system_site_packages | default(omit) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ pkg_mgr__pipx }}"
+  when: pkg_mgr__pipx | default([]) | length > 0
+  register: pkg_mgr__exec_pipx
+  tags: always
