@@ -27,12 +27,12 @@
     update_cache_retries: "{{ item.update_cache_retries | default(omit) }}"
     update_cache_retry_max_delay: "{{ item.update_cache_retry_max_delay | default(omit) }}"
     upgrade: "{{ item.upgrade | default(omit) }}"
-  loop_control:
-    loop_var: pkg_mgr__package_apt
-  vars:
-    item: "{{ pkg_mgr__defaults_apt | default({}) | combine(pkg_mgr__package_apt, recursive=true) }}"
+  # loop_control:
+  #   loop_var: pkg_mgr__package_apt
+  # vars:
+  #   item: "{{ pkg_mgr__defaults_apt | default({}) | combine(pkg_mgr__package_apt, recursive=true) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
   loop: "{{ pkg_mgr__package }}"
-  when: pkg_mgr__package | default([]) is aybarsm.utils.filled
+  when: pkg_mgr__package | default([]) | length > 0
   register: pkg_mgr__exec_package
   tags: always

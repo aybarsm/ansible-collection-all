@@ -90,13 +90,13 @@ class _App(BaseApp):
         
         return self.data['support.convert']
 
-    # @property
-    # def Data(self):
-    #     if not self.has('support.data'):
-    #         from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import Data
-    #         self.data['support.data'] = Data()
+    @property
+    def Data(self):
+        if not self.has('support.data'):
+            from ansible_collections.aybarsm.utils.plugins.module_utils.support.data import Data
+            self.data['support.data'] = Data()
         
-    #     return self.data['support.data']
+        return self.data['support.data']
     
     # @property
     # def DataFilter(self):

@@ -4,7 +4,6 @@ dependencies:
   python:
     - annotated-types
     - netaddr
-    - pyyaml
     - pydash
     - cerberus
     - rich
@@ -12,3 +11,4 @@ dependencies:
     - luadata
     - tomlkit
     - deepdiff
+    - pyyaml
