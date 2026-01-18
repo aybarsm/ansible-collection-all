@@ -7,6 +7,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.app import (
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import (
    ModeEnumeratableMerge, ModeMatch, ModeSeqInsert,
 )
+from ansible_collections.aybarsm.all.plugins.module_utils._flag.sequence import FlagSequence
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -17,36 +18,56 @@ class Data:
         if not isinstance(key, (str, int)):
             return App.Pydash.helpers.base_get(data, key, default) # type: ignore[assignment]
         
-        key = App.data_path(key)
-        if not key == '*' and not Data.contains(key, '.*', '*.'):
-            return App.Pydash.get(data, key, default)
+        segments = App.data_path_segments(key)
+        key = '.'.join(segments)
         
-        skip_ = []
-        segments = key.split('.')
-        for idx_, segment in enumerate(segments):
-            if idx_ in skip_:
-                continue
-            
-            if segment == '*' and len(segments) > 1 and idx_ < len(segments) - 1 and segments[idx_ + 1] != '*' and App.Validate.Data.enumeratable_of_not_mappings(data):
-                _flatten = App.Pydash.flatten_depth(data, 1)
-                if App.Validate.Data.enumeratable_of_mappings(_flatten):
-                    data = _flatten
+        use_extract = False
+        for segment in segments:
+            if segment == '*' or segment.endswith(('[]', '[*]')):
+                use_extract = True
+                break
 
-                data = App.Pydash.pluck(data, segments[idx_ + 1])
-                skip_.append(idx_ + 1)
-            elif segment == '*' and App.Validate.Data.mapping(data):
-                data = list(dict(data).values())
-            elif segment != '*' and App.Validate.Data.enumeratable_of_mappings(data):
-                data = App.Pydash.pluck(data, segment)
-            elif segment != '*' and App.Validate.Data.mapping(data):
-                data = App.Pydash.get(data, segment)
-            elif segment == '*':
-                data = App.Pydash.flatten_depth(data, 1)
-            
-            if idx_ <= len(segments) - 1 and not App.Validate.Data.enumeratable(data):
-                return default
+        App.dump(f'{key} :: Use Extract: ' + ('Yes' if use_extract else 'No'))
 
-        return data
+        return App.Pydash.get(data, key, default)
+
+        # if key == '*':
+        #     if isinstance(data, t.Mapping):
+        #         return list(data.values())
+        #     elif not isinstance(data, (str, bytes)) and isinstance(data, t.Sequence):
+        #         return list(data)
+        #     else:
+        #         return data
+
+        # if not key == '*' and not Data.contains(key, '.*', '*.'):
+        #     return App.Pydash.get(data, key, default)
+        
+        # skip_ = []
+        # segments = key.split('.')
+        # for idx_, segment in enumerate(segments):
+        #     if idx_ in skip_:
+        #         continue
+            
+        #     if segment == '*' and len(segments) > 1 and idx_ < len(segments) - 1 and segments[idx_ + 1] != '*' and App.Validate.Data.enumeratable_of_not_mappings(data):
+        #         _flatten = App.Pydash.flatten_depth(data, 1)
+        #         if App.Validate.Data.enumeratable_of_mappings(_flatten):
+        #             data = _flatten
+
+        #         data = App.Pydash.pluck(data, segments[idx_ + 1])
+        #         skip_.append(idx_ + 1)
+        #     elif segment == '*' and App.Validate.Data.mapping(data):
+        #         data = list(dict(data).values())
+        #     elif segment != '*' and App.Validate.Data.enumeratable_of_mappings(data):
+        #         data = App.Pydash.pluck(data, segment)
+        #     elif segment != '*' and App.Validate.Data.mapping(data):
+        #         data = App.Pydash.get(data, segment)
+        #     elif segment == '*':
+        #         data = App.Pydash.flatten_depth(data, 1)
+            
+        #     if idx_ <= len(segments) - 1 and not App.Validate.Data.enumeratable(data):
+        #         return default
+
+        # return data
     
     @staticmethod
     def _pick_or_omit(data, mod: t.Literal['pick', 'omit'], *properties):
@@ -556,7 +577,7 @@ class Data:
         mode: str | ModeSeqInsert,
         *values: t.Any,
         key: t.Any = App.Sentinel.UNSET,
-        flags: int | FlagsSeq = FlagsSeq(0),
+        flags: int | FlagSequence = FlagSequence(0),
         **kwargs,
     ) -> t.Any:
         if App.blank(values):
@@ -564,7 +585,7 @@ class Data:
 
         mode = ModeSeqInsert.make(mode)
         if isinstance(flags, int):
-            flags = FlagsSeq(flags)
+            flags = FlagSequence(flags)
 
         if key != App.Sentinel.UNSET:
             current = Data.get(data, key, **kwargs)
@@ -580,11 +601,11 @@ class Data:
             else:
                 App.Pydash.push(current, val_)
         
-        if flags.has(FlagsSeq.UNIQUE):
+        if flags.has(FlagSequence.UNIQUE):
             current = App.Pydash.uniq(current)
         
-        if flags.has(FlagsSeq.SORTED, FlagsSeq.SORTED_REVERSE):
-            App.Pydash.sort(array=current, reverse=flags.has(FlagsSeq.SORTED_REVERSE))
+        if flags.has(FlagSequence.SORTED, FlagSequence.SORTED_REVERSE):
+            App.Pydash.sort(array=current, reverse=flags.has(FlagSequence.SORTED_REVERSE))
         
         if key != App.Sentinel.UNSET:
             Data.set(data, key, current, **kwargs)

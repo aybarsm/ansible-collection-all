@@ -1,6 +1,6 @@
 ### BEGIN: Imports
 from ansible_collections.aybarsm.all.plugins.module_utils.app import (
-    t, pathlib, ipaddress,  
+    t, pathlib, ipaddress, io, 
     ENUMERATABLE, PositiveInt, 
     App,
 )
@@ -15,6 +15,40 @@ from ansible_collections.aybarsm.all.plugins.module_utils.app import (
 ### END: ImportManager
 
 class Utils:
+    @staticmethod
+    def dump(*args, **kwargs) -> None:
+        is_consolidate = kwargs.pop('consolidate', False) == True
+        consolidated = {}
+
+        if App.Validate.Ansible.env():
+            buffer = io.StringIO()
+            console = App.RichConsole.Console(file=buffer, force_terminal=False)
+
+            for idx, arg in enumerate(args):
+                if is_consolidate:
+                    consolidated[str(idx)] = arg
+                else:
+                    console.print(App.RichPretty.Pretty(arg, **kwargs))
+            
+            if is_consolidate:
+                console.print(App.RichPretty.Pretty(consolidated, **kwargs))
+
+            Utils.Ansible.display(buffer.getvalue())
+        else:
+            for idx, arg in enumerate(args):
+                if is_consolidate:
+                    consolidated[str(idx)] = arg
+                else:
+                    App.RichPretty.pprint(arg, **kwargs)
+            
+            if is_consolidate:
+                App.RichPretty.pprint(consolidated, **kwargs)
+
+    @staticmethod
+    def dd(*args, **kwargs) -> None:
+        Utils.dump(*args, **kwargs)
+        exit(0)
+    
     @staticmethod
     def raise_if(condition: t.Any, message: str, err: type[Exception] = RuntimeError) -> None:
         if App.value(condition):
@@ -186,6 +220,12 @@ class Utils:
                     return mros[idx - 1]
             
             return False
+    
+    class Ansible:
+        @staticmethod
+        def display(*args, **kwargs):
+            verbosity = int(kwargs.pop('verbosity', 0))
+            return App.AnsibleDisplay(verbosity).display(*args, **kwargs)
 # ### BEGIN: FS
     
 

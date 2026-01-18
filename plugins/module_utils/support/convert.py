@@ -30,15 +30,18 @@ class Convert:
         @staticmethod
         def data_path_segments(*args: str | int) -> list[str]:
             ret = []
-            base = '.'.join([re.sub(r'\.+', '.', re.sub(r'\.\[', '[', str(arg))).strip('.').strip() for arg in args])
+            base = '.'.join([re.sub(r'\.+', '.', re.sub(r'\.\[', '[', str(arg))).strip('.').strip('\\').strip() for arg in args])
             
             for segment in base.split('.'):
-                if App.Validate.Data.Str.int_(segment):
+                if re.match(r"^[-]?[0-9]+$", segment):
                     if len(ret) > 0:
                         ret[-1] = f'{ret[-1]}[{segment}]'
                         continue
                     else:
                         segment = f'[{segment}]'
+                elif len(ret) > 0 and ret[-1].endswith('\\'):
+                    ret[-1] = f'{ret[-1]}.{segment}'
+                    continue
                 
                 ret.append(segment)
             

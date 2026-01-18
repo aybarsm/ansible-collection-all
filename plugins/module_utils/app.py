@@ -218,6 +218,14 @@ class _App(BaseApp):
             self.data['ansible.template'] = AnsibleTemplate
         
         return self.data['ansible.template']
+
+    @property
+    def AnsibleDisplay(self):
+        if not self.has('ansible.utils.display'):
+            from ansible.utils.display import Display
+            self.data['ansible.utils.display'] = Display
+        
+        return self.data['ansible.utils.display']
     ### END: Ansible
 
     ### BEGIN: Helpers
@@ -241,6 +249,12 @@ class _App(BaseApp):
     
     def raise_if(self, condition: t.Any, message: str, err: type[Exception] = RuntimeError) -> None:
         return self.Utils.raise_if(condition, message, err)
+    
+    def dump(self, *args, **kwargs) -> None:
+        self.Utils.dump(*args, **kwargs)
+    
+    def dd(self, *args, **kwargs) -> None:
+        self.Utils.dd(*args, **kwargs)
     
     def to_copied(self, data: t.Any) -> t.Any:
         return self.Convert.To.copied(data)
@@ -277,47 +291,46 @@ App = _App()
 ### BEGIN: Sentinel
 @t.final
 class _AppSentinel(BaseSentinel):
-    pass
-    # def ts_(self, mod: t.Optional[str]) -> datetime.datetime | int | str:
-    #     if not mod:
-    #         return self.ts
+    def ts_(self, mod: t.Optional[str]) -> datetime.datetime | int | str:
+        if not mod:
+            return self.ts
         
-    #     return App.Factory.ts(mod, self.ts)
+        return App.Factory.ts(mod, self.ts)
     
-    # @property
-    # def hash(self) -> str:
-    #     return App.Xxhash.xxh128_hexdigest(f'{str(id(self))}|{self.ts_('long')}')
+    @property
+    def hash(self) -> str:
+        return App.Xxhash.xxh128_hexdigest(f'{str(id(self))}|{self.ts_('long')}')
     
-    # def play_id(self, vars: t.Mapping) -> dict[str, str]:
-    #     play_hosts = vars.get('ansible_play_hosts_all', [])
-    #     play_batch = vars.get('ansible_play_batch', [])
+    def play_id(self, vars: t.Mapping) -> dict[str, str]:
+        play_hosts = vars.get('ansible_play_hosts_all', [])
+        play_batch = vars.get('ansible_play_batch', [])
 
-    #     return {
-    #         'id': str(id(self)),
-    #         'ph': 'N/A' if len(play_hosts) == 0 else ','.join(play_hosts),
-    #         'if': vars.get('inventory_file', 'N/A'),
-    #         'cf': vars.get('ansible_config_file', 'N/A'),
-    #         'pbd': vars.get('playbook_dir', 'N/A'),
-    #         'pbn': vars.get('ansible_play_name', 'N/A'),
-    #         'pb': 'N/A' if len(play_hosts) == 0 else ','.join(play_batch),
-    #         'ts': self.ts_('long'), #type: ignore[assignment]
-    #     }
+        return {
+            'id': str(id(self)),
+            'ph': 'N/A' if len(play_hosts) == 0 else ','.join(play_hosts),
+            'if': vars.get('inventory_file', 'N/A'),
+            'cf': vars.get('ansible_config_file', 'N/A'),
+            'pbd': vars.get('playbook_dir', 'N/A'),
+            'pbn': vars.get('ansible_play_name', 'N/A'),
+            'pb': 'N/A' if len(play_hosts) == 0 else ','.join(play_batch),
+            'ts': self.ts_('long'), #type: ignore[assignment]
+        }
     
-    # def play_hash(self, vars: t.Mapping) -> str:
-    #     return App.Convert.To.url_encoded(self.play_id(vars), unquote=True, encoding='utf-8')
+    def play_hash(self, vars: t.Mapping) -> str:
+        return App.Convert.To.url_encoded(self.play_id(vars), unquote=True, encoding='utf-8')
     
-    # def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
-    #     seed = [str(item) for item in App.Convert.To.enumeratable(seed)]
-    #     seed.extend([str(id(self)), str(self.ts_('long'))])
-    #     random.shuffle(seed)
-    #     glue = str(random.choice(['!', '@', '$', '%', '^', '&', '*', '|', '-', '_', '+']))
-    #     return App.Xxhash.xxh128_hexdigest(glue.join(seed))
+    def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
+        seed = [str(item) for item in App.Convert.To.enumeratable(seed)]
+        seed.extend([str(id(self)), str(self.ts_('long'))])
+        random.shuffle(seed)
+        glue = str(random.choice(['!', '@', '$', '%', '^', '&', '*', '|', '-', '_', '+']))
+        return App.Xxhash.xxh128_hexdigest(glue.join(seed))
     
-    # def __repr__(self) -> str:
-    #     return f'<<SENTINEL[{self.hash}]>>'
+    def __repr__(self) -> str:
+        return f'<<SENTINEL[{self.hash}]>>'
     
-    # def __str__(self) -> str:
-    #     return self.hash
+    def __str__(self) -> str:
+        return self.hash
 ### END: Sentinel
 
 ### BEGIN: Conf
