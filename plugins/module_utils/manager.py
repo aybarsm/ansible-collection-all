@@ -1,10 +1,12 @@
 ### BEGIN: Imports
 import typing as t
+import types as te
 import abc, pydash
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible_collections.aybarsm.all.plugins.module_utils.support.fluent import Fluent
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str, Utils, Sentinel
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -59,11 +61,11 @@ class Manager(abc.ABC):
         schema = self._get_operation_validation_schema(args, vars, module)
         
         args = Utils.to_primitive(args)
-        if Utils.filled(schema):
-            v = Validator(schema, allow_unknown = True)
-            if v.validate(args) != True:
-                raise ValueError(v.error_message())
-            args = v.normalized(args)
+        # if Utils.filled(schema):
+        #     v = Validator(schema, allow_unknown = True)
+        #     if v.validate(args) != True:
+        #         raise ValueError(v.error_message())
+        #     args = v.normalized(args)
 
         args = dict(args)
         if not 'config' in args:
@@ -82,7 +84,7 @@ class Manager(abc.ABC):
         if self.meta.has('role.name'):
             return
 
-        role = App.Utils.Object.primary_child(self, Manager)
+        role = Utils.object_primary_child(self, Manager)
         if isinstance(role, bool):
             return
         
@@ -118,7 +120,7 @@ class Manager(abc.ABC):
                 raise ValueError(f'Invalid var config type [{type_}]')
             
             for name, cfg in vars.items(): #type: ignore[assignment]
-                name = App.Str.chop_start(name, role_name).strip('_')
+                name = Str.chop_start(name, role_name).strip('_')
                 exclude = set(Utils.to_enumeratable(cfg.get('exclude', [])))
                 results = {}
                 
@@ -130,7 +132,7 @@ class Manager(abc.ABC):
                     
                     val = self.host_var_default(host, var_name, Sentinel.UNSET)
                     Utils.raise_if(
-                        App.Validate.Data.broken_repr(val),
+                        Utils.is_broken_repr(val),
                         f'The [{var_name}] could not be resolved: {val}'
                     )
 
@@ -175,7 +177,7 @@ class Manager(abc.ABC):
 
         if suffix == 'cli':
             value = Utils.to_text(value, strip_quotes=True)
-            value = App.Convert.To.json_safe(value) if type_ != 'bool' else value
+            value = Utils.to_jsonable(value) if type_ != 'bool' else value
         
         if type_ == 'bool':
             return True if Utils.truthy(value) else (False if Utils.falsy(value) else None)
@@ -193,23 +195,23 @@ class Manager(abc.ABC):
         combine_kwargs = cfg.get('combine', {})
         combine_kwargs['reverse'] = True
 
-        return  App.Data.combine(*results.values(), **combine_kwargs)
+        return  Utils.data_combine(*results.values(), **combine_kwargs)
     
     def _resolve_bool_var(
         self, 
         results: dict[str, t.Any], 
     ) -> t.Optional[bool]:
-        return App.Data.find(results.values(), lambda item: item in [True, False])
+        return pydash.find(results.values(), lambda item: item in [True, False]) #type: ignore[assignment]
     
     def _resolve_list_var(
         self, 
         cfg: dict[str, t.Any], 
         results: dict[str, t.Any], 
     ) -> t.Optional[list[t.Any]]:
-        ret = App.Data.flatten(results.values(), 1)
+        ret = pydash.flatten_depth(results.values(), 1)
 
-        if truthy(cfg.get('unique', None)):
-            ret = App.Data.uniq(ret)
+        if Utils.truthy(cfg.get('unique', None)):
+            ret = pydash.uniq(ret)
         
         return ret
     
@@ -224,7 +226,6 @@ class Manager(abc.ABC):
         combine_by: list[str] = Utils.to_enumeratable(cfg.get('combine_by', []))
         combine_kwargs = dict(cfg.get('combine', {}))
         combine_kwargs['reverse'] = True
-        no_dot = cfg.pop('no_dot', None) == True
 
         ret = pydash.reject(
             ret, 
@@ -235,18 +236,18 @@ class Manager(abc.ABC):
             return None
 
         if len(unique_by) > 0:
-            ret = pydash.uniq_by(ret, unique_by)
+            ret = Utils.data_uniq_by(ret, unique_by)
 
         if len(combine_by) > 0:
-            ret = App.Data.combine_by(ret, combine_by, no_dot, **combine_kwargs)
+            ret = Utils.data_combine_by(ret, combine_by, **combine_kwargs)
         
         return ret
 
     def get_result(self):
-        if self.op() != '' and App.Validate.Data.has_method(self, self.op()):
+        if self.op() != '' and Utils.has_method(self, self.op()):
             getattr(self, self.op())()
 
-        return {'result': App.Convert.To.Ansible.storage(self.ret.all())}
+        return {'result': Utils.to_ansible_storage(self.ret.all())}
     
     def _templar(self):
         if not self.modules.has_module:
@@ -255,13 +256,13 @@ class Manager(abc.ABC):
         return self.modules.get()._templar
     
     def _template(self, data: t.Any, /, **kwargs)-> t.Any:
-        if App.Validate.Data.blank(data):
+        if Utils.blank(data):
             return data
         
         # templar = self.modules.get()._templar
         # templar.available_variables = self.vars.all()
         
-        return App.Convert.From.template(self._templar(), data, **kwargs)
+        return Utils.from_ansible_template(self._templar(), data, **kwargs)
     
     def _evaluate_expression(self, expression: str, /, **kwargs) -> t.Any:
         if not self.modules.has_module:
@@ -269,8 +270,8 @@ class Manager(abc.ABC):
         
         expression = expression.strip().strip('{').strip('}').strip()
         
-        if not App.Validate.Ansible.trusted_template(expression):
-                expression = App.Convert.To.Ansible.trusted_template(expression)
+        if not Utils.is_ansible_trusted_template(expression):
+                expression = Utils.to_ansible_trusted_template(expression)
             
         return App.Caller.call(self._templar().evaluate_expression, {'args': [expression], 'kwargs': kwargs}) #type: ignore[assignment]
 
@@ -284,16 +285,16 @@ class Manager(abc.ABC):
         inventory = list(self.vars.get('groups.all', []))
         
         if kwargs.pop('remote', False) == True:
-            inventory = App.Data.difference(inventory, ['vars'])
+            inventory = pydash.difference(inventory, ['vars'])
 
         return inventory
 
     def host_vars(self, host: str = '', key: str = '', default: t.Any = None) -> t.Any:
         host = self.host() if host.strip() == '' else host
-        return self.vars.get(data_path('hostvars', host, key), default)
+        return self.vars.get(Utils.data_path('hostvars', host, key), default)
     
     def host_ansible_facts(self, host: str, key: str, default: t.Any = None) -> t.Any:
-        return self.vars.get(data_path('hostvars', host, 'ansible_facts', key), default)
+        return self.vars.get(Utils.data_path('hostvars', host, 'ansible_facts', key), default)
 
     def domain(self, host: str = '')-> str:
         if host.strip() == '':
@@ -302,8 +303,8 @@ class Manager(abc.ABC):
         return self.host_var_default(host, '_domain', 'blrm')
     
     def host_var_default(self, host: str, key: str, default: t.Any = None) -> t.Any:
-        key = data_path(key)
-        host_var_key = data_path('hostvars', host, key)
+        key = Utils.data_path(key)
+        host_var_key = Utils.data_path('hostvars', host, key)
         if self.vars.has(host_var_key):
             return self.vars.get(host_var_key)
         else:
@@ -314,15 +315,15 @@ class Manager(abc.ABC):
 
         if ensure:
             role_name = self.meta.get('role.name', '')
-            raise_if(
-                blank(role_name),
+            Utils.raise_if(
+                Utils.blank(role_name),
                 'Could not resolve role name for ensured tags'
             )
         
-        for tag in App.Convert.To.enumeratable(tags):
+        for tag in Utils.to_enumeratable(tags):
             tag = str(tag).strip().strip(':').strip()
-            full = App.Str.start(tag, f'{role_name}::')
-            short = App.Str.chop_start(full, f'{role_name}::')
+            full = Str.start(tag, f'{role_name}::')
+            short = Str.chop_start(full, f'{role_name}::')
             ret.extend([full, short])
         
         return set(ret)
@@ -377,7 +378,7 @@ class Manager(abc.ABC):
         args: t.Mapping[str, t.Any] = {}, 
         vars: t.Mapping[str, t.Any] = {},
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None
-    ) -> te.Self:        
+    ) -> te.Self: #type: ignore[asssignment]
         return cls(args, vars, module)
 
     @abc.abstractmethod

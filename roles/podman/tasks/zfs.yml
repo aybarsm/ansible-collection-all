@@ -1,0 +1,105 @@
+---
+- name: Populate Getent Facts When Missing
+  ansible.builtin.getent:
+    database: passwd
+  vars:
+    getent_fact: "getent_{{ (podman__zfs.getent_database | default('passwd')) }}"
+  register: podman__exec_zfs_getent
+  when:
+    - podman__zfs.users | default([]) | length > 0
+    - ansible_facts[getent_fact] is undefined
+  tags: always
+
+# - name: Set User Facts
+#   ansible.builtin.setfact:
+#     __podman__zfs_users: 
+#   vars:
+#     getent_fact: "getent_{{ (podman__zfs.getent_database | default('passwd')) }}"
+#     zfs_users: "{{ ansible_facts[getent_fact] | dict2items | selectattr('key', 'in', podman__zfs.users) }}"
+#   register: podman__exec_zfs_set_user_facts
+#   when: podman__zfs.users | default([]) | length > 0
+#   tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      zfs_users: "{{ zfs_users }}"
+      # getent: "{{ ansible_facts[getent_fact] }}"
+      # facts: "{{ ansible_facts }}"
+      # fact_keys: "{{ ansible_facts | dict2items | map(attribute='key') | sort }}"
+      # getent: "{{ podman__exec_zfs_getent }}"
+      # users: "{{ ansible_facts ['user_uid'] }}"
+      # target_user: "{{ item }}"
+      # target_user_uid: "{{ lookup('ansible.builtin.user', item).uid }}"
+  # loop: "{{ podman__zfs.users | default([]) }}"
+  vars:
+    getent_fact: "getent_{{ (podman__zfs.getent_database | default('passwd')) }}"
+    zfs_users: "{{ ansible_facts[getent_fact] | dict2items | selectattr('key', 'in', podman__zfs.users) }}"
+  tags: always
+
+# - name: Configure ZFS Storage for Podman
+#   tags: always
+#   when: podman__zfs.users | default([]) | length > 0
+#   block:
+#     - name: Configure ZFS Zone Dataset
+#       become: true
+#       community.general.zfs:
+#         name: "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}"
+#         state: present
+#         extra_zfs_properties: "{{ podman__zfs.zone.config | default({}) | combine({'mountpoint': 'none', 'zoned': 'on'}) }}"
+#       register: podman__exec_zfs_zone
+      
+#     - name: Configure ZFS Zoned User Dataset
+#       become: true
+#       community.general.zfs:
+#         name: "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ item }}/{{ podman__zfs.dataset.name }}"
+#         state: present
+#         extra_zfs_properties: "{{ podman__zfs.dataset.config | default({}) | combine({'mountpoint': 'none'}) }}"
+#       loop: "{{ podman__zfs.users }}"
+#       register: podman__exec_zfs_datasets
+
+#     - name: Configure ZFS Zoned User Dataset Permissions
+#       become: true
+#       community.general.zfs_delegate_admin:
+#         name: "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ item }}/{{ podman__zfs.dataset.name }}"
+#         state: present
+#         permissions: "{{ ((podman__zfs.dataset.permissions | default([])) + ['create', 'destroy', 'mount', 'snapshot']) | unique }}"
+#         users: "{{ item }}"
+#       loop: "{{ podman__zfs.users }}"
+#       register: podman__exec_zfs_dataset_permissions
+
+# - name: Ensure Lingering is Enabled for Podman Users
+#   become: true
+#   ansible.builtin.command:
+#     cmd: "loginctl enable-linger {{ item }}"
+#     creates: "/var/lib/systemd/linger/{{ item }}"
+#   loop: "{{ podman__zfs.users | default([]) }}"
+#   register: podman__exec_zfs_linger
+#   changed_when: podman__exec_zfs_linger.rc == 0
+#   when: podman__zfs.users | default([]) | length > 0
+#   tags: always
+
+# - name: Populate User Facts
+#   ansible.builtin.setup:
+#     gather_subset: ['!all', 'user']
+#     # filter: ansible_facts.users
+
+# - name: Configure Podman Service
+#   tags: always
+#   when: podman__zfs.users | default([]) | length > 0
+#   block:
+
+
+
+# - name: Configure Podman Systemd Service for Users
+#   ansible.builtin.systemd_service:
+#     name: podman
+#     enabled: true
+#     scope: user
+#     state: started
+#   environment:
+#     XDG_RUNTIME_DIR: "/run/user/{{ target_user_uid }}"
+#   loop: "{{ podman__zfs.users | default([]) }}"
+#   register: podman__exec_zfs_podman_service
+#   when: podman__zfs.users | default([]) | length > 0
+#   tags: always
