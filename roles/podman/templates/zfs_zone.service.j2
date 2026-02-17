@@ -1,0 +1,13 @@
+[Unit]
+Description=Podman ZFS Zone Service
+Requires=podman.service
+After=podman.socket
+Before=podman.service
+
+[Service]
+Type=oneshot
+ExecStart=bash -c " while ! pgrep catatonit ; do sleep 1 ; done ; /usr/bin/sudo {{ podman__zfs_bin }} zone /proc/$(</run/user/$(id -u)/libpod/tmp/pause.pid)/ns/user {{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target

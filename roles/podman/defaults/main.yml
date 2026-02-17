@@ -35,3 +35,6 @@ podman__system_connection: []
 podman__tag: []
 podman__volume_info: []
 podman__volume: []
+
+podman__zfs:
+  users: []

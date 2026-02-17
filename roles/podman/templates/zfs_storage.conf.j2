@@ -1,0 +1,6 @@
+[storage]
+driver = "zfs"
+
+[storage.options.zfs]
+fsname = "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
+mountopt = "nodev"
