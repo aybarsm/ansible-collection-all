@@ -6,7 +6,7 @@ Before=podman.service
 
 [Service]
 Type=oneshot
-ExecStart=bash -c " while ! pgrep catatonit ; do sleep 1 ; done ; /usr/bin/sudo {{ podman__zfs_bin }} zone /proc/$(</run/user/$(id -u)/libpod/tmp/pause.pid)/ns/user {{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
+ExecStart=bash -c " while ! pgrep catatonit ; do sleep 1 ; done ; /usr/bin/sudo {{ __podman__zfs.bin }} zone /proc/$(</run/user/$(id -u)/libpod/tmp/pause.pid)/ns/user {{ __podman__zfs.users[__podman__zfs_user].dataset }}"
 RemainAfterExit=yes
 
 [Install]

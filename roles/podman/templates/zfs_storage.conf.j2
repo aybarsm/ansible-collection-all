@@ -2,5 +2,5 @@
 driver = "zfs"
 
 [storage.options.zfs]
-fsname = "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
+fsname = "{{ __podman__zfs.users[__podman__zfs_user].dataset }}"
 mountopt = "nodev"

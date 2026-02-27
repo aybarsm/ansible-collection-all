@@ -1,3 +1,3 @@
-{% for user in podman__zfs_users.listed | map(attribute='user') %}
-{{ user }} ALL=(ALL:ALL) NOPASSWD: {{ podman__zfs_bin }} zone /proc/*/ns/user {{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ user }}/{{ podman__zfs.dataset.name }}
+{% for podman__zfs_user in __podman__zfs.user.names %}
+{{ podman__zfs_user }} ALL=(ALL:ALL) NOPASSWD: {{ __podman__zfs.bin }} zone /proc/*/ns/user {{ __podman__zfs.users[podman__zfs_user].dataset }}
 {% endfor %}

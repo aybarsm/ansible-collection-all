@@ -20,7 +20,7 @@
 
 - name: Set Podman ZFS Facts
   ansible.builtin.set_fact:
-    __podman__zfs: "{{ config_0 | combine(*merge_configs, recursive=true) }}"
+    __podman__zfs: "{{ config_0 | combine(config_1, config_2, config_3, recursive=true) }}"
   vars:
     config_0:
       users: "{{ ansible_facts['getent_' + (podman__zfs.getent_database | default('passwd'))] | aybarsm.all.from_getent(users=podman__zfs.users, only=['uid', 'gid', 'home']) }}"
@@ -32,212 +32,347 @@
         config: "{{ podman__zfs.zone.config | default({}) | combine({'mountpoint': 'none', 'zoned': 'on'}) }}"
         service:
           name: "{{ podman__zfs.zone.service.name | default('podman_zfs_zone.service', true) }}"
-          template: "{{ podman__zfs.zone.service.template | default('zfs_zone.service.j2') }}"
+          template: "{{ podman__zfs.zone.service.template | default('zfs_zone.service.j2', true) }}"
       dataset:
         name: "{{ podman__zfs.dataset.name }}"
+        config: "{{ podman__zfs.dataset.config | default({}) | combine({'mountpoint': 'none'}) }}"
         permissions: "{{ ((podman__zfs.dataset.permissions | default([])) + ['create', 'destroy', 'mount', 'snapshot']) | unique }}"
       sudoers:
         path: "{{ podman__config.sudoers.path | default((podman__zfs.sudoers.path | default('/etc/sudoers.d/podman', true)), true) }}"
-        template: "{{ podman__config.sudoers.template | default((podman__zfs.sudoers.template | default('zfs_zone.service.j2', true)), true) }}"
+        template: "{{ podman__config.sudoers.template | default((podman__zfs.sudoers.template | default('zfs_sudoers.j2', true)), true) }}"
+      storage:
+        template: "{{ podman__zfs.storage.template | default('zfs_storage.conf.j2', true) }}"
+    users_as_items: "{{ config_0.users | dict2items }}"
     config_1:
+      user:
+        names: "{{ users_as_items | map(attribute='key') }}"
+        uids: "{{ users_as_items | map(attribute='value.uid') }}"
+        gids: "{{ users_as_items | map(attribute='value.gid') }}"
+        paths:
+          home: "{{ users_as_items | map(attribute='value.home') }}"
       zone:
         fqn: "{{ config_0.pool.name }}/{{ config_0.zone.name }}"
-    merge_configs:
-      - "{{ config_1 }}"
-  register: podman__exec_zfs_set_user_facts
+    config_2:
+      user:
+        fqns: "{{ [config_1.zone.fqn + '/'] | product(config_1.user.names) | map('join') | product(['/' + config_0.dataset.name]) | map('join') }}"
+        paths:
+          local:
+            systemd: "{{ config_1.user.paths.home | product(['.local/share/systemd/user']) | map('path_join') }}"
+          config:
+            systemd: "{{ config_1.user.paths.home | product(['.config/systemd/user/default.target.wants']) | map('path_join') }}"
+            containers: "{{ config_1.user.paths.home | product(['.config/containers']) | map('path_join') }}"
+    config_3:
+      users: "{{ dict(config_1.user.names | 
+        zip({
+          'dataset': config_2.user.fqns,
+          'paths.local.systemd': config_2.user.paths.local.systemd,
+          'paths.config.systemd': config_2.user.paths.config.systemd,
+          'paths.config.containers': config_2.user.paths.config.containers,
+          'paths.podman.zfs.zone_service': (config_2.user.paths.config.systemd | product([config_0.zone.service.name]) | map('path_join')),
+          'paths.podman.storage.config': (config_2.user.paths.config.containers | product(['storage.conf']) | map('path_join')),
+        } | aybarsm.all.to_lofs)) }}"
+  register: podman__exec_zfs_set_facts
   when: podman__zfs.users | default([]) | length > 0
   tags: always
 
 - name: Configure ZFS for Podman
   tags: always
-  when: podman__zfs_users.listed | length > 0
+  when: __podman__zfs.user.names | default([]) | length > 0
   become: true
   block:
-    - name: Configure ZFS Zone Dataset
-      community.general.zfs:
-        name: "{{ __podman__zfs.zone.fqn }}"
-        state: present
-        extra_zfs_properties: "{{ __podman__zfs.zone.config }}"
-      register: podman__exec_zfs_zone
+    # - name: Create ZFS Zone Dataset
+    #   community.general.zfs:
+    #     name: "{{ __podman__zfs.zone.fqn }}"
+    #     state: present
+    #     extra_zfs_properties: "{{ __podman__zfs.zone.config }}"
+    #   register: podman__exec_zfs_zone
       
-    - name: Configure ZFS Zoned User Dataset
-      community.general.zfs:
-        name: "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
-        state: present
-        extra_zfs_properties: "{{ podman__zfs.dataset.config | default({}) | combine({'mountpoint': 'none'}) }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      register: podman__exec_zfs_datasets
+    # - name: Configure ZFS Zoned User Dataset
+    #   community.general.zfs:
+    #     name: "{{ __podman__zfs.users[__podman__zfs_user].dataset }}"
+    #     state: present
+    #     extra_zfs_properties: "{{ __podman__zfs.dataset.config }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_datasets
 
-    - name: Configure ZFS Zoned User Dataset Permissions
-      community.general.zfs_delegate_admin:
-        name: "{{ podman__zfs.pool }}/{{ podman__zfs.zone.name }}/{{ podman__zfs_user }}/{{ podman__zfs.dataset.name }}"
-        permissions: "{{ ((podman__zfs.dataset.permissions | default([])) + ['create', 'destroy', 'mount', 'snapshot']) | unique }}"
-        users: "{{ item }}"
-        state: present
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      register: podman__exec_zfs_dataset_permissions
+    # - name: Configure ZFS Zoned User Dataset Permissions
+    #   community.general.zfs_delegate_admin:
+    #     name: "{{ __podman__zfs.users[__podman__zfs_user].dataset }}"
+    #     permissions: "{{ __podman__zfs.dataset.permissions }}"
+    #     users: "{{ __podman__zfs_user }}"
+    #     state: present
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_dataset_permissions
     
-    - name: Enable Loginctl Lingering for Podman Users
-      ansible.builtin.command:
-        cmd: "loginctl enable-linger {{ podman__zfs_user }}"
-        creates: "/var/lib/systemd/linger/{{ podman__zfs_user }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      register: podman__exec_zfs_linger
-      changed_when: podman__exec_zfs_linger.rc == 0
-      when: podman__zfs_users.listed | length > 0
+    # - name: Enable Loginctl Lingering for Podman Users
+    #   ansible.builtin.command:
+    #     cmd: "loginctl enable-linger {{ __podman__zfs_user }}"
+    #     creates: "/var/lib/systemd/linger/{{ __podman__zfs_user }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_linger
+    #   changed_when: not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none
+    #   failed_when: podman__exec_zfs_linger.rc != 0 and not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none
     
-    - name: Ensure Users Have Sudo Access for ZFS Zone
-      become: true
-      ansible.builtin.blockinfile:
-        path: "{{ path_sudoers }}"
-        insertafter: EOF
-        marker: "# {mark} Podman User ZFS Zone Access (Managed by Ansible)"
-        validate: /usr/sbin/visudo -cf %s
-        mode: '0440'
-        owner: root
-        group: root
-        state: present
-        create: true
-        block: "{{ lookup('template', path_template) }}"
-      vars:
-        path_sudoers: "{{ podman__zfs.sudoers.path | default('/etc/sudoers.d/podman') }}"
-        path_template: "{{ podman__zfs.sudoers.template | default('templates/zfs_sudoers.j2') }}"
-      register: podman__exec_zfs_sudoers
-    
-    - name: Ensure Users Have Sudo Access for ZFS Zone
-      ansible.builtin.blockinfile:
-        path: "{{ path_sudoers }}"
-        insertafter: EOF
-        marker: "# {mark} Podman User ZFS Zone Access (Managed by Ansible)"
-        validate: /usr/sbin/visudo -cf %s
-        mode: '0440'
-        owner: root
-        group: root
-        state: present
-        create: true
-        block: "{{ lookup('template', path_template) }}"
-      vars:
-        path_sudoers: "{{ podman__zfs.sudoers.path | default('/etc/sudoers.d/podman') }}"
-        path_template: "{{ podman__zfs.sudoers.template | default('templates/zfs_sudoers.j2') }}"
-      register: podman__exec_zfs_sudoers
+    # - name: Ensure Users Have Sudo Access for ZFS Zone
+    #   ansible.builtin.blockinfile:
+    #     path: "{{ __podman__zfs.sudoers.path }}"
+    #     insertafter: EOF
+    #     marker: "# {mark} Podman User ZFS Zone Access (Managed by Ansible)"
+    #     validate: /usr/sbin/visudo -cf %s
+    #     mode: '0440'
+    #     owner: root
+    #     group: root
+    #     state: present
+    #     create: true
+    #     block: "{{ lookup('template', __podman__zfs.sudoers.template) }}"
+    #   register: podman__exec_zfs_sudoers
 
-    - name: Ensure User Systemd Directory Exists
-      ansible.builtin.file:
-        path: "{{ [podman__zfs_users.user[podman__zfs_user]['home'], '.local/share/systemd/user'] | path_join }}"
-        recurse: true
-        state: directory
-        mode: '0744'
-        owner: "{{ podman__zfs_users.user[podman__zfs_user]['uid'] }}"
-        group: "{{ podman__zfs_users.user[podman__zfs_user]['gid'] }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      register: podman__exec_zfs_user_systemd_dir
+    # - name: Ensure User Local Systemd Directory Exists
+    #   ansible.builtin.file:
+    #     path: "{{ __podman__zfs.users[__podman__zfs_user].paths.local.systemd }}"
+    #     recurse: true
+    #     state: directory
+    #     mode: '0744'
+    #     owner: "{{ __podman__zfs.users[__podman__zfs_user].uid }}"
+    #     group: "{{ __podman__zfs.users[__podman__zfs_user].gid }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_user_local_systemd_dir
+    
+    # - name: Ensure User Config Systemd Directory Exists
+    #   ansible.builtin.file:
+    #     path: "{{ __podman__zfs.users[__podman__zfs_user].paths.config.systemd }}"
+    #     recurse: true
+    #     state: directory
+    #     mode: '0744'
+    #     owner: "{{ __podman__zfs.users[__podman__zfs_user].uid }}"
+    #     group: "{{ __podman__zfs.users[__podman__zfs_user].gid }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_user_config_systemd_dir
+    
+    # - name: Ensure User Config Containers Directory Exists
+    #   ansible.builtin.file:
+    #     path: "{{ __podman__zfs.users[__podman__zfs_user].paths.config.containers }}"
+    #     recurse: true
+    #     state: directory
+    #     mode: '0744'
+    #     owner: "{{ __podman__zfs.users[__podman__zfs_user].uid }}"
+    #     group: "{{ __podman__zfs.users[__podman__zfs_user].gid }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   register: podman__exec_zfs_user_config_containers_dir
     
     - name: Deploy Podman Local User ZFS Zone Service
       ansible.builtin.template:
-        dest: "{{ [podman__zfs_users.user[podman__zfs_user]['home'], '.local/share/systemd/user', podman__zfs_zone_service_name] | path_join }}"
-        src: "{{ path_template }}"
+        dest: "{{ __podman__zfs.users[__podman__zfs_user].paths.podman.zfs.zone_service }}"
+        src: "{{ __podman__zfs.zone.service.template }}"
         mode: '0744'
-        owner: "{{ podman__zfs_users.user[podman__zfs_user]['uid'] }}"
-        group: "{{ podman__zfs_users.user[podman__zfs_user]['gid'] }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+        owner: "{{ __podman__zfs.users[__podman__zfs_user].uid }}"
+        group: "{{ __podman__zfs.users[__podman__zfs_user].gid }}"
+      loop: "{{ __podman__zfs.user.names }}"
       loop_control:
-        loop_var: podman__zfs_user
-      vars:
-        service_name: "{{ podman__zfs.zone.service.name | default('podman_zfs_zone.service') }}"
-        path_template: "{{ podman__zfs.zone.service.template | default('zfs_zone.service.j2') }}"
+        loop_var: __podman__zfs_user
       register: podman__exec_zfs_zone_service
-
-    - name: Ensure User Config Containers Directory Exists
-      ansible.builtin.file:
-        path: "{{ [podman__zfs_users.user[podman__zfs_user]['home'], '.config/containers'] | path_join }}"
-        recurse: true
-        state: directory
-        mode: '0755'
-        owner: "{{ podman__zfs_users.user[podman__zfs_user]['uid'] }}"
-        group: "{{ podman__zfs_users.user[podman__zfs_user]['gid'] }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      register: podman__exec_zfs_user_config_containers_dir
     
     - name: Deploy Podman Local User Storage Config
       ansible.builtin.template:
-        dest: "{{ [podman__zfs_users.user[podman__zfs_user]['home'], '.config/containers/storage.conf'] | path_join }}"
-        src: "{{ podman__zfs_zone_service_template }}"
+        dest: "{{ __podman__zfs.users[__podman__zfs_user].paths.podman.storage.config }}"
+        src: "{{ __podman__zfs.storage.template }}"
         mode: '0755'
-        owner: "{{ podman__zfs_users.user[podman__zfs_user]['uid'] }}"
-        group: "{{ podman__zfs_users.user[podman__zfs_user]['gid'] }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+        owner: "{{ __podman__zfs.users[__podman__zfs_user].uid }}"
+        group: "{{ __podman__zfs.users[__podman__zfs_user].gid }}"
+      loop: "{{ __podman__zfs.user.names }}"
       loop_control:
-        loop_var: podman__zfs_user
+        loop_var: __podman__zfs_user
       register: podman__exec_zfs_storage_config
     
-    - name: Reload User Systemd When Changed
+    - name: Update Podman ZFS Facts For Changes
+      ansible.builtin.set_fact:
+        __podman__zfs: "{{ __podman__zfs | combine({'_meta': {'changes': {'zone_service': zone_service_changed_users, 'storage_conf': storage_config_changed_users}}}, recursive=true) }}"
+      vars:
+        zone_service_changed_users: "{{ podman__exec_zfs_zone_service.results | selectattr('changed', 'eq', true) | map(attribute='__podman__zfs_user') }}"        
+        storage_config_changed_users: "{{ podman__exec_zfs_storage_config.results | selectattr('changed', 'eq', true) | map(attribute='__podman__zfs_user') }}"
+        # config_0: "{{ {'key': zone_service_changed_users} | aybarsm.all.to_lofs({'value': {'_meta': {'changes': {'zone_service': true}}}}) }}"
+        # config_1: "{{ {'key': storage_config_changed_users} | aybarsm.all.to_lofs({'value': {'_meta': {'changes': {'storage_conf': true}}}}) }}"
+        # config: "{{ (config_0 | items2dict) | combine((config_1 | items2dict), recursive=true) }}"
+      register: podman__exec_zfs_update_facts
+    
+    - name: Debuggg
+      ansible.builtin.debug:
+        msg:
+          # __podman__zfs: "{{ __podman__zfs }}"
+          __podman__zfs._meta.changes.zone_service: "{{ __podman__zfs._meta.changes.zone_service }}"
+    
+    - name: Reload User Systemd When Zone Service Changed
       # noqa: command-instead-of-module
       ansible.builtin.shell:
-        cmd: "systemctl --machine={{ podman__zfs_user }}@.host --user daemon-reexec; systemctl --machine={{ podman__zfs_user }}@.host --user daemon-reexec"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+        cmd: "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reexec; systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reload"
+      loop: "{{ __podman__zfs._meta.changes.zone_service }}"
       loop_control:
-        loop_var: podman__zfs_user
-      changed_when: podman__exec_zfs_reload_systemd.rc == 0
-      vars:
-        services_changes: "{{ podman__exec_zfs_zone_service.results | selectattr('changed', 'eq', true) }}"
-        users_changed: "{{ services_changes | map(attribute='podman__zfs_user') }}"
-      when: item in users_changed
+        loop_var: __podman__zfs_user
+      # when: __podman__zfs._meta.changes.zone_service | default([]) | length > 0
       register: podman__exec_zfs_reload_systemd
+      changed_when: not podman__exec_zfs_reload_systemd.skipped
+
+    # - name: Debuggg
+    #   ansible.builtin.debug:
+    #     msg:
+    #       __podman__zfs: "{{ __podman__zfs }}"
+          # zone_service_changed_users: "{{ zone_service_changed_users }}"
+          # storage_config_changed_users: "{{ storage_config_changed_users }}"
+          # config_0: "{{ config_0 }}"
+          # config_1: "{{ config_1 }}"
+          # config: "{{ (config_0 | items2dict) | combine((config_1 | items2dict), recursive = true) }}"
+          # __podman__zfs_user: "{{ __podman__zfs_user }}"
+          # zone_service_changed: "{{ zone_service_changed }}"
+          # storage_config_changed: "{{ storage_config_changed }}"
+          # __commands: "{{ __commands }}"
+      # loop: "{{ __podman__zfs.user.names }}"
+      # loop_control:
+      #   loop_var: __podman__zfs_user
+      # vars:
+      #   zone_service_changed_users: "{{ podman__exec_zfs_zone_service.results | selectattr('changed', 'eq', true) | map(attribute='__podman__zfs_user') }}"        
+      #   storage_config_changed_users: "{{ podman__exec_zfs_storage_config.results | selectattr('changed', 'eq', true) | map(attribute='__podman__zfs_user') }}"
+      #   config_0: "{{ {'key': zone_service_changed_users} | aybarsm.all.to_lofs({'value': {'_meta': {'changes': {'zone_service': true}}}}) }}"
+      #   config_1: "{{ {'key': storage_config_changed_users} | aybarsm.all.to_lofs({'value': {'_meta': {'changes': {'storage_conf': true}}}}) }}"
+
+      #   zone_service_changed: "{{ podman__exec_zfs_zone_service.results | selectattr('__podman__zfs_user', 'eq', __podman__zfs_user) | selectattr('changed', 'eq', true) | length > 0 }}"
+      #   storage_config_changed: "{{ podman__exec_zfs_storage_config.results | selectattr('__podman__zfs_user', 'eq', __podman__zfs_user) | selectattr('changed', 'eq', true) | length > 0 }}"
+      #   __commands:
+      #     - cond: "{{ zone_service_changed }}"
+      #       val:
+      #         - "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reexec"
+      #         - "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reload"
+      #         - "systemctl --machine={{ __podman__zfs_user }}@.host --user enable {{ __podman__zfs.zone.service.name }}"
+      #     - cond: "{{ zone_service_changed or storage_config_changed }}"
+      #       val:
+      #         - "systemctl --machine={{ __podman__zfs_user }}@.host --user stop podman.service"
+      #         - "systemctl --machine={{ __podman__zfs_user }}@.host --user stop podman.socket"
+      # when: zone_service_changed or storage_config_changed
     
-    - name: Enable Local User ZFS Zone Service
-      # noqa: command-instead-of-module
-      ansible.builtin.command:
-        cmd: "systemctl --machine={{ podman__zfs_user }}@.host --user enable --now {{ service_name }}"
-        creates: "{{ [podman__zfs_users.user[podman__zfs_user]['home'], '.config/systemd/user/default.target.wants', service_name] | path_join }}"
-      loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
-      loop_control:
-        loop_var: podman__zfs_user
-      changed_when: podman__exec_zfs_enable_zone_service.rc == 0
-      vars:
-        service_name: "{{ podman__zfs.zone.service.name | default('podman_zfs_zone.service') }}"
-      when: item in users_changed
-      register: podman__exec_zfs_enable_zone_service
+    # - name: Reload User Systemd When Changed
+    #   # noqa: command-instead-of-module
+    #   ansible.builtin.shell:
+    #     cmd: "{{ commands | join('; ') }}"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   vars:
+    #     zone_service_changed: "{{ podman__exec_zfs_zone_service.results | selectattr('__podman__zfs_user', 'eq', __podman__zfs_user) | selectattr('changed', 'eq', true) | length > 0 }}"
+    #     storage_config_changed: "{{ podman__exec_zfs_storage_config.results | selectattr('__podman__zfs_user', 'eq', __podman__zfs_user) | selectattr('changed', 'eq', true) | length > 0 }}"
+    #     __commands:
+    #       - cond: "{{ zone_service_changed }}"
+    #         val:
+    #           - "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reexec"
+    #           - "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reload"
+    #           - "systemctl --machine={{ __podman__zfs_user }}@.host --user enable {{ __podman__zfs.zone.service.name }}"
+    #       - cond: "{{ zone_service_changed or storage_config_changed }}"
+    #         val:
+    #           - "systemctl --machine={{ __podman__zfs_user }}@.host --user stop podman.service"
+    #           - "systemctl --machine={{ __podman__zfs_user }}@.host --user stop podman.socket"
+          
+        
+    #   when: zone_service_changed or storage_config_changed
+    #   changed_when: not podman__exec_zfs_reload_systemd.start is none and not podman__exec_zfs_reload_systemd.end is none
+    #   failed_when: podman__exec_zfs_reload_systemd.rc != 0 and not podman__exec_zfs_reload_systemd.start is none and not podman__exec_zfs_reload_systemd.end is none
+    #   register: podman__exec_zfs_reload_systemd
+    
+    # - name: Reload User Systemd When Changed
+    #   # noqa: command-instead-of-module
+    #   ansible.builtin.shell:
+    #     cmd: "systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reexec; systemctl --machine={{ __podman__zfs_user }}@.host --user daemon-reexec"
+    #   loop: "{{ __podman__zfs.user.names }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   changed_when: podman__exec_zfs_reload_systemd.rc == 0
+    #   vars:
+    #     services_changes: "{{ podman__exec_zfs_zone_service.results | selectattr('changed', 'eq', true) }}"
+    #     users_changed: "{{ services_changes | map(attribute='__podman__zfs_user') }}"
+    #   when: item in users_changed
+    #   register: podman__exec_zfs_reload_systemd
+    #   changed_when: not podman__exec_zfs_reload_systemd.start is none and not podman__exec_zfs_reload_systemd.end is none
+    #   failed_when: podman__exec_zfs_reload_systemd.rc != 0 and not podman__exec_zfs_reload_systemd.start is none and not podman__exec_zfs_reload_systemd.end is none
+    
+    # - name: Enable Local User ZFS Zone Service
+    #   # noqa: command-instead-of-module
+    #   ansible.builtin.command:
+    #     cmd: "systemctl --machine={{ __podman__zfs_user }}@.host --user enable --now {{ service_name }}"
+    #     creates: "{{ [__podman__zfs_users.user[__podman__zfs_user]['home'], '.config/systemd/user/default.target.wants', service_name] | path_join }}"
+    #   loop: "{{ __podman__zfs_users.listed | map(attribute='user') }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   changed_when: podman__exec_zfs_enable_zone_service.rc == 0
+    #   vars:
+    #     service_name: "{{ podman__zfs.zone.service.name | default('podman_zfs_zone.service') }}"
+    #   when: item in users_changed
+    #   register: podman__exec_zfs_enable_zone_service
+
+    # - name: Enable Local User ZFS Zone Service
+    #   # noqa: command-instead-of-module
+    #   ansible.builtin.command:
+    #     cmd: "systemctl --machine={{ __podman__zfs_user }}@.host --user enable --now {{ service_name }}"
+    #     creates: "{{ [__podman__zfs_users.user[__podman__zfs_user]['home'], '.config/systemd/user/default.target.wants', service_name] | path_join }}"
+    #   loop: "{{ __podman__zfs_users.listed | map(attribute='user') }}"
+    #   loop_control:
+    #     loop_var: __podman__zfs_user
+    #   changed_when: podman__exec_zfs_enable_zone_service.rc == 0
+    #   vars:
+    #     service_name: "{{ podman__zfs.zone.service.name | default('podman_zfs_zone.service') }}"
+    #   when: item in users_changed
+    #   register: podman__exec_zfs_enable_zone_service
     
     # - name: Enable Podman Systemd Service for Users
     #   # noqa: command-instead-of-module
     #   ansible.builtin.command:
     #     cmd: "systemctl --machine={{ item }}@.host --user enable --now podman.service"
-    #     creates: "{{ [podman__zfs_users.user[item]['home'], '.config/systemd/user/default.target.wants/podman.service'] | path_join }}"
-    #   loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+    #     creates: "{{ [__podman__zfs_users.user[item]['home'], '.config/systemd/user/default.target.wants/podman.service'] | path_join }}"
+    #   loop: "{{ __podman__zfs_users.listed | map(attribute='user') }}"
     #   register: podman__exec_zfs_podman_service
     #   changed_when: podman__exec_zfs_podman_service.rc == 0
-    #   when: podman__zfs_users.listed | length > 0
+    #   when: __podman__zfs_users.listed | length > 0
     #   tags: always
-
+  
+  rescue:
+    - name: Block Rescue Debug
+      ansible.builtin.debug:
+        msg:
+          __podman__zfs: "{{ __podman__zfs }}"
+      tags: always
 
 # - name: Enable Podman Systemd Service for Users
 #   become: true
 #   ansible.builtin.command:
 #     cmd: "systemctl --machine={{ item }}@.host --user enable --now podman.service"
-#     creates: "{{ [podman__zfs_users.user[item]['home'], '.config/systemd/user/default.target.wants/podman.service'] | path_join }}"
-#   loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+#     creates: "{{ [__podman__zfs_users.user[item]['home'], '.config/systemd/user/default.target.wants/podman.service'] | path_join }}"
+#   loop: "{{ __podman__zfs_users.listed | map(attribute='user') }}"
 #   register: podman__exec_zfs_podman_service
 #   changed_when: podman__exec_zfs_podman_service.rc == 0
-#   when: podman__zfs_users.listed | length > 0
+#   when: __podman__zfs_users.listed | length > 0
 #   tags: always
 
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       __podman__zfs: "{{ __podman__zfs }}"
+#       podman__exec_zfs_zone_service: "{{ podman__exec_zfs_zone_service | default('NA') }}"
+#       podman__exec_zfs_storage_config: "{{ podman__exec_zfs_storage_config | default('NA')}}"
+#       # podman__exec_zfs_linger: "{{ podman__exec_zfs_linger }}"
+#       # __podman__zfs: "{{ __podman__zfs }}"
+#       # __podman__zfs_debug: "{{ __podman__zfs_debug }}"
 #       # podman__exec_zfs_zone_service: "{{ podman__exec_zfs_zone_service }}"
 #       # podman__exec_zfs_reload_systemd: "{{ podman__exec_zfs_reload_systemd }}"
 #       # podman__zfs_bin: "{{ podman__zfs_bin }}"
-#       # XDG_RUNTIME_DIR: "/run/user/{{ podman__zfs_users.user[item]['uid'] }}"
-#   # loop: "{{ podman__zfs_users.listed | map(attribute='user') }}"
+#       # XDG_RUNTIME_DIR: "/run/user/{{ __podman__zfs_users.user[item]['uid'] }}"
+#   # loop: "{{ __podman__zfs_users.listed | map(attribute='user') }}"
 #   tags: always
+
+  

@@ -1,3 +1,4 @@
+---
 - name: Run community.mysql.mysql_query Module
   become: "{{ item._module.become | default((mysql__become | default(omit, true)), true) }}"
   community.mysql.mysql_query:
