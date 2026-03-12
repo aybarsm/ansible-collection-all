@@ -1,1 +1,1 @@
-{{ podman__config.registries | default ({}) | aybarsm.utils.to_toml }}
+{{ __podman__registries_conf | aybarsm.all.to_toml }}

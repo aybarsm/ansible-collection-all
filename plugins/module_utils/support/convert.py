@@ -1,15 +1,27 @@
 ### BEGIN: Imports
 import typing as t
-import datetime
+import datetime, re
+from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
 class Convert:
     @staticmethod
-    def to_text(data: t.Any, **kwargs) -> str:
+    def to_text(data: t.Any, /, **kwargs) -> str:
         from ansible.module_utils.common.text.converters import to_text
-        return to_text(data, **kwargs)
+        strip = kwargs.pop('strip', False) == True
+        strip_quotes = kwargs.pop('strip_quotes', False) == True
+
+        ret = to_text(data, **kwargs)
+        
+        if strip:
+            ret = str(ret).strip()
+        
+        if strip_quotes:
+            ret = str(ret).strip().strip("'").strip().strip('"').strip()
+
+        return ret
     
     @staticmethod
     def to_bytes(data: t.Any, **kwargs) -> bytes:
@@ -19,24 +31,45 @@ class Convert:
     @staticmethod
     def from_getent(
         data: t.Mapping, 
-        users: t.Sequence[str] = [], 
+        select: t.Sequence[str] = [], 
         only: t.Sequence[str] = [],
+        src: t.Literal['user', 'group'] = 'user',
     ) -> dict:
         ret = {}
+        if src == 'user':
+            keys_ = ['pwd', 'uid', 'gid', 'gecos', 'home', 'shell']
+        else:
+            keys_ = ['scope', 'gid', 'members']
         
-        for user, ent in data.items():
-            if len(users) > 0 and not user in users:
+        for item, ent in data.items():
+            if len(select) > 0 and not item in select:
                 continue
             
-            ret[user] = {
-                'user': user,
+            ret[item] = {
+                'name': item,
+                '_has': {},
+                '_is': {},
             }
 
-            for idx, prop in enumerate(['pwd', 'uid', 'gid', 'gecos', 'home', 'shell']):
+            for idx, prop in enumerate(keys_):
                 if len(only) > 0 and not prop in only:
                     continue
+                if src == 'group' and prop == 'members':
+                    members = str(ent[idx])
+                    if members.strip() != '':
+                        ret[item][prop] = [member.strip() for member in members.split(',')]
+                    else:
+                        ret[item][prop] = []
+                else:
+                    ret[item][prop] = ent[idx]
                 
-                ret[user][prop] = ent[idx]
+                if prop == keys_[-1]:
+                    if src == 'user':
+                        ret[item]['_has']['home'] = None if not 'home' in ret[item] else ret[item]['home'] != '/nonexistent'
+                        ret[item]['_has']['shell'] = None if not 'shell' in ret[item] else ret[item]['shell'] != '/usr/sbin/nologin'
+                        ret[item]['_is']['system'] = None if not 'uid' in ret[item] else int(ret[item]['uid']) < 1000
+                    else:
+                        ret[item]['_is']['system'] = None if not 'gid' in ret[item] else int(ret[item]['gid']) < 1000
         
         return ret
 
@@ -94,17 +127,286 @@ class Convert:
                 return str(ts.strftime('%Y%m%d%H%M%SZ'))
             case _:
                 return ts
+    @staticmethod
+    def to_data_path_segments(*args: t.Union[str, int], **kwargs) -> list[str]:
+        include_blanks = kwargs.pop('blanks', False) == True
+        ret = []
+
+        for key in args:
+            key = re.sub(r'\.+', '.', str(key)).strip('.')
+            if include_blanks or key.strip() != '':
+                ret.append(key)
+        
+        return ret
 
     @staticmethod
-    def to_enumeratable(*data: t.Any) -> list:
+    def to_data_path(*args: t.Union[str, int], **kwargs) -> str:
+        return '.'.join(Convert.to_data_path_segments(*args, **kwargs))
+    
+    @staticmethod
+    def to_ansible_trusted_template(*args, **kwargs) -> t.Any:
+        from ansible.template import trust_as_template
+        return trust_as_template(*args, **kwargs)
+    
+    @staticmethod
+    def __template(
+        templar, 
+        data: t.Any, path: t.Sequence[str | int], 
+        omitted: list[str], 
+        /,
+        **kwargs
+    ) -> t.Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+        
+        if Validate.ansible_omitted(data):
+            path = Convert.to_data_path(*path)
+            omitted.append(path)
+            return data
+
+        if isinstance(data, str) and not Validate.ansible_trusted_template(data):
+            data = Convert.to_ansible_trusted_template(data)
+        
+        data = templar.template(data, **kwargs)
+        
+        if isinstance(data, t.Mapping):
+            return dict(data)
+        elif not isinstance(data, (str, bytes)) and isinstance(data, t.Sequence):
+            return list(data)
+        else:
+            return data
+
+    @staticmethod
+    def from_template(
+        templar, 
+        data, 
+        /,
+        **kwargs
+    )-> t.Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
+        
+        extra_vars = kwargs.pop('extra_vars', {})
+        remove_extra_vars = kwargs.pop('remove_extra_vars', True) != False
+
+        for var_key, var_value in extra_vars.items():
+            templar.available_variables[var_key] = var_value
+        
+        is_iterable = isinstance(data, t.Iterable)
+        
+        if not is_iterable:
+            data = [data]
+
+        omitted = []
+        Data.pydash().map_values_deep(
+            data, 
+            lambda value_, path: Convert.__template(templar, value_, path, omitted, **kwargs)
+        )
+
+        if Validate.filled(omitted):
+            Data.unset(data, *sorted(omitted, reverse=True))
+
+        if not is_iterable:
+            data = data[0] #type: ignore[assignment]
+        
+        if remove_extra_vars:
+            for var_key, var_value in extra_vars.items():
+                del templar.available_variables[var_key]
+        
+        if isinstance(data, t.Iterable):
+            if isinstance(data, t.Mapping):
+                return dict(data)
+            else:
+                return list(data)
+        
+        return data
+    
+    @staticmethod
+    def to_list(data: t.Any) -> list[t.Any]:
+        if isinstance(data, t.Sequence) and not isinstance(data, (str, bytes, bytearray)):
+            return list(data)
+        
+        return [data]
+    
+    @staticmethod
+    def to_enumeratable(*data: t.Any) -> list[t.Any]:
         ret = []
 
         for item in data:
             if isinstance(item, t.Mapping):
                 ret.append(list(dict(item).values()))
-            elif not isinstance(item, (str, bytes)) and isinstance(item, t.Sequence):
+            elif isinstance(item, t.Sequence) and not isinstance(data, (str, bytes, bytearray)):
                 ret.append(list(item))
             else:
                 ret.append([item])
             
         return ret[0] if len(data) == 1 else ret
+    
+    @staticmethod
+    def from_json(data: t.Any, **kwargs):
+        from json import loads
+        return loads(data, **kwargs)
+    
+    @staticmethod
+    def to_json(data: t.Any, **kwargs) -> str:
+        from json import dumps
+        return dumps(data, **kwargs)
+
+    @staticmethod
+    def from_yaml(data: t.Any, **kwargs):
+        from yaml import safe_load
+        return safe_load(data, **kwargs)
+
+    @staticmethod
+    def to_yaml(data: t.Any, **kwargs) -> str:
+        from yaml import dump
+        return dump(data, **kwargs)
+
+    @staticmethod
+    def from_lua(data: t.Any, **kwargs):
+        from luadata import unserialize
+        return unserialize(data, **kwargs)
+    
+    @staticmethod
+    def to_lua(data: t.Any, **kwargs) -> str:
+        from luadata import serialize
+        return serialize(data, **kwargs)
+
+    @staticmethod
+    def from_toml(data: t.Any, **kwargs):
+        from tomlkit import parse
+        return parse(data, **kwargs)
+    
+    @staticmethod
+    def to_toml(data: t.Any, **kwargs) -> str:
+        from tomlkit import dumps
+        return dumps(data, **kwargs)
+    
+    @staticmethod
+    def from_base64(data: t.Any, **kwargs) -> str | bytes:
+        from base64 import b64decode
+        decode_as = kwargs.pop('decode', 'utf-8')
+
+        ret = b64decode(Convert.to_text(data), **kwargs)
+
+        if isinstance(decode_as, str) and decode_as.strip() != '':
+            return ret.decode(decode_as)
+        
+        return ret
+    
+    @staticmethod
+    def to_base64(data: t.Any, **kwargs)-> t.Union[str, bytes]:
+        from base64 import b64encode
+        decode_as = kwargs.pop('decode', 'utf-8')
+        encode_as = kwargs.pop('encode', 'utf-8')
+        
+        data = Convert.to_text(data)
+        if isinstance(encode_as, str) and encode_as.strip() != '':
+            data = str(data).encode(encode_as)
+        
+        ret = b64encode(data, **kwargs)
+
+        if isinstance(decode_as, str) and decode_as.strip() != '':
+            return ret.decode(decode_as)
+
+        return ret
+    
+    @staticmethod
+    def to_primitive_iterable(data) -> t.Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+        
+        if isinstance(data, bytes):
+            return Convert.to_primitive_iterable(Convert.to_text(data))
+        elif isinstance(data, str) and Validate.json(data):
+            return Convert.to_primitive_iterable(Convert.from_json(data))
+        elif isinstance(data, str) and Validate.yaml(data):
+            return Convert.to_primitive_iterable(Convert.from_yaml(data))
+        elif isinstance(data, str) and Validate.lua(data):
+            return Convert.to_primitive_iterable(Convert.from_lua(data))
+        elif isinstance(data, str) and Validate.toml(data):
+            return Convert.to_primitive_iterable(Convert.from_toml(data))
+        elif isinstance(data, (str, int, float, bool)) or data is None:
+            return data
+        elif Validate.ansible_hostvars(data) or Validate.ansible_hostvarsvars(data):
+            return Convert.to_primitive_iterable(Convert.to_text(data))
+        elif isinstance(data, dict):
+            return {str(k): Convert.to_primitive_iterable(v) for k, v in data.items()}
+        elif isinstance(data, (list, tuple)):
+            return [Convert.to_primitive_iterable(item) for item in data]
+        elif hasattr(data, '__str__'):
+            try:
+                return str(data)
+            except Exception:
+                return "<unserializable object>"
+
+        # Fallback
+        return f"<unsupported type: {type(data)}>"
+
+    @staticmethod
+    def to_xxhash(data: t.Any) -> str:
+        import xxhash
+        return xxhash.xxh128_hexdigest(Convert.to_text(data))
+
+    @staticmethod
+    def to_mapping_hash(data: t.Mapping, by: t.Union[str, t.Sequence[str]]) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
+
+        by = Data.pydash().uniq(Convert.to_list(by))
+        hash_ = {}
+        
+        for attr in by:
+            hash_[attr] = Convert.to_text(Data.get(data, attr, Sentinel.UNSET))
+
+        return Convert.to_xxhash('&'.join([f'{key_}:{val_}' for key_, val_ in dict(sorted(hash_.items())).items()]))
+
+    @staticmethod
+    def from_parsable(
+        data: t.Any, 
+        /,
+        **kwargs
+    ) -> t.Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+        default = kwargs.pop('default', Sentinel.UNSET)
+        excluded = Convert.to_list(kwargs.pop('exclude', []))
+        data = Convert.to_text(data)
+
+        if not 'json' in excluded and Validate.json(data):
+            return Convert.from_json(data, **kwargs)
+        elif not 'yaml' in excluded and not 'yml' in excluded and Validate.yaml(data):
+            return Convert.from_yaml(data, **kwargs)
+        elif not 'lua' in excluded and Validate.lua(data):
+            return Convert.from_lua(data, **kwargs)
+        elif not 'toml' in excluded and Validate.toml(data):
+            return Convert.from_toml(data, **kwargs)
+        elif not 'base64' in excluded and not 'b64' in excluded and Validate.base64(data):
+            return Convert.from_base64(data, **kwargs)
+        
+        if default != Sentinel.UNSET:
+            return default
+        
+        raise ValueError(f'Data [{Convert.to_text(data)}] is not parsable.')
+
+    @staticmethod
+    def from_cli(data: t.Any, /, **kwargs) -> t.Any:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+        split_ = kwargs.pop('split', False) == True
+        separator_ = kwargs.pop('separator', ',')
+        split_filled_ = kwargs.pop('split_filled', False) == True
+        maxsplit_ = kwargs.pop('maxsplit', None)
+        strip_ = kwargs.pop('strip', False) == True
+        strip_quotes_ = kwargs.pop('strip_quotes', False) == True
+        as_list_ = kwargs.pop('as_list', False) == True
+        data = Convert.to_text(data, strip=strip_, strip_quotes=strip_quotes_)
+
+        ret = Convert.from_parsable(data, default=Sentinel.DUMMY)
+        if ret != Sentinel.DUMMY:
+            return ret
+        
+        if split_ and separator_ in data:
+            ret = str(data).split(separator_, maxsplit=maxsplit_)
+            
+            if split_filled_:
+                ret = [item for item in ret if Validate.filled(item)]
+            
+            return ret
+        
+        return Convert.to_list(data) if as_list_ else data

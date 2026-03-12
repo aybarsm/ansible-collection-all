@@ -1,8 +1,8 @@
 ### BEGIN: Imports
 from __future__ import annotations
+import typing as t
 from ansible.plugins.lookup import LookupBase
-from ansible.errors import LookupError
-from ansible_collections.aybarsm.all.plugins.module_utils.roles.podman import Podman
+from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Role
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -36,9 +36,11 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-
-        role_name = kwargs.get('name')
-        if role_name == 'podman':
-            return Podman.make(kwargs.copy(), variables.copy(), self).get_result()
+        role: Role = Role(
+            name = kwargs.get('name', ''),
+            args = kwargs.copy(),
+            vars = variables.copy(),
+            module = self,
+        )
         
-        return [{'result': {}}]
+        return [role.get_result()]

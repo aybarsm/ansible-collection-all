@@ -1,0 +1,36 @@
+---
+  - name: Ensure Semaphore Process User Group Exists
+    ansible.builtin.group:
+      name: "{{ semaphore__.config.process.group }}"
+      system: "{{ semaphore__.config.process.gid | default('', true) is aybarsm.all.blank }}"
+      gid: "{{ semaphore__.config.process.gid | default(omit, true) }}"
+    when:
+      - semaphore__.config.process.group | default('', true) is aybarsm.all.filled
+      - auth__getent_group[semaphore__.config.process.group] is undefined
+    register: semaphore__exec_process_group
+    tags: always
+  
+  - name: Ensure Semaphore Process User Exists
+    ansible.builtin.user:
+      name: "{{ semaphore__.config.process.user }}"
+      system: true
+      create_home: false
+      group: semaphore
+      shell: /usr/sbin/nologin
+    when:
+      - semaphore__.config.process.user | default('', true) is aybarsm.all.filled
+      - semaphore__.config.process.uid | default('', true) is aybarsm.all.filled
+      - auth__getent_user[semaphore__.config.process.user] is undefined
+    register: semaphore__exec_user
+    tags: always
+  
+  - name: Enable Loginctl Lingering for Podman Users
+    ansible.builtin.command:
+      cmd: "loginctl enable-linger {{ __podman__user }}"
+      creates: "/var/lib/systemd/linger/{{ __podman__user }}"
+    loop: "{{ __podman__zfs.user.names }}"
+    loop_control:
+      loop_var: __podman__user
+    register: podman__exec_zfs_linger
+    changed_when: not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none
+    failed_when: podman__exec_zfs_linger.rc != 0 and not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none

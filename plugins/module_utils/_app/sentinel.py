@@ -2,7 +2,6 @@
 import typing as t
 import dataclasses as dt
 import datetime, abc, xxhash, urllib.parse, random
-from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 ##### END: Imports
 ### BEGIN: ImportManager
 ##### END: ImportManager
@@ -26,11 +25,16 @@ class _SentinelStop(_BaseSentinelObject):
     def to_repr(self) -> str:
         return '<<STOP>>'
 
+class _SentinelDummy(_BaseSentinelObject):
+    def to_repr(self) -> str:
+        return '<<DUMMY>>'
+
 @dt.dataclass(frozen=True)
 class _Sentinel:
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.now(datetime.timezone.utc))
     VOID: _SentinelVoid = dt.field(init=False, default_factory=_SentinelVoid)
     STOP: _SentinelStop = dt.field(init=False, default_factory=_SentinelStop)
+    DUMMY: _SentinelDummy = dt.field(init=False, default_factory=_SentinelDummy)
 
     @property
     def UNSET(self) -> _SentinelVoid:
@@ -40,7 +44,12 @@ class _Sentinel:
     def ABORT(self) -> _SentinelStop:
         return self.STOP
     
+    @property
+    def PLACEHOLDER(self) -> _SentinelDummy:
+        return self.DUMMY
+    
     def ts_(self, mod: t.Optional[t.Literal['raw', 'string', 'long', 'safe', 'long_safe', 'timestamp', 'asn1']] = None) -> datetime.datetime | int | str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
         return Convert.from_ts(self.ts, mod)
     
     @property
@@ -66,6 +75,7 @@ class _Sentinel:
         return urllib.parse.unquote(urllib.parse.urlencode(self.play_id(vars), encoding='utf-8'), encoding='utf-8')
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
         seed = [str(item) for item in Convert.to_enumeratable(seed)]
         seed.extend([str(id(self)), str(self.ts_('long'))])
         random.shuffle(seed)

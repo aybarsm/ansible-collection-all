@@ -1,0 +1,81 @@
+---
+- name: Include Getent Tasks
+  ansible.builtin.include_tasks:
+    file: misc/getent.yml
+  when: __podman__config.rootless.users | length > 0
+  tags: always
+
+- name: Set Podman Rootless Facts
+  ansible.builtin.set_fact:
+    __podman__rootless: "{{ {'users': podman__rootless} | combine(config_0, config_1, config_2, config_3, recursive=true) }}"
+  vars:
+    config_0:
+      user:
+        names: "{{ __podman__config.rootless.users }}"
+      users: "{{ ansible_facts[__podman__config.getent.fact] | aybarsm.all.from_getent(users=__podman__config.rootless.users, only=['uid', 'gid', 'home']) }}"
+      registries:
+        template: "{{ __podman__config.registries.template | default('registries.conf.j2', true) }}"
+    users_as_items: "{{ config_0.users | dict2items }}"
+    config_1:
+      user:
+        names: "{{ users_as_items | map(attribute='key') }}"
+        uids: "{{ users_as_items | map(attribute='value.uid') }}"
+        gids: "{{ users_as_items | map(attribute='value.gid') }}"
+        paths:
+          home: "{{ users_as_items | map(attribute='value.home') }}"
+    config_2:
+      user:
+        paths:
+          local:
+            containers: "{{ config_1.user.paths.home | product(['.local/share/containers']) | map('path_join') }}"
+          config:
+            containers: "{{ config_1.user.paths.home | product(['.config/containers']) | map('path_join') }}"
+    config_3:
+      users: "{{ dict(config_0.user.names |
+        zip({
+          'paths.local.podman.base': config_2.user.paths.local.containers,
+          'paths.config.podman.base': config_2.user.paths.config.containers,
+          'paths.config.podman.registries_conf': (config_2.user.paths.config.containers | product(['registries.conf']) | map('path_join')),
+        } | aybarsm.all.to_lofs)) }}"
+  register: podman__exec_rootless_set_facts
+  when: __podman__config.rootless.users | length > 0
+  tags: always
+
+- name: Configure ZFS for Podman
+  tags: always
+  when: __podman__rootless.user.names | default([]) | length > 0
+  become: true
+  block:
+    - name: Ensure User Config Containers Directory Exists
+      ansible.builtin.file:
+        path: "{{ __podman__rootless.users[__podman__user].paths.config.podman.base }}"
+        recurse: true
+        state: directory
+        mode: '0755'
+        owner: "{{ __podman__rootless.users[__podman__user].uid }}"
+        group: "{{ __podman__rootless.users[__podman__user].gid }}"
+      loop: "{{ __podman__rootless.user.names }}"
+      loop_control:
+        loop_var: __podman__user
+      register: podman__exec_rootless_user_config_containers_dir
+    
+    - name: Deploy Podman Local User Registries Config
+      ansible.builtin.template:
+        dest: "{{ __podman__rootless.users[__podman__user].paths.config.podman.registries_conf }}"
+        src: "{{ __podman__rootless.registries.template }}"
+        mode: '0755'
+        owner: "{{ __podman__rootless.users[__podman__user].uid }}"
+        group: "{{ __podman__rootless.users[__podman__user].gid }}"
+      loop: "{{ __podman__rootless.user.names }}"
+      loop_control:
+        loop_var: __podman__user
+      vars:
+        __podman__registries_conf: "{{ __podman__rootless.users[__podman__user].registries.conf | default({}, true) }}"
+      when: __podman__registries_conf.keys() | length > 0
+      register: podman__exec_rootless_registries_config
+
+    - name: Debug
+      ansible.builtin.debug:
+        msg:
+          __podman__rootless: "{{ __podman__rootless | default('NA') }}"
+      tags: always

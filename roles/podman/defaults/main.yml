@@ -1,4 +1,5 @@
 ---
+podman__config: {}
 podman__config_containers: []
 podman__config_storage: []
 podman__config_registries: []
@@ -38,3 +39,12 @@ podman__volume: []
 
 podman__zfs:
   users: []
+  pool:
+    name: ~
+  zone:
+    name: ~
+  dataset:
+    name: ~
+    config: {}
+
+podman__rootless: {}

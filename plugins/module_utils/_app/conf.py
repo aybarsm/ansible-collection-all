@@ -50,7 +50,7 @@ CONF: dict[str, t.Any] = {
             ['ansible._internal._templating._jinja_common', 'UndefinedMarker'],
             ['ansible.template', 'AnsibleUndefined'],
             ['ansible._internal._templating._utils', '_OmitType']
-        ]
+        ],
     },
     'validate': {
         'aliases': {

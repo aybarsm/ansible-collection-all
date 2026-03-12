@@ -1,0 +1,26 @@
+---
+__semaphore__vars_config:
+  process:
+    type: dict
+    combine_kwargs:
+      recursive: true
+  config:
+    type: dict
+    combine_kwargs:
+      recursive: true
+    then:
+      combine_kwargs:
+        recursive: true
+      combine:
+        env_vars: env
+        forwarded_env_vars: env
+        process.user: process.user.name
+        process.uid: process.user.uid
+        process.gid: process.group.gid
+      cast:
+        process.uid: str
+        process.gid: str
+  env:
+    type: dict
+    combine_kwargs:
+      recursive: true
