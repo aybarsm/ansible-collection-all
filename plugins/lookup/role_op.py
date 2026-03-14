@@ -42,5 +42,12 @@ class LookupModule(LookupBase):
             vars = variables.copy(),
             module = self,
         )
+
+        return [{'result': role.ret}]
+
+        # return [{'result': {
+        #     'type_name': type(role).__name__,
+        #     'type_module': type(role).__module__,
+        # }}]
         
-        return [role.get_result()]
+        # return [role.get_result()]

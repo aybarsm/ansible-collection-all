@@ -1,98 +1,40 @@
 ### BEGIN: Imports
 import typing as t
-import typing_extensions as te
-import dataclasses as dt
-import importlib.util
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
-from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
-from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
-from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import Utils
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    dp, blank, filled, data_get, data_has, from_template
+)
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
-class Role:
-    name: str
+class Plugin:
     host: t.Optional[str] = None
     args: t.Mapping[str, t.Any] = {}
     vars: t.Mapping[str, t.Any] = {}
-    vars_config: dict[str, RoleVarConfig] = {}
     module: t.Optional[t.Union[ActionBase, LookupBase]] = None
     ret: dict[str, t.Any] = {}
 
     def __init__(
         self,
         *,
-        name: str, 
         host: t.Optional[str] = None,
         vars: t.Optional[t.Mapping[str, t.Any]] = None,
         args: t.Optional[t.Mapping[str, t.Any]] = None,
-        vars_config: t.Optional[t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
-        self.name = name.strip().strip('_').strip().lower()
         self.vars = vars if vars else {}
         self.args = args if args else {}
         self.module = module
-        self.vars_config = self.resolve_role_vars_config(vars_config)
         self.host = self.resolve_host(host)
-
-    def resolve_role_vars(self) -> None:
-        if not self.module:
-            raise ValueError('Module not found for resolving vars to merge role vars.')
-
-        if Validate.blank(self.vars) or Validate.blank(self.vars_config):
-            return
-        
-        for name, cfg in self.vars_config.items():
-            name = name.strip().strip('_').strip()
-            results = {}
-            for suffix in ['cli', 'host', 'group', 'all', 'data', 'base', 'default']:
-                if cfg.isExcluded(suffix):
-                    continue
-                
-                var_name = self.resolve_role_var_name(name, suffix)
-                val = self.get_host_var(var_name, Sentinel.UNSET)
-                
-                if Validate.broken_repr(val):
-                    raise ValueError(f'The [{var_name}] could not be resolved: {val}')
-                
-                if Validate.blank(val):
-                    continue
-
-                val = self._resolve_role_var_suffix_value(val, suffix, cfg.type)
-
-                if Validate.blank(val):
-                    continue
-                
-                results[suffix] = val
-            
-            self.ret[name] = self._resolve_role_var_type_value(cfg, results)
-    
-    def resolve_role_vars_config(
-        self,
-        config: t.Optional[t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]]] = None,
-        /,
-    ) -> dict[str, RoleVarConfig]:
-        if not config or Validate.blank(config):
-            config = dict(self.get_host_var(self.resolve_role_var_name('vars_config', is_private=True), {}))
-        
-        ret = {}
-        for name, cfg in config.items():
-            ret[name] = cfg if isinstance(cfg, RoleVarConfig) else RoleVarConfig(**cfg)
-        
-        return ret
 
     def resolve_host(
         self,
         host: t.Optional[str] = None,
         /,
     ) -> t.Optional[str]:
-        if Validate.filled(host):
+        if filled(host):
             return host
         
         return self.get_arg('config.host', None)
@@ -104,124 +46,10 @@ class Role:
         return self.module._templar
 
     def _template(self, data: t.Any, /, **kwargs)-> t.Any:
-        if Validate.blank(data):
+        if blank(data):
             return data
         
-        return Convert.from_template(self._templar(), data, **kwargs)
-
-    def _resolve_role_var_suffix_value(self, value: t.Any, suffix: str, type_: str) -> t.Any:
-        value = self._template(value)
-
-        if suffix == 'cli':
-            value = Convert.to_text(value, strip_quotes=True)
-            value = Convert.to_primitive_iterable(value) if type_ != 'bool' else value
-        
-        if type_ == 'bool':
-            return True if Validate.truthy(value) else (False if Validate.falsy(value) else None)
-        
-        if type_ in ['list', 'list_of_dicts']:
-            return Convert.to_enumeratable(value)
-        
-        return value
-
-    def _resolve_role_var_type_value(self, cfg: RoleVarConfig, results: dict[str, t.Any]) -> t.Any:
-        if Validate.blank(results):
-            if cfg.default != Sentinel.UNSET:
-                return cfg.default
-            elif cfg.type in ['list', 'list_of_dicts']:
-                return []
-            elif cfg.type == 'dict':
-                return {}
-            
-            return None
-
-        if cfg.type == 'dict':
-            return self._resolve_role_var_dict_type(cfg, results)
-        elif cfg.type == 'bool':
-            return self._resolve_role_var_bool_type(results)
-        elif cfg.type == 'list':
-            return self._resolve_role_var_list_type(cfg, results)
-        else:
-            return self._resolve_role_var_list_of_dicts_type(cfg, results)
-        
-    def _resolve_role_var_dict_type(
-        self, 
-        cfg: RoleVarConfig, 
-        results: dict[str, t.Any], 
-    ) -> dict[t.Any, t.Any]:
-        combine_kwargs = dict(cfg.combine_kwargs)
-        combine_kwargs['reverse'] = True
-        filterable = cfg.filter == True
-
-        ret = Data.pydash().filter_(
-            results.values(),
-            lambda item: isinstance(item, t.Mapping) and (not filterable or Validate.item_exec(item))
-        )
-
-        return  Data.combine(*ret, **combine_kwargs)
-    
-    def _resolve_role_var_bool_type(
-        self, 
-        results: dict[str, t.Any], 
-    ) -> t.Optional[bool]:
-        for result in results.values():
-            if result in [True, False]:
-                return result
-        
-        return None
-    
-    def _resolve_role_var_list_type(
-        self, 
-        cfg: RoleVarConfig,
-        results: dict[str, t.Any], 
-    ) -> t.Optional[list[t.Any]]:
-        ret = Data.flatten(results.values(), 1)
-
-        if cfg.unique == True:
-            ret = Data.pydash().uniq(ret)
-        
-        return ret
-    
-    def _resolve_role_var_list_of_dicts_type(
-        self, 
-        cfg: RoleVarConfig,
-        results: dict[str, t.Any], 
-    ) -> list[dict[t.Any, t.Any]]:
-        ret = Data.flatten(results.values(), 1)
-        filterable = cfg.filter == True
-        unique_by: list[str] = Convert.to_list(cfg.unique_by) if Validate.filled(cfg.unique_by) else []
-        combine_by: list[str] = Convert.to_list(cfg.combine_by) if Validate.filled(cfg.combine_by) else []
-        combine_kwargs = dict(cfg.combine_kwargs)
-        combine_kwargs['reverse'] = True
-        
-        ret = Data.pydash().filter_(
-            ret,
-            lambda item: isinstance(item, t.Mapping) and (not filterable or Validate.item_exec(item))
-        )
-
-        if Validate.blank(ret):
-            return []
-
-        if len(unique_by) > 0:
-            ret = Data.uniq_by(ret, unique_by)
-
-        if len(combine_by) > 0:
-            ret = Data.combine_by(ret, combine_by, **combine_kwargs)
-        
-        return ret #type: ignore[assignment]
-    
-    def resolve_role_var_name(self, name: str, suffix: t.Optional[str] = None, /, is_private: bool = False) -> str:
-        name = Str.chop_start(name.strip().strip('_'), self.name).strip().strip('_')
-        suffix = suffix.strip().strip('_') if suffix else ''
-        ret = f'{self.name}__{name}'
-
-        if Validate.filled(suffix) and suffix != 'base':
-            ret = f'{ret}_{suffix}'
-        
-        if is_private:
-            ret = f'__{ret}'
-            
-        return ret
+        return from_template(self._templar(), data, **kwargs)
     
     def get_op(self) -> str:
         return str(self.get_arg('op', '')).strip()
@@ -236,64 +64,44 @@ class Role:
 
         return {'result': self.ret}
     
-    def get_host_var(self, key: str, default: t.Any = None) -> t.Any:
-        key = Convert.to_data_path(key)
-        host_var_key = Convert.to_data_path('hostvars', self.host, key) if self.has_host() else None #type: ignore[assignment]
+    def get_host_var(
+        self, 
+        key: str, 
+        default: t.Any = None, 
+        /, 
+        host: t.Optional[str] = None, 
+        strict: bool = False,
+    ) -> t.Any:
+        key = dp(key)
+        host_var_key = None
         
-        if host_var_key and self.has_var(host_var_key):
-            return self.get_var(host_var_key, default)
+        if host:
+            host_var_key = dp('hostvars', host, key)
+        elif self.has_host():
+            host_var_key = dp('hostvars', self.host, key)
+        
+        if host_var_key:
+            if self.has_var(host_var_key):
+                return self.get_var(host_var_key, default)
+            elif strict:
+                return default
         
         return self.get_var(key, default)
     
     def has_host(self) -> bool:
-        return Validate.filled(self.host)
+        return filled(self.host)
     
     def has_var(self, key: str) -> bool:
-        return Data.has(self.vars, Convert.to_data_path(key))
+        return data_has(self.vars, key)
     
     def get_var(self, key: str, default: t.Any = None) -> t.Any:
-        return Data.get(self.vars, Convert.to_data_path(key), default)
+        return data_get(self.vars, key, default)
     
     def get_arg(self, key: str, default: t.Any = None) -> t.Any:
-        return Data.get(self.args, Convert.to_data_path(key), default)
+        return data_get(self.args, key, default)
     
-    def get_play_hosts(self) -> list[str]:
-        return self.get_var('ansible_play_hosts_all', [])
+    def get_play_hosts(self, *, exclude: t.Sequence[str] = []) -> list[str]:
+        return [host for host in self.get_var('ansible_play_hosts_all', []) if not host in exclude]
     
-    def get_play_batch(self) -> list[str]:
-        return self.get_var('ansible_play_batch', [])
-    
-    @classmethod
-    def make(
-        cls, 
-        *,
-        name: str, 
-        host: t.Optional[str] = None,
-        vars: t.Optional[t.Mapping[str, t.Any]] = None,
-        args: t.Optional[t.Mapping[str, t.Any]] = None,
-        vars_config: t.Optional[t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]]] = None,
-        module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
-    ) -> te.Self:
-        kwargs = {
-            'name': name,
-            'host': host,
-            'vars': vars,
-            'args': args,
-            'vars_config': vars_config,
-            'module': module,
-        }
-
-        role_name = name.strip().strip('_').strip().lower()
-        role_class_name = Str.case_studly(role_name)
-        
-        try:
-            spec = importlib.util.find_spec(f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{name}")
-            module = importlib.util.module_from_spec(spec) #type: ignore[assignment]
-            spec.loader.exec_module(module) #type: ignore[assignment]
-            role_class = getattr(module, role_class_name, None)
-            if role_class and issubclass(role_class, cls):
-                return role_class(**kwargs)
-        except Exception:
-            pass
-
-        return cls(**kwargs)
+    def get_play_batch(self, *, exclude: t.Sequence[str] = []) -> list[str]:
+        return [host for host in self.get_var('ansible_play_batch', []) if not host in exclude]

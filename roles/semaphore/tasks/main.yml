@@ -5,15 +5,16 @@
   when: hostvars[inventory_hostname].semaphore__ is undefined
   tags: always
 
-- name: Include Deploy Tasks
-  ansible.builtin.include_tasks:
-    file: deploy.yml
-  tags: semaphore::deploy
+# - name: Include Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: semaphore::deploy
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      ansible_play_batch: "{{ ansible_play_batch }}"
+      semaphore__: "{{ semaphore__ }}"
+      # ansible_play_batch: "{{ ansible_play_batch }}"
       # semaphore__exec_bin: "{{ semaphore__exec_bin | default('NA') }}"
       # auth__exec_group: "{{ auth__exec_group | default('NA', true) }}"
       # auth__exec_user: "{{ auth__exec_user | default('NA', true) }}"

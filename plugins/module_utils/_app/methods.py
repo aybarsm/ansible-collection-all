@@ -1,0 +1,107 @@
+### BEGIN: Imports
+import pydash
+##### END: Imports
+### BEGIN: ImportManager
+##### END: ImportManager
+
+def _convert():
+    from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
+    return Convert
+
+def _data():
+    from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
+    return Data
+
+def _validate():
+    from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+    return Validate
+
+def _utils():
+    from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import Utils
+    return Utils
+
+def sentinel():
+    from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
+    return Sentinel
+
+def to_text(data, /, **kwargs):
+    return _convert().to_text(data, **kwargs)
+
+def to_bytes(data, /, **kwargs):
+    return _convert().to_bytes(data, **kwargs)
+
+def from_ts(ts, mod = None):
+    return _convert().from_ts(ts, mod)
+
+def blank(data):
+    return _validate().blank(data)
+
+def filled(data):
+    return not blank(data)
+
+def truthy(data):
+    return _validate().truthy(data)
+
+def falsy(data):
+    return _validate().falsy(data)
+
+def dp(*args, **kwargs):
+    return _convert().to_data_path(*args, **kwargs)
+
+def dps(*args, unique: bool = True) -> list[str]:
+    ret = [dp(key_) for key_ in args]
+    return list(set(ret)) if unique else ret
+
+def dp_segments(*args, **kwargs):
+    return _convert().to_data_path_segments(*args, **kwargs)
+
+def to_list(data):
+    return _convert().to_list(data)
+
+def data_keys(data):
+    return _data().keys(data)
+
+def data_values(data):
+    return _data().values(data)
+
+def data_get(data, key, default = None):
+    return _data().get(data, key, default)
+
+def data_set(data, key, value):
+    return _data().set(data, key, value)
+
+def data_unset(data, *args):
+    return _data().unset(data, *args)
+
+def data_forget(data, *args):
+    return data_unset(data, *args)
+
+def data_has(data, *args):
+    return _data().has(data, *args)
+
+def data_combine(*args, **kwargs):
+    return _data().combine(*args, **kwargs)
+
+def value(data):
+    return _utils().value(data)
+
+def raise_if(condition, message, err = RuntimeError):
+    return _utils().raise_if(condition, message, err)
+
+def with_(data, callback):
+    return _utils().with_(data, callback)
+
+def tap_(data, callback):
+    return _utils().tap_(data, callback)
+
+def from_template(templar, data, /, **kwargs):
+    return _convert().from_template(templar, data, **kwargs)
+
+def is_ansible_env():
+    return _validate().ansible_env()
+
+def dump(*args, **kwargs):
+    return _utils().dump(*args, **kwargs)
+
+def dd(*args, **kwargs):
+    return _utils().dd(*args, **kwargs)

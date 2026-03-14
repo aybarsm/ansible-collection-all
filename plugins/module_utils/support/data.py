@@ -1,14 +1,11 @@
 ### BEGIN: Imports
 import typing as t
-import pydash
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import pydash, dp, dps, blank
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
-
-def _dp(key) -> str:
-    from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-    return Convert.to_data_path(key)
 
 class Data:
     @staticmethod
@@ -16,34 +13,44 @@ class Data:
         return pydash
     
     @staticmethod
-    def get(data, key, default: t.Any = None):
-        return pydash.get(data, _dp(key), default)
+    def get(data, key, default: t.Any = None) -> t.Any:
+        return pydash.get(data, dp(key), default)
     
     @staticmethod
     def set(data, key, value):
-        pydash.set_(data, _dp(key), value)
+        pydash.set_(data, dp(key), value)
         return data
     
     @staticmethod
-    def unset(data, *key):
+    def unset(data, *args):
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         
-        if Validate.blank(key):
+        if blank(args):
             return data
         
-        for key_ in Data.uniq(Data.pydash().map_(key, lambda _ : _dp(_))):
+        for key_ in dps(*args):
             pydash.unset(data, key_)
 
         return data
     
     @staticmethod
-    def has(data, key) -> bool:
-        return pydash.has(data, _dp(key))
+    def has(data, *args, match: t.Union[ModeMatch, str] = ModeMatch.ANY) -> bool:
+        if blank(args):
+            raise ValueError('No keys provided to check existence')
+        
+        match = ModeMatch.make(match)
+        for key_ in dps(*args):
+            res = pydash.has(data, key_)
+
+            if res != None:
+                return res
+        
+        return match.final()
 
     @staticmethod
     def blank(data, key) -> bool:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-        return Validate.blank(Data.get(data, _dp(key), Sentinel.UNSET))
+        return blank(Data.get(data, dp(key), Sentinel.UNSET))
     
     @staticmethod
     def filled(data, key) -> bool:
@@ -78,9 +85,7 @@ class Data:
         *args,
         **kwargs
     ) -> t.Union[dict, list[dict]]:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-        
-        if len(args) == 0 or Validate.blank(by):
+        if blank(args) or blank(by):
             return {}
         
         if isinstance(by, t.Callable):

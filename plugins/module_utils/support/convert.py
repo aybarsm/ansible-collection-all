@@ -2,6 +2,7 @@
 import typing as t
 import datetime, re
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import filled
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -202,7 +203,7 @@ class Convert:
             lambda value_, path: Convert.__template(templar, value_, path, omitted, **kwargs)
         )
 
-        if Validate.filled(omitted):
+        if filled(omitted):
             Data.unset(data, *sorted(omitted, reverse=True))
 
         if not is_iterable:
@@ -405,7 +406,7 @@ class Convert:
             ret = str(data).split(separator_, maxsplit=maxsplit_)
             
             if split_filled_:
-                ret = [item for item in ret if Validate.filled(item)]
+                ret = [item for item in ret if filled(item)]
             
             return ret
         

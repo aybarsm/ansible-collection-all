@@ -77,22 +77,28 @@
     semaphore__: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_deploy_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
   tags: always
 
-- name: Retrieve Semaphore Checksum
-  ansible.builtin.uri:
-    url: "{{ semaphore__._meta.url.semaphore_deb_checksum }}"
-    method: GET
-    return_content: true
-  tags: always  
-  when: semaphore__._meta.actions.install_semaphore
-  register: semaphore__exec_deb_checksum
-  run_once: true
-  delegate_to: localhost
+# - name: Retrieve Semaphore Checksum
+#   ansible.builtin.uri:
+#     url: "{{ semaphore__._meta.url.semaphore_deb_checksum }}"
+#     method: GET
+#     return_content: true
+#   tags: always  
+#   when: lookup('aybarsm.all.play', op='batch_if', config={''})['result']['batch_if'] | default(false, true)
+#   register: semaphore__exec_deb_checksum
+#   run_once: true
+#   delegate_to: localhost
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      semaphore__: "{{ semaphore__ }}"
-      semaphore__exec_deb_checksum: "{{ semaphore__exec_deb_checksum | default('na') }}"
+      __config: "{{ __config }}"
+      batch_if: "{{ lookup('aybarsm.all.play', op='batch_if', config=__config)['result']['batch_if'] == True }}"
+      # semaphore__: "{{ semaphore__ }}"
+      # semaphore__exec_deb_checksum: "{{ semaphore__exec_deb_checksum | default('na') }}"
+  vars:
+    __config:
+      conds:
+        'semaphore__._meta.actions.install_semaphore': true
   tags: always
 
 # - name: Install Semaphore

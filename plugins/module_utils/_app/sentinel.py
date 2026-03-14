@@ -2,6 +2,7 @@
 import typing as t
 import dataclasses as dt
 import datetime, abc, xxhash, urllib.parse, random
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import from_ts, to_list
 ##### END: Imports
 ### BEGIN: ImportManager
 ##### END: ImportManager
@@ -49,8 +50,7 @@ class _Sentinel:
         return self.DUMMY
     
     def ts_(self, mod: t.Optional[t.Literal['raw', 'string', 'long', 'safe', 'long_safe', 'timestamp', 'asn1']] = None) -> datetime.datetime | int | str:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-        return Convert.from_ts(self.ts, mod)
+        return from_ts(self.ts, mod)
     
     @property
     def hash(self) -> str:
@@ -75,8 +75,7 @@ class _Sentinel:
         return urllib.parse.unquote(urllib.parse.urlencode(self.play_id(vars), encoding='utf-8'), encoding='utf-8')
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-        seed = [str(item) for item in Convert.to_enumeratable(seed)]
+        seed = [str(item) for item in to_list(seed)]
         seed.extend([str(id(self)), str(self.ts_('long'))])
         random.shuffle(seed)
         glue = str(random.choice(['!', '@', '$', '%', '^', '&', '*', '|', '-', '_', '+']))

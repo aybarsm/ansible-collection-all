@@ -5,6 +5,9 @@ import inspect, base64
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils._app.conf import CONF
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch, ModeLookup
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    to_text, data_get, data_keys, data_values
+)
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -12,21 +15,18 @@ from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import Mode
 class Validate:
     @staticmethod
     def truthy(data: t.Any) -> bool:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-        return Convert.to_text(data).lower() in ('y', 'yes', 'on', 'true', '1', '1.0', 'enabled')
+        return to_text(data).lower() in ('y', 'yes', 'on', 'true', '1', '1.0', 'enabled')
     
     @staticmethod
     def falsy(data: t.Any) -> bool:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
-        return Convert.to_text(data).lower() in ('n', 'no', 'off', 'false', '0', '0.0', 'disabled')
+        return to_text(data).lower() in ('n', 'no', 'off', 'false', '0', '0.0', 'disabled')
     
     @staticmethod
     def item_exec(data: t.Any) -> bool:
         if not isinstance(data, t.Mapping):
             return True
         
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
-        return not Validate.truthy(Data.get(data, '_skip', None)) and not Validate.falsy(Data.get(data, '_keep', None))
+        return not Validate.truthy(data_get(data, '_skip', None)) and not Validate.falsy(data_get(data, '_keep', None))
     
     @staticmethod
     def ansible_omitted(data: t.Any) -> bool:
@@ -56,6 +56,15 @@ class Validate:
     def ansible_trusted_template(*args, **kwargs) -> t.Any:
         from ansible.template import is_trusted_as_template
         return is_trusted_as_template(*args, **kwargs)
+    
+    @staticmethod
+    def ansible_env()-> bool:
+        import sys
+        for mod in CONF['ansible']['entrypoints']:
+            if mod in sys.modules:
+                return True
+        
+        return False
     
     @staticmethod
     def blank(data: t.Any) -> bool:
@@ -248,16 +257,15 @@ class Validate:
         if Validate.blank(data):
             return False
         
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
         match = ModeMatch.make(match)
         lookup = ModeLookup.make(lookup)
         search_in: list = []
         
         if lookup == ModeLookup.KEY or lookup == ModeLookup.ANY:
-            search_in.extend(Data.keys(data))
+            search_in.extend(data_keys(data))
         
         if lookup == ModeLookup.VALUE or lookup == ModeLookup.ANY:
-            search_in.extend(Data.values(data))
+            search_in.extend(data_values(data))
         
         for item in search:
             res = match.early(item in search_in)
