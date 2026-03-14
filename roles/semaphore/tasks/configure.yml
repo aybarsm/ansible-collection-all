@@ -1,36 +1,155 @@
 ---
-  - name: Ensure Semaphore Process User Group Exists
-    ansible.builtin.group:
-      name: "{{ semaphore__.config.process.group }}"
-      system: "{{ semaphore__.config.process.gid | default('', true) is aybarsm.all.blank }}"
-      gid: "{{ semaphore__.config.process.gid | default(omit, true) }}"
-    when:
-      - semaphore__.config.process.group | default('', true) is aybarsm.all.filled
-      - auth__getent_group[semaphore__.config.process.group] is undefined
-    register: semaphore__exec_process_group
-    tags: always
-  
-  - name: Ensure Semaphore Process User Exists
-    ansible.builtin.user:
-      name: "{{ semaphore__.config.process.user }}"
-      system: true
-      create_home: false
-      group: semaphore
-      shell: /usr/sbin/nologin
-    when:
-      - semaphore__.config.process.user | default('', true) is aybarsm.all.filled
-      - semaphore__.config.process.uid | default('', true) is aybarsm.all.filled
-      - auth__getent_user[semaphore__.config.process.user] is undefined
-    register: semaphore__exec_user
-    tags: always
-  
-  - name: Enable Loginctl Lingering for Podman Users
-    ansible.builtin.command:
-      cmd: "loginctl enable-linger {{ __podman__user }}"
-      creates: "/var/lib/systemd/linger/{{ __podman__user }}"
-    loop: "{{ __podman__zfs.user.names }}"
-    loop_control:
-      loop_var: __podman__user
-    register: podman__exec_zfs_linger
-    changed_when: not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none
-    failed_when: podman__exec_zfs_linger.rc != 0 and not podman__exec_zfs_linger.start is none and not podman__exec_zfs_linger.end is none
+- name: Get Full Path of Semaphore Binary
+  ansible.builtin.shell:
+    cmd: readlink -f "$(command -v semaphore)"
+  register: semaphore__exec_bin
+  changed_when: false
+  tags: always
+
+# - name: Include aybarsm.all.auth Group Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.auth
+#     tasks_from: group.yml
+#   vars:
+#     auth__group: "{{ [semaphore__.process.group] }}"
+#   tags: always
+
+# - name: Include aybarsm.all.auth User Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.auth
+#     tasks_from: user.yml
+#   vars:
+#     auth__user: "{{ [semaphore__.process.user] }}"
+#   tags: always
+
+# - name: Enable Loginctl Lingering for Semaphore Process User
+#   become: true
+#   ansible.builtin.command:
+#     cmd: "loginctl enable-linger {{ semaphore__.process.user.name }}"
+#     creates: "/var/lib/systemd/linger/{{ semaphore__.process.user.name }}"
+#   register: semaphore__exec_user_linger
+#   changed_when: semaphore__exec_user_linger is aybarsm.all.task_cmd_changed
+#   failed_when: semaphore__exec_user_linger is aybarsm.all.task_cmd_failed
+#   when: not semaphore__.process.user.system | default(false, true)
+#   tags: always
+
+- name: Include Auth Getent Tasks
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: getent.yml
+  vars:
+    auth__getent_force: true
+  tags: always
+
+- name: Update Semaphore Role Facts
+  ansible.builtin.set_fact:
+    semaphore__: "{{ config_0 | combine(semaphore__, recursive=true) }}"
+  vars:
+    __user: "{{ semaphore__.process.user.name }}"
+    __group: "{{ semaphore__.process.group.name }}"
+    __home: "{{ auth__getent_user[__user].home }}"
+    config_0:
+      config:
+        process:
+          user: "{{ __user }}"
+          uid: "{{ auth__getent_user[__user].uid | int }}"
+          gid: "{{ auth__getent_group[__group].gid | int }}"
+        tmp_path: "{{ __home }}/.tmp/semaphore"
+      _meta:
+        path:
+          bin: "{{ semaphore__exec_bin.stdout }}"
+          local:
+            systemd: "{{ __home }}/.local/share/systemd/user"
+            systemd_service: "{{ __home }}/.local/share/systemd/user/semaphore.service"
+          config:
+            systemd: "{{ __home }}/.config/systemd/user/default.target.wants"
+            semaphore: "{{ __home }}/.config/semaphore"
+            semaphore_config: "{{ __home }}/.config/semaphore/config.json"
+  tags: always
+
+- name: Ensure Required Directories Exist
+  become: true
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    recurse: true
+    state: directory
+    mode: "{{ item.mode }}"
+    owner: "{{ semaphore__.config.process.uid }}"
+    group: "{{ semaphore__.config.process.gid }}"
+  loop:
+    - path: "{{ semaphore__.config.tmp_path }}"
+      mode: '0770'
+    - path: "{{ semaphore__._meta.path.config.semaphore }}"
+      mode: '0750'
+    - path: "{{ semaphore__._meta.path.local.systemd }}"
+      mode: '0755'
+    - path: "{{ semaphore__._meta.path.config.systemd }}"
+      mode: '0755'
+  register: semaphore__exec_req_dirs
+  tags: always
+
+- name: Deploy Semaphore Config
+  become: true
+  ansible.builtin.template:
+    dest: "{{ semaphore__._meta.path.config.semaphore_config }}"
+    src: "{{ semaphore__.role.template.semaphore.config }}"
+    mode: '0750'
+    owner: "{{ semaphore__.config.process.uid }}"
+    group: "{{ semaphore__.config.process.gid }}"
+  register: semaphore__exec_deploy_config
+  tags: always
+
+- name: Deploy Semaphore User Service
+  become: true
+  ansible.builtin.template:
+    dest: "{{ semaphore__._meta.path.local.systemd_service }}"
+    src: "{{ semaphore__.role.template.systemd.service }}"
+    mode: '0755'
+    owner: "{{ semaphore__.config.process.uid }}"
+    group: "{{ semaphore__.config.process.gid }}"
+  register: semaphore__exec_deploy_service
+  tags: always
+
+- name: Reload Systemd
+  # noqa: command-instead-of-shell
+  become: true
+  ansible.builtin.shell:
+    cmd: "{{ __commands | join('; ') }}"
+  vars:
+    __commands:
+      - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user daemon-reexec"
+      - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user daemon-reload"
+  when: semaphore__exec_deploy_service is changed
+  register: semaphore__exec_reload_systemd
+  changed_when: semaphore__exec_reload_systemd is aybarsm.all.task_cmd_changed
+  failed_when: semaphore__exec_reload_systemd is aybarsm.all.task_cmd_failed
+  tags: always
+
+- name: Enable Semaphore Service
+  # noqa: command-instead-of-shell
+  become: true
+  ansible.builtin.shell:
+    cmd: "{{ __commands | join('; ') }}"
+    creates: "{{ semaphore__._meta.path.config.systemd }}/semaphore.service"
+  vars:
+    __commands:
+      - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user enable --now semaphore.service"
+  register: semaphore__exec_enable_service
+  changed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_changed
+  failed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_failed
+  tags: always
+
+- name: Start Semaphore Service
+  # noqa: command-instead-of-shell
+  become: true
+  ansible.builtin.shell:
+    cmd: "{{ __commands | join('; ') }}"
+    creates: "{{ semaphore__._meta.path.config.systemd }}/semaphore.service"
+  vars:
+    __action: "{{ 'restart' if semaphore__exec_deploy_config is changed else 'start' }}"
+    __commands:
+      - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user {{ __action }} semaphore.service"
+  register: semaphore__exec_enable_service
+  changed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_changed
+  failed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_failed
+  tags: always

@@ -1,8 +1,10 @@
 ### BEGIN: Imports
+from operator import contains
 import typing as t
 import inspect, base64
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils._app.conf import CONF
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch, ModeLookup
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -224,3 +226,43 @@ class Validate:
             return False
         
         return all([isinstance(item, type) for item in data])
+
+    @staticmethod
+    def task_cmd_changed(data: t.Mapping) -> bool:
+        return Validate.filled(data.get('start', None)) and Validate.filled(data.get('end', None))
+    
+    @staticmethod
+    def task_cmd_failed(data: t.Mapping) -> bool:
+        return Validate.task_cmd_changed(data) and isinstance(data.get('rc', None), int) and data.get('rc', None) > 0
+    
+    @staticmethod
+    def contains(
+        data: t.Iterable,
+        *search, 
+        match: t.Union[ModeMatch, str],
+        lookup: t.Union[ModeLookup, str],
+    ) -> bool:
+        if Validate.blank(search):
+            raise ValueError('No search item provided for contains validation.')
+
+        if Validate.blank(data):
+            return False
+        
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
+        match = ModeMatch.make(match)
+        lookup = ModeLookup.make(lookup)
+        search_in: list = []
+        
+        if lookup == ModeLookup.KEY or lookup == ModeLookup.ANY:
+            search_in.extend(Data.keys(data))
+        
+        if lookup == ModeLookup.VALUE or lookup == ModeLookup.ANY:
+            search_in.extend(Data.values(data))
+        
+        for item in search:
+            res = match.early(item in search_in)
+
+            if res != None:
+                return res
+
+        return match.final()

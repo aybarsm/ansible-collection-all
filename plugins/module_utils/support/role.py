@@ -1,6 +1,8 @@
 ### BEGIN: Imports
 import typing as t
+import typing_extensions as te
 import dataclasses as dt
+import importlib.util
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
@@ -16,7 +18,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import U
 @dt.dataclass(init=True, frozen=True, kw_only=True)
 class RoleVarConfig:
     type: t.Literal['list', 'dict', 'list_of_dicts', 'bool'] = dt.field(init=True)
-    exclude: t.Sequence[t.Literal['cli', 'host', 'group', 'all', 'data', 'base']] = dt.field(init=True, default_factory=list)
+    exclude: t.Sequence[t.Literal['cli', 'host', 'group', 'all', 'data', 'base', 'default']] = dt.field(init=True, default_factory=list)
     unique: t.Optional[bool] = dt.field(init=True, default=None)
     unique_by: t.Optional[t.Union[str, t.Sequence[str]]] = dt.field(init=True, default=None)
     combine_by: t.Optional[t.Union[str, t.Sequence[str]]] = dt.field(init=True, default=None)
@@ -62,7 +64,7 @@ class Role:
         vars_config: t.Optional[t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
-        self.name = name.strip().strip('_').strip()
+        self.name = name.strip().strip('_').strip().lower()
         self.vars = vars if vars else {}
         self.args = args if args else {}
         self.module = module
@@ -76,11 +78,10 @@ class Role:
         if Validate.blank(self.vars) or Validate.blank(self.vars_config):
             return
         
-        ret: dict[str, t.Any] = {}
         for name, cfg in self.vars_config.items():
             name = name.strip().strip('_').strip()
             results = {}
-            for suffix in ['cli', 'host', 'group', 'all', 'data', 'base']:
+            for suffix in ['cli', 'host', 'group', 'all', 'data', 'base', 'default']:
                 if cfg.isExcluded(suffix):
                     continue
                 
@@ -100,39 +101,7 @@ class Role:
                 
                 results[suffix] = val
             
-            ret[name] = self._resolve_role_var_type_value(cfg, results)
-                
-        for name, cfg in self.vars_config.items():
-            if (cfg.isType('dict') or cfg.isType('list_of_dicts')):
-                if cfg.hasThenCombine():
-                    combines = []
-                    combine_kwargs = dict(cfg.then.get('combine_kwargs', {}))
-                    
-                    for to_, froms_ in cfg.thenCombine().items():
-                        to_ = ('' if Validate.blank(to_) else Convert.to_data_path(to_)).strip()
-                        to_ = Str.chop_start(to_, name).strip().strip('.').strip()
-                        
-                        for from_ in Convert.to_list(froms_):
-                            from_ = Convert.to_data_path(str(from_).strip())
-
-                            if from_.startswith('var:'):
-                                item_val_ = self.get_host_var(Str.chop_start(from_, 'var:').strip(), {})
-                            else:
-                                item_val_ = Data.get(ret, from_, {})
-                            
-                            if not isinstance(item_val_, t.Mapping):
-                                item_val_ = Data.set({}, to_, item_val_)
-                            
-                            combines.append(item_val_)
-                    
-                    if len(combines) > 0:
-                        
-                
-                if cfg.hasThenUnset():
-                    keys_ = [Str.start(Convert.to_data_path(key_), f'{name}.') for key_ in cfg.thenUnset()]
-                    Data.unset(ret, *keys_)
-        
-        self.ret = ret
+            self.ret[name] = self._resolve_role_var_type_value(cfg, results)
     
     def resolve_role_vars_config(
         self,
@@ -289,8 +258,11 @@ class Role:
 
     def get_result(self) -> dict:
         op = self.get_op()
+
         if op != '' and hasattr(self, op) and callable(getattr(self, op)):
             getattr(self, op)()
+        else:
+            raise ValueError(f'Unknown Operation: {op}')
 
         return {'result': self.ret}
     
@@ -320,3 +292,38 @@ class Role:
     
     def get_play_batch(self) -> list[str]:
         return self.get_var('ansible_play_batch', [])
+    
+    @classmethod
+    def make(
+        cls, 
+        *,
+        name: str, 
+        host: t.Optional[str] = None,
+        vars: t.Optional[t.Mapping[str, t.Any]] = None,
+        args: t.Optional[t.Mapping[str, t.Any]] = None,
+        vars_config: t.Optional[t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]]] = None,
+        module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
+    ) -> te.Self:
+        kwargs = {
+            'name': name,
+            'host': host,
+            'vars': vars,
+            'args': args,
+            'vars_config': vars_config,
+            'module': module,
+        }
+
+        role_name = name.strip().strip('_').strip().lower()
+        role_class_name = Str.case_studly(role_name)
+        
+        try:
+            spec = importlib.util.find_spec(f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{name}")
+            module = importlib.util.module_from_spec(spec) #type: ignore[assignment]
+            spec.loader.exec_module(module) #type: ignore[assignment]
+            role_class = getattr(module, role_class_name, None)
+            if role_class and issubclass(role_class, cls):
+                return role_class(**kwargs)
+        except Exception:
+            pass
+
+        return cls(**kwargs)

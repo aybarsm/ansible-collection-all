@@ -1,0 +1,241 @@
+---
+# - name: Include aybarsm.all.auth Group Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.auth
+#     tasks_from: group.yml
+#   vars:
+#     auth__group: "{{ [semaphore__.process.group] }}"
+#   tags: always
+
+# - name: Include aybarsm.all.auth User Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.auth
+#     tasks_from: user.yml
+#   vars:
+#     auth__user: "{{ [semaphore__.process.user] }}"
+#   tags: always
+
+# - name: Enable Loginctl Lingering for Semaphore Process User
+#   become: true
+#   ansible.builtin.command:
+#     cmd: "loginctl enable-linger {{ semaphore__.process.user.name }}"
+#     creates: "/var/lib/systemd/linger/{{ semaphore__.process.user.name }}"
+#   register: semaphore__exec_user_linger
+#   changed_when: semaphore__exec_user_linger is aybarsm.all.task_cmd_changed
+#   failed_when: semaphore__exec_user_linger is aybarsm.all.task_cmd_failed
+#   when: not semaphore__.process.user.system | default(false, true)
+#   tags: always
+
+- name: Update Auth Getent Facts
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: getent.yml
+  vars:
+    auth__getent_force: true
+  tags: always
+
+# - name: Install Required Pipx Packages
+#   become: true
+#   ansible.builtin.apt:
+#     name: [pipx, libcap2-bin]
+#     state: present
+#   register: semaphore__exec_install_pipx
+#   tags: always
+
+# - name: Install Ansible and Additional Packages via Pipx
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.pkg_mgr
+#     tasks_from: pipx.yml
+#   vars:
+#     pkg_mgr__pipx: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_pipx', config={'host': inventory_hostname})['result']['pkg_mgr']['pipx'] }}"
+#   tags: always
+
+- name: Gather Primary Facts
+  ansible.builtin.setup:
+    filter: "{{ __req_facts }}"
+  vars:
+    __req_facts: [architecture, os_family, distribution_release, system, 'pkg_mgr']
+  when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
+  tags: always
+
+- name: Gather Packages Facts
+  ansible.builtin.package_facts:
+    manager: auto
+  when: ansible_facts.packages is not defined
+  tags: always
+
+- name: Get Full Path of Semaphore Binary
+  ansible.builtin.shell:
+    cmd: readlink -f "$(command -v semaphore)"
+  changed_when: false
+  failed_when: false
+  register: semaphore__find_bin
+  tags: always
+
+- name: Update Semaphore Role Facts
+  ansible.builtin.set_fact:
+    semaphore__: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_deploy_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
+  tags: always
+
+- name: Retrieve Semaphore Checksum
+  ansible.builtin.uri:
+    url: "{{ semaphore__._meta.url.semaphore_deb_checksum }}"
+    method: GET
+    return_content: true
+  tags: always  
+  when: semaphore__._meta.actions.install_semaphore
+  register: semaphore__exec_deb_checksum
+  run_once: true
+  delegate_to: localhost
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      semaphore__: "{{ semaphore__ }}"
+      semaphore__exec_deb_checksum: "{{ semaphore__exec_deb_checksum | default('na') }}"
+  tags: always
+
+# - name: Install Semaphore
+#   when: semaphore__._meta.actions.install_semaphore
+#   become: true
+#   tags: always
+#   block:
+    
+
+#     - name: Download Semaphore Package
+#       # noqa: risky-file-permissions
+#       ansible.builtin.get_url:
+#         url: "{{ semaphore__._meta.url.semaphore_deb }}"
+#         dest: /tmp/semaphore.deb
+#         checksum: "{{ pdns__config.repo.keyring.checksum }}"
+#         mode: '777'
+#       tags: always
+  
+#   always:
+#     - name: Delete Download Artifacts
+#       ansible.builtin.file:
+#         path: "/tmp/semaphore.deb"
+#         state: absent
+
+# - name: Update Semaphore Role Facts
+#   ansible.builtin.set_fact:
+#     semaphore__: "{{ config_0 | combine(semaphore__, recursive=true) }}"
+#   vars:
+#     __user: "{{ semaphore__.process.user.name }}"
+#     __group: "{{ semaphore__.process.group.name }}"
+#     __home: "{{ auth__getent_user[__user].home }}"
+#     config_0:
+#       config:
+#         process:
+#           user: "{{ __user }}"
+#           uid: "{{ auth__getent_user[__user].uid | int }}"
+#           gid: "{{ auth__getent_group[__group].gid | int }}"
+#         tmp_path: "{{ __home }}/.tmp/semaphore"
+#       _meta:
+#         path:
+#           bin: "{{ semaphore__exec_bin.stdout }}"
+#           local:
+#             systemd: "{{ __home }}/.local/share/systemd/user"
+#             systemd_service: "{{ __home }}/.local/share/systemd/user/semaphore.service"
+#           config:
+#             systemd: "{{ __home }}/.config/systemd/user/default.target.wants"
+#             semaphore: "{{ __home }}/.config/semaphore"
+#             semaphore_config: "{{ __home }}/.config/semaphore/config.json"
+#   tags: always
+
+
+
+# - name: Get Full Path of Semaphore Binary
+#   ansible.builtin.shell:
+#     cmd: readlink -f "$(command -v semaphore)"
+#   register: semaphore__exec_bin
+#   changed_when: false
+#   failed_when: false
+#   tags: always
+
+# - name: Ensure Required Directories Exist
+#   become: true
+#   ansible.builtin.file:
+#     path: "{{ item.path }}"
+#     recurse: true
+#     state: directory
+#     mode: "{{ item.mode }}"
+#     owner: "{{ semaphore__.config.process.uid }}"
+#     group: "{{ semaphore__.config.process.gid }}"
+#   loop:
+#     - path: "{{ semaphore__.config.tmp_path }}"
+#       mode: '0770'
+#     - path: "{{ semaphore__._meta.path.config.semaphore }}"
+#       mode: '0750'
+#     - path: "{{ semaphore__._meta.path.local.systemd }}"
+#       mode: '0755'
+#     - path: "{{ semaphore__._meta.path.config.systemd }}"
+#       mode: '0755'
+#   register: semaphore__exec_req_dirs
+#   tags: always
+
+# - name: Deploy Semaphore Config
+#   become: true
+#   ansible.builtin.template:
+#     dest: "{{ semaphore__._meta.path.config.semaphore_config }}"
+#     src: "{{ semaphore__.role.template.semaphore.config }}"
+#     mode: '0750'
+#     owner: "{{ semaphore__.config.process.uid }}"
+#     group: "{{ semaphore__.config.process.gid }}"
+#   register: semaphore__exec_deploy_config
+#   tags: always
+
+# - name: Deploy Semaphore User Service
+#   become: true
+#   ansible.builtin.template:
+#     dest: "{{ semaphore__._meta.path.local.systemd_service }}"
+#     src: "{{ semaphore__.role.template.systemd.service }}"
+#     mode: '0755'
+#     owner: "{{ semaphore__.config.process.uid }}"
+#     group: "{{ semaphore__.config.process.gid }}"
+#   register: semaphore__exec_deploy_service
+#   tags: always
+
+# - name: Reload Systemd
+#   # noqa: command-instead-of-shell
+#   become: true
+#   ansible.builtin.shell:
+#     cmd: "{{ __commands | join('; ') }}"
+#   vars:
+#     __commands:
+#       - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user daemon-reexec"
+#       - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user daemon-reload"
+#   when: semaphore__exec_deploy_service is changed
+#   register: semaphore__exec_reload_systemd
+#   changed_when: semaphore__exec_reload_systemd is aybarsm.all.task_cmd_changed
+#   failed_when: semaphore__exec_reload_systemd is aybarsm.all.task_cmd_failed
+#   tags: always
+
+# - name: Enable Semaphore Service
+#   # noqa: command-instead-of-shell
+#   become: true
+#   ansible.builtin.shell:
+#     cmd: "{{ __commands | join('; ') }}"
+#     creates: "{{ semaphore__._meta.path.config.systemd }}/semaphore.service"
+#   vars:
+#     __commands:
+#       - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user enable --now semaphore.service"
+#   register: semaphore__exec_enable_service
+#   changed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_changed
+#   failed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_failed
+#   tags: always
+
+# - name: Start Semaphore Service
+#   # noqa: command-instead-of-shell
+#   become: true
+#   ansible.builtin.shell:
+#     cmd: "{{ __commands | join('; ') }}"
+#     creates: "{{ semaphore__._meta.path.config.systemd }}/semaphore.service"
+#   vars:
+#     __action: "{{ 'restart' if semaphore__exec_deploy_config is changed else 'start' }}"
+#     __commands:
+#       - "systemctl --machine={{ semaphore__.process.user.name }}@.host --user {{ __action }} semaphore.service"
+#   register: semaphore__exec_enable_service
+#   changed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_changed
+#   failed_when: semaphore__exec_enable_service is aybarsm.all.task_cmd_failed
+#   tags: always

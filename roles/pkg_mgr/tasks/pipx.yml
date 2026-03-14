@@ -1,6 +1,7 @@
 ---
 - name: Run community.general.pipx Module
   become: "{{ item._module.become | default(omit, true) }}"
+  become_user: "{{ item._module.become_user | default(omit, true) }}"
   community.general.pipx:
     editable: "{{ item.editable | default(omit) }}"
     executable: "{{ item.executable | default(omit) }}"

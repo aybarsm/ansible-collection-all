@@ -1,8 +1,6 @@
 ### BEGIN: Imports
 from __future__ import annotations
-import typing as t
 from ansible.plugins.lookup import LookupBase
-from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Role
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -36,7 +34,9 @@ RETURN = """
 
 class LookupModule(LookupBase):
     def run(self, terms, variables, **kwargs):
-        role: Role = Role(
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Role
+        
+        role = Role.make(
             name = kwargs.get('name', ''),
             args = kwargs.copy(),
             vars = variables.copy(),

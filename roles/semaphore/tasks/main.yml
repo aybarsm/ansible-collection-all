@@ -1,22 +1,27 @@
 ---
-- name: Include Auth Getent Tasks
-  ansible.builtin.include_role:
-    name: aybarsm.all.auth
-    tasks_from: getent.yml
-  tags: semaphore::configure, semaphore::deploy
-
 - name: Set Semaphore Role Facts
   ansible.builtin.set_fact:
     semaphore__: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_role_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
   when: hostvars[inventory_hostname].semaphore__ is undefined
   tags: always
 
+- name: Include Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy.yml
+  tags: semaphore::deploy
+
 - name: Debug
   ansible.builtin.debug:
     msg:
-        semaphore__: "{{ semaphore__ }}"
-        auth__getent_user: "{{ auth__getent_user | default('NA') }}"
-        auth__getent_group: "{{ auth__getent_group | default('NA') }}"
+      ansible_play_batch: "{{ ansible_play_batch }}"
+      # semaphore__exec_bin: "{{ semaphore__exec_bin | default('NA') }}"
+      # auth__exec_group: "{{ auth__exec_group | default('NA', true) }}"
+      # auth__exec_user: "{{ auth__exec_user | default('NA', true) }}"
+      # auth__getent_user: "{{ auth__getent_user | default('NA') }}"
+      # auth__getent_group: "{{ auth__getent_group | default('NA') }}"
+      # semaphore__: "{{ semaphore__ }}"
+      # ansible_facts: "{{ ansible_facts }}"
+      # lookup: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_deploy_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
   tags: always
 
 # - name: Populate Filesystem Role Facts

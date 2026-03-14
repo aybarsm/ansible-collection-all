@@ -1,0 +1,35 @@
+---
+semaphore__role_default:
+  version: 2.17.12
+  pipx:
+    ansible:
+      name: ansible
+      global: true
+      install_deps: true
+      state: install
+    additional: []
+  template:
+    systemd:
+      service: templates/semaphore.service.j2
+    semaphore:
+      config: templates/config.json.j2
+
+semaphore__process_default:
+  user:
+    name: semaphore
+    system: true
+    create_home: true
+    group: semaphore
+    shell: /usr/sbin/nologin
+    state: present
+    _module:
+      become: true
+  group:
+    name: semaphore
+    system: true
+    state: present
+    _module:
+      become: true
+
+semaphore__config_default: {}
+semaphore__env_default: {}

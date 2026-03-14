@@ -6,7 +6,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import S
 ### BEGIN: ImportManager
 ### END: ImportManager
 
-def _data_path(key) -> str:
+def _dp(key) -> str:
     from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
     return Convert.to_data_path(key)
 
@@ -17,11 +17,11 @@ class Data:
     
     @staticmethod
     def get(data, key, default: t.Any = None):
-        return pydash.get(data, _data_path(key), default)
+        return pydash.get(data, _dp(key), default)
     
     @staticmethod
     def set(data, key, value):
-        pydash.set_(data, _data_path(key), value)
+        pydash.set_(data, _dp(key), value)
         return data
     
     @staticmethod
@@ -31,19 +31,19 @@ class Data:
         if Validate.blank(key):
             return data
         
-        for key_ in Data.uniq(Data.pydash().map_(key, lambda _ : _data_path(_))):
+        for key_ in Data.uniq(Data.pydash().map_(key, lambda _ : _dp(_))):
             pydash.unset(data, key_)
 
         return data
     
     @staticmethod
     def has(data, key) -> bool:
-        return pydash.has(data, _data_path(key))
+        return pydash.has(data, _dp(key))
 
     @staticmethod
     def blank(data, key) -> bool:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-        return Validate.blank(Data.get(data, key, Sentinel.UNSET))
+        return Validate.blank(Data.get(data, _dp(key), Sentinel.UNSET))
     
     @staticmethod
     def filled(data, key) -> bool:
@@ -122,3 +122,11 @@ class Data:
             return list(ret.values())
 
         return Data.pydash().uniq_by(data, by)
+
+    @staticmethod
+    def keys(data: t.Any) -> list:
+        return Data.pydash().keys(data)
+    
+    @staticmethod
+    def values(data: t.Any) -> list:
+        return Data.pydash().values(data)

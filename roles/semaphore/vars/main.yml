@@ -1,5 +1,9 @@
 ---
 __semaphore__vars_config:
+  role:
+    type: dict
+    combine_kwargs:
+      recursive: true
   process:
     type: dict
     combine_kwargs:

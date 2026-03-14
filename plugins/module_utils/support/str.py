@@ -235,4 +235,17 @@ class Str:
         ret = re.sub(r'([A-Z]+)', r' \1', ret)
         ret = re.sub(r'([A-Z][a-z]+)', r' \1', ret)
         return '_'.join(ret.split()).lower()
+
+    @staticmethod
+    def case_studly(data: str) -> str:
+        data = Str.case_snake(data)
+        ret = []
+        for part in data.split('_'):
+            if part.strip() == '':
+                continue
+
+            ret.append(str(part).capitalize())
+        
+        return ''.join(ret)
+
 ### END: Cases
