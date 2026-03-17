@@ -1,0 +1,17 @@
+---
+sdns__role_default:
+  version: 1.6.1
+  template:
+    systemd:
+      override:
+        src: templates/service.override.conf.j2
+        dest: /usr/local/lib/systemd/system/sdns.service.d/override.conf
+    config:
+      src: templates/sdns.toml.j2
+      dest: /etc/sdns/sdns.toml
+    hosts:
+      src: templates/hosts.j2
+      dest: /etc/sdns/watch/hosts
+
+sdns__config_default: {}
+sdns__hosts_default: {}

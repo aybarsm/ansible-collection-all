@@ -1,12 +1,11 @@
 ### BEGIN: Imports
-from operator import contains
 import typing as t
-import inspect, base64
+import inspect, base64, re
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils._app.conf import CONF
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch, ModeLookup
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    to_text, data_get, data_keys, data_values
+    value, to_text, data_get, data_keys, data_values
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -223,25 +222,49 @@ class Validate:
         return isinstance(data, object) and Validate.type_module(data, 'ansible.vars.hostvars') and Validate.type_name(data, 'HostVarsVars')
     
     @staticmethod
-    def iterable_of(data: t.Iterable, of: type) -> bool:
+    def __what_of(data: t.Iterable, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
+        match = ModeMatch.ALL
+        for item in (data.values() if isinstance(data, t.Mapping) else data):
+            if isinstance(of, type):
+                res = match.early(isinstance(item, of))
+            else:
+                res = match.early(of(item))
+            
+            if res != None:
+                return res
+
+        return match.final()
+        
+    @staticmethod
+    def mapping_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
+        if not isinstance(data, t.Mapping):
+            return False
+        
+        return Validate.__what_of(data, of)
+    
+    @staticmethod
+    def iterable_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
         if not isinstance(data, t.Mapping) and not Validate.enumeratable(data):
             return False
         
-        return all([isinstance(item, type) for item in (data.values() if isinstance(data, t.Mapping) else data)])
+        return Validate.__what_of(data, of)
     
     @staticmethod
-    def enumeratable_of(data: t.Iterable, of: type) -> bool:
+    def enumeratable_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
         if not Validate.enumeratable(data):
             return False
         
-        return all([isinstance(item, type) for item in data])
+        return Validate.__what_of(data, of)
 
     @staticmethod
     def task_cmd_changed(data: t.Mapping) -> bool:
         return Validate.filled(data.get('start', None)) and Validate.filled(data.get('end', None))
     
     @staticmethod
-    def task_cmd_failed(data: t.Mapping) -> bool:
+    def task_cmd_failed(data: t.Mapping, /, basic: bool = False) -> bool:
+        if basic:
+            return data.get('failed', None) == True
+        
         return Validate.task_cmd_changed(data) and isinstance(data.get('rc', None), int) and data.get('rc', None) > 0
     
     @staticmethod
@@ -274,3 +297,7 @@ class Validate:
                 return res
 
         return match.final()
+    
+    @staticmethod
+    def str_int(data: str) -> bool:
+        return re.match(r"^[-]?[0-9]+$", data) != None

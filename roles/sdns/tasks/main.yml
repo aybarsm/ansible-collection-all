@@ -1,0 +1,17 @@
+---
+- name: Set Sdns Role Facts
+  ansible.builtin.set_fact:
+    sdns__: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_role_vars')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].sdns__ is undefined
+  tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       sdns__: "{{ sdns__ | default('na') }}"
+#   tags: always
+
+- name: Include Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy.yml
+  tags: sdns::deploy

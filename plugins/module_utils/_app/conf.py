@@ -109,4 +109,9 @@ CONF: dict[str, t.Any] = {
 
         },
     },
+    'fs': {
+        'lvm': {
+            'sections': ['config', 'devices', 'allocation', 'backup', 'global', 'activation', 'metadata', 'report', 'dmeventd', 'tags'],
+        },
+    },
 }

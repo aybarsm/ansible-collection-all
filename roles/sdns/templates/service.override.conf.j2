@@ -1,0 +1,4 @@
+[Service]
+ExecStart=
+ExecStart={{ sdns__find_bin.stdout }} --config={{ sdns__.role.path.config }}
+StandardOutput=journal

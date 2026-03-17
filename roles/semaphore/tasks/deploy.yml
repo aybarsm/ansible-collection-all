@@ -26,13 +26,13 @@
 #   when: not semaphore__.process.user.system | default(false, true)
 #   tags: always
 
-- name: Update Auth Getent Facts
-  ansible.builtin.include_role:
-    name: aybarsm.all.auth
-    tasks_from: getent.yml
-  vars:
-    auth__getent_force: true
-  tags: always
+# - name: Update Auth Getent Facts
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.auth
+#     tasks_from: getent.yml
+#   vars:
+#     auth__getent_force: true
+#   tags: always
 
 # - name: Install Required Pipx Packages
 #   become: true
@@ -50,6 +50,25 @@
 #     pkg_mgr__pipx: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_pipx', config={'host': inventory_hostname})['result']['pkg_mgr']['pipx'] }}"
 #   tags: always
 
+- name: Get Full Path of Semaphore Binary
+  become: true
+  ansible.builtin.shell:
+    cmd: readlink -f "$(command -v semaphore)"
+  changed_when: false
+  failed_when: false
+  register: semaphore__find_bin
+  tags: always
+
+- name: Get Semaphore Version
+  become: true
+  ansible.builtin.command:
+    cmd: "{{ semaphore__find_bin.stdout }} version"
+  register: semaphore__find_version
+  changed_when: false
+  failed_when: semaphore__find_version is aybarsm.all.task_cmd_failed
+  when: semaphore__find_bin is not aybarsm.all.task_cmd_failed
+  tags: always
+
 - name: Gather Primary Facts
   ansible.builtin.setup:
     filter: "{{ __req_facts }}"
@@ -58,64 +77,86 @@
   when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
   tags: always
 
-- name: Gather Packages Facts
-  ansible.builtin.package_facts:
-    manager: auto
-  when: ansible_facts.packages is not defined
-  tags: always
+# - name: Gather Packages Facts
+#   ansible.builtin.package_facts:
+#     manager: auto
+#   when:
+#     - ansible_facts.packages is not defined
 
-- name: Get Full Path of Semaphore Binary
-  ansible.builtin.shell:
-    cmd: readlink -f "$(command -v semaphore)"
-  changed_when: false
-  failed_when: false
-  register: semaphore__find_bin
-  tags: always
+#   tags: always
 
 - name: Update Semaphore Role Facts
   ansible.builtin.set_fact:
     semaphore__: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_deploy_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
   tags: always
 
-# - name: Retrieve Semaphore Checksum
-#   ansible.builtin.uri:
-#     url: "{{ semaphore__._meta.url.semaphore_deb_checksum }}"
-#     method: GET
-#     return_content: true
-#   tags: always  
-#   when: lookup('aybarsm.all.play', op='batch_if', config={''})['result']['batch_if'] | default(false, true)
-#   register: semaphore__exec_deb_checksum
-#   run_once: true
-#   delegate_to: localhost
-
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      __config: "{{ __config }}"
-      batch_if: "{{ lookup('aybarsm.all.play', op='batch_if', config=__config)['result']['batch_if'] == True }}"
-      # semaphore__: "{{ semaphore__ }}"
-      # semaphore__exec_deb_checksum: "{{ semaphore__exec_deb_checksum | default('na') }}"
+- name: Retrieve Semaphore Checksum
+  ansible.builtin.uri:
+    url: "{{ semaphore__._meta.url.semaphore_deb_checksum }}"
+    method: GET
+    return_content: true
+  when: lookup('aybarsm.all.play', op='batch_if', config=__config)['result']['batch_if'] | default(false, true)
+  tags: always
   vars:
     __config:
       conds:
         'semaphore__._meta.actions.install_semaphore': true
+  register: semaphore__exec_deb_checksum
+  run_once: true
+  delegate_to: localhost
+
+- name: Set Semaphore Checksum Facts
+  ansible.builtin.set_fact:
+    __semaphore__checksums: "{{ dict(__content | map('first') | zip(__content | map('last'))) }}"
+  vars:
+    __content: "{{ semaphore__exec_deb_checksum.content | default('') | aybarsm.all.lines(no_empty=true) | map('aybarsm.all.whitespaces', no_empty=true, maximum=2) | map('reverse') }}"
+  when: semaphore__exec_deb_checksum.content | default('', true) is aybarsm.all.filled
+  run_once: true
+  delegate_to: localhost
   tags: always
 
-# - name: Install Semaphore
-#   when: semaphore__._meta.actions.install_semaphore
-#   become: true
-#   tags: always
-#   block:
-    
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      semaphore__find_version: "{{ semaphore__find_version | default('na') }}"
+      # __semaphore__checksums: "{{ __semaphore__checksums }}"
+      # semaphore__new: "{{ lookup('aybarsm.all.role_op', name='semaphore', op='resolve_deploy_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
+      # __config: "{{ __config }}"
+      # __batch_if: "{{ __batch_if['result']['batch_if'] == true }}"
+      # semaphore__: "{{ semaphore__ }}"
+      # semaphore__meta: "{{ semaphore__._meta | default('na') }}"
+      # semaphore__find_bin: "{{ semaphore__find_bin }}"
+      # semaphore__exec_deb_checksum: "{{ semaphore__exec_deb_checksum }}"
+      # __resolved: "{{ __resolved }}"
+      # __base_1: "{{ __base_1 }}"
+  # vars:
+  #   __content: "{{ semaphore__exec_deb_checksum.content | default('') | aybarsm.all.lines(no_empty=true) | map('aybarsm.all.whitespaces', no_empty=true, maximum=2) | map('reverse') }}"
+  #   __resolved: "{{ dict(__base_0 | map('first') | zip(__base_0 | map('last'))) }}"
+    # __content: "{{ semaphore__exec_deb_checksum.content | default('') }}"
+    # __base_0: "{{ __content | aybarsm.all.lines(no_empty=true) }}"
+    # __base_1: "{{ __base_0 | map('aybarsm.all.whitespaces', no_empty=true, maximum=2) | map('reverse') }}"
+    # __keys: "{{ __base | map('first') }}"
+    # __values: "{{ __base | map('last') }}"
+    # __resolved: "{{ dict(__keys | zip(__values)) }}"
+    # __resolved: "{{ __base_1 | aybarsm.all.to_lofs }}"
+    # __batch_if: "{{ lookup('aybarsm.all.play', op='batch_if', config=__config) }}"
+  tags: always
+  # run_once: true
+  # delegate_to: localhost
 
-#     - name: Download Semaphore Package
-#       # noqa: risky-file-permissions
-#       ansible.builtin.get_url:
-#         url: "{{ semaphore__._meta.url.semaphore_deb }}"
-#         dest: /tmp/semaphore.deb
-#         checksum: "{{ pdns__config.repo.keyring.checksum }}"
-#         mode: '777'
-#       tags: always
+- name: Install Semaphore
+  when: semaphore__._meta.actions.install_semaphore
+  become: true
+  tags: always
+  block:
+    - name: Download Semaphore Package
+      # noqa: risky-file-permissions
+      ansible.builtin.get_url:
+        url: "{{ semaphore__._meta.url.semaphore_deb }}"
+        dest: /tmp/semaphore.deb
+        checksum: "{{ pdns__config.repo.keyring.checksum }}"
+        mode: '777'
+      tags: always
   
 #   always:
 #     - name: Delete Download Artifacts

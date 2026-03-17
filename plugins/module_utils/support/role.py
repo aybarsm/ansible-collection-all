@@ -12,7 +12,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Da
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    blank, filled, raise_if, tap_
+    blank, filled, sentinel,
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -67,8 +67,7 @@ class Role(Plugin):
         self.vars_config = self.resolve_role_vars_config(vars_config)
 
     def resolve_role_vars(self) -> None:
-        if not self.module:
-            raise ValueError('Module not found for resolving vars to merge role vars.')
+        self._validate_module_existence('Module not found for resolving vars to merge role vars.')
 
         if blank(self.vars) or blank(self.vars_config):
             return
@@ -259,9 +258,11 @@ class Role(Plugin):
         role_class = getattr(module, role_class_name)
 
         if not role_class:
-            raise ValueError(f'Role [{role_name}]: Class [{role_class_name}] not found at [{role_spec_path}]')
+            raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] not found at [{role_spec_path}]')
         
         if not issubclass(role_class, cls):
-            raise ValueError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
+            raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
         
         return role_class(**kwargs)
+
+    

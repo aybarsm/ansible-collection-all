@@ -1,6 +1,7 @@
 ### BEGIN: Imports
 from __future__ import annotations
 from ansible.plugins.lookup import LookupBase
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import diag, dump, r_pprint
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -43,11 +44,9 @@ class LookupModule(LookupBase):
             module = self,
         )
 
-        return [{'result': role.ret}]
+        # dump(diag(self, callables=True))
 
-        # return [{'result': {
-        #     'type_name': type(role).__name__,
-        #     'type_module': type(role).__module__,
-        # }}]
+        # role.ret['extras_prefix'] = self.extras_prefix
+        # role.ret['__plugin_info'] = self.__plugin_info
         
-        # return [role.get_result()]
+        return [role.get_result()]

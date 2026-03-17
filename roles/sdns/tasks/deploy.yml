@@ -1,0 +1,102 @@
+---
+- name: Gather Primary Facts
+  ansible.builtin.setup:
+    filter: "{{ __req_facts }}"
+  vars:
+    __req_facts: [architecture, os_family, distribution_release, system, pkg_mgr]
+  when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
+  tags: always
+
+- name: Gather Packages Facts
+  ansible.builtin.package_facts:
+    manager: auto
+  when:
+    - ansible_facts.packages is not defined
+  tags: always
+
+- name: Update Sdns Role Facts
+  ansible.builtin.set_fact:
+    sdns__: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_deploy_vars')['result'] | default({}) }}"
+  tags: always
+
+- name: Set Sdns File Retrieve Facts
+  ansible.builtin.set_fact:
+    __sdns__retrieve: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_file_retrieve')['result'] | default({}) }}"
+  run_once: true
+  delegate_to: localhost
+  tags: always
+
+# - name: Install Sdns
+#   when: sdns__._meta.actions.install
+#   become: true
+#   tags: always
+#   block:
+#     - name: Stop Sdns Service
+#       ansible.builtin.systemd_service:
+#         name: sdns.service
+#         state: stopped
+#       when: sdns__._meta.is_.installed
+
+#     - name: Download Sdns Deb Package
+#       # noqa: risky-file-permissions
+#       ansible.builtin.get_url:
+#         url: "{{ sdns__._meta.deb.url }}"
+#         dest: /tmp/sdns.deb
+#         checksum: "sha256:{{ __sdns__retrieve[sdns__.role.version]['checksum'][sdns__._meta.deb.name] }}"
+    
+#     - name: Install Sdns Deb Package
+#       ansible.builtin.apt:
+#         deb: /tmp/sdns.deb
+#         state: present
+    
+#     - name: Stop Sdns Service
+#       ansible.builtin.systemd_service:
+#         name: sdns.service
+#         state: stopped
+
+# - name: Get Full Path of Sdns Binary
+#   become: true
+#   ansible.builtin.shell:
+#     cmd: readlink -f "$(command -v sdns)"
+#   changed_when: false
+#   failed_when: sdns__find_bin is aybarsm.all.task_cmd_failed
+#   register: sdns__find_bin
+#   tags: always
+
+- name: Include File Action Tasks
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    tasks_from: file.yml
+  vars:
+    fs__file: "{{ sdns__._meta.actions.fs.file }}"
+  when: sdns__._meta.actions.fs.file | default([]) | length > 0
+  tags: always
+
+- name: Include File Template Tasks
+  ansible.builtin.include_role:
+    name: aybarsm.all.fs
+    tasks_from: template.yml
+  vars:
+    fs__template: "{{ sdns__._meta.actions.fs.template }}"
+  when: sdns__._meta.actions.fs.template | default([]) | length > 0
+  tags: always
+
+# - name: Update Sdns Role Facts
+#   ansible.builtin.set_fact:
+#     sdns__: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_post_deploy_vars')['result'] | default({}) }}"
+#   tags: always
+
+# - name: Include Systemd Service Handler Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.handler
+#     tasks_from: systemd_service.yml
+#   vars:
+#     handler__systemd_service: "{{ [sdns__._meta.actions.systemd] }}"
+#   when: sdns__._meta.actions.systemd is aybarsm.all.filled
+#   tags: always
+
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       sdns__._meta: "{{ sdns__._meta }}"
+#   tags: always

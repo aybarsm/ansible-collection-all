@@ -105,3 +105,33 @@ def dump(*args, **kwargs):
 
 def dd(*args, **kwargs):
     return _utils().dd(*args, **kwargs)
+
+def filled_or(data, default):
+    return _utils().filled_or(data, default)
+
+def play_vars(*, 
+    play_hosts=[],
+    play_batch=[],
+    play_name='N/A',
+    inventory_file='N/A',
+    config_file='N/A',
+    playbook_dir='N/A',
+):
+    return sentinel().play_vars(
+        play_hosts=play_hosts,
+        play_batch=play_batch,
+        play_name=play_name,
+        inventory_file=inventory_file,
+        config_file=config_file,
+        playbook_dir=playbook_dir,
+    )
+
+def diag(data, **kwargs):
+    return _utils().diag(data, **kwargs)
+
+def r_pprint(*args, **kwargs):
+    import rich.pretty
+    rich.pretty.pprint(*args, **kwargs)
+
+def is_enumeratable(data):
+    return _validate().enumeratable(data)

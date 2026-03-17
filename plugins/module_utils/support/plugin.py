@@ -2,8 +2,10 @@
 import typing as t
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
+from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    dp, blank, filled, data_get, data_has, from_template
+    dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
+    to_text, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -15,6 +17,7 @@ class Plugin:
     vars: t.Mapping[str, t.Any] = {}
     module: t.Optional[t.Union[ActionBase, LookupBase]] = None
     ret: dict[str, t.Any] = {}
+    ret_using: t.Optional[t.Callable] = None
 
     def __init__(
         self,
@@ -37,13 +40,16 @@ class Plugin:
         if filled(host):
             return host
         
-        return self.get_arg('config.host', None)
+        ret = self.get_arg('config.host', sentinel().UNSET)
+        if filled(ret):
+            return ret
+
+        return self.get_var('inventory_hostname', None)
     
     def _templar(self):
-        if not self.module:
-            raise RuntimeError('No module found to access templar')
+        self._validate_module_existence('No module found to access templar')
         
-        return self.module._templar
+        return self.module._templar #type: ignore[assignment]
 
     def _template(self, data: t.Any, /, **kwargs)-> t.Any:
         if blank(data):
@@ -61,6 +67,9 @@ class Plugin:
             getattr(self, op)()
         else:
             raise ValueError(f'Unknown Operation: {op}')
+
+        if self.ret_using:
+            return {'result': self.ret_using()}
 
         return {'result': self.ret}
     
@@ -105,3 +114,70 @@ class Plugin:
     
     def get_play_batch(self, *, exclude: t.Sequence[str] = []) -> list[str]:
         return [host for host in self.get_var('ansible_play_batch', []) if not host in exclude]
+    
+    def get_play_name(self) -> str:
+        return self.get_var('ansible_play_name', '')
+    
+    def get_inventory_file(self) -> str:
+        return self.get_var('inventory_file', '')
+    
+    def get_config_file(self) -> str:
+        return self.get_var('ansible_config_file', '')
+    
+    def get_playbook_dir(self) -> str:
+        return self.get_var('playbook_dir', '')
+    
+    def _validate_module_existence(self, message = 'str') -> None:
+        if not self.module:
+            raise RuntimeError(message)
+    
+    def err(self, *args, **kwargs) -> None:
+        self.err_if(True, *args, **kwargs)
+
+    def err_if(self, cond, *args, **kwargs) -> None:
+        if not value(cond):
+            return
+        
+        if self.module:
+            if isinstance(self.module, ActionBase):
+                raise AnsibleActionError(*args, **kwargs)
+            elif isinstance(self.module, LookupBase):
+                raise AnsibleLookupError(*args, **kwargs)
+        
+        raise RuntimeError(*args, **kwargs)
+
+    def get_play_vars(self) -> dict[str, str]:
+        return sentinel().play_vars(
+            play_hosts=self.get_play_hosts(),
+            play_batch=self.get_play_batch(),
+            play_name=self.get_play_name(),
+            inventory_file=self.get_inventory_file(),
+            config_file=self.get_config_file(),
+            playbook_dir=self.get_playbook_dir(),
+        )
+
+    def open_url(self, url, **kwargs):
+        from urllib.error import HTTPError, URLError
+        from ansible.module_utils.urls import open_url, ConnectionError, SSLValidationError
+        
+        split_lines = kwargs.pop('split_lines', False) == True
+
+        try:
+            response = open_url(url, **kwargs)
+        except HTTPError as e:
+            self.err("Received HTTP error for %s : %s" % (url, to_text(e)))
+        except URLError as e:
+            self.err("Failed lookup url for %s : %s" % (url, to_text(e)))
+        except SSLValidationError as e:
+            self.err("Error validating the server's certificate for %s: %s" % (url, to_text(e)))
+        except ConnectionError as e:
+            self.err("Error connecting to %s: %s" % (url, to_text(e)))
+
+        if split_lines:
+            ret = []
+            
+            for line in response.read().splitlines():
+                ret.append(to_text(line))
+            return ret
+        
+        return to_text(response.read())

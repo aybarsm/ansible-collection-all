@@ -1,7 +1,9 @@
 ### BEGIN: Imports
 import typing as t
 import re
-from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    sentinel, filled,
+)
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -10,11 +12,11 @@ class Str:
 ### BEGIN: Locate
     @staticmethod
     def find(data: str, needle: str, reverse: bool = False, before: bool = True, **kwargs) -> str:
-        default = str(kwargs.pop('default', Sentinel.UNSET))
+        default = str(kwargs.pop('default', sentinel().UNSET))
 
         index = data.rfind(needle) if reverse else data.find(needle)
         ret = str(data if index == -1 else (data[:index] if before else data[index + len(needle):]))
-        return default if default != Sentinel.UNSET and ret == data else ret
+        return default if default != sentinel().UNSET and ret == data else ret
 
     @staticmethod
     def before(data: str, needle: str, **kwargs)-> str:
@@ -154,6 +156,15 @@ class Str:
     @staticmethod
     def remove_empty_lines(data: str) -> str:
         return re.sub(r'(\n\s*){2,}', '\n', re.sub(r'^\s*[\r\n]+|[\r\n]+\s*\Z', '', data))
+    
+    @staticmethod
+    def split(data: str, sep: str, *, no_empty: bool = False) -> list[str]:
+        ret = data.split(sep)
+        
+        if no_empty:
+            ret = [_ for _ in ret if filled(_)]
+        
+        return ret
 
     @staticmethod
     def pad(data: t.Any, count: int = 4, char: str = ' ', **kwargs)-> str:
@@ -209,16 +220,35 @@ class Str:
         return Str.rjust(data, count, char, **kwargs)
     
     @staticmethod
-    def lines(data: t.Optional[str], no_empty: bool = False) -> list[str]:
+    def lines(data: t.Optional[str], *, no_empty: bool = False) -> list[str]:
         if data == None or data.strip() == '':
             return []
         
         ret = data.splitlines()
         
         if no_empty:
-            ret = [line for line in ret if re.sub(r'\s+', ' ', str(line).strip()).strip() != '']
+            ret = [_ for _ in ret if re.sub(r'\s+', ' ', str(_).strip()).strip() != '']
 
         return ret
+    
+    @staticmethod
+    def whitespaces(
+        data: t.Optional[str], 
+        *, 
+        no_empty: bool = False,
+        maximum: t.Optional[int] = None,
+    ) -> list[str]:
+        if data == None or data.strip() == '':
+            return []
+        
+        maximum = max(maximum, 1) if maximum else maximum
+
+        ret = data.split(' ')
+        if no_empty:
+            ret = [_ for _ in ret if re.sub(r'\s+', ' ', str(_).strip()).strip() != '']
+        
+        return ret[:maximum] if maximum else ret
+
 ### END: Manipulate
 
 ### BEGIN: Factory

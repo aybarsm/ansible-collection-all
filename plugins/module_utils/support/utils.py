@@ -1,8 +1,8 @@
 ### BEGIN: Imports
 import typing as t
-import io
+import io, pathlib
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    is_ansible_env
+    filled, is_ansible_env, sentinel, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -28,12 +28,20 @@ class Utils:
             raise err(message)
     
     @staticmethod
-    def architecture(arch: str) -> dict:
-        return {
-            'base': arch,
-            'alt': ('amd64' if arch == 'x86_64' else ('aarch64' if arch == 'arm64' else arch)),
-            'apt': ('amd64' if arch == 'x86_64' else ('aarch64' if arch == 'arm64' else 'armhf' if arch == 'armv7l' else arch)),
-        }
+    def architecture(arch: str) -> dict[str, str]:
+        alt_ = arch
+        apt_ = arch
+
+        if arch == 'x86_64':
+            alt_ = 'amd64'
+            apt_ = 'amd64'
+        elif arch == 'aarch64':
+            alt_ = 'arm64'
+            apt_ = 'arm64'
+        elif arch == 'armv7l':
+            apt_ = 'armhf'
+
+        return {'base': arch, 'alt': alt_, 'apt': apt_,}
     
     def dump(*args, **kwargs) -> None:
         import rich.console, rich.pretty
@@ -54,7 +62,7 @@ class Utils:
             if is_consolidate:
                 console.print(rich.pretty.Pretty(consolidated, **kwargs))
 
-            Display.display(buffer.getvalue())
+            Display().display(buffer.getvalue())
         else:
             for idx, arg in enumerate(args):
                 if is_consolidate:
@@ -69,3 +77,39 @@ class Utils:
     def dd(*args, **kwargs) -> None:
         Utils.dump(*args, **kwargs)
         exit(0)
+    
+    @staticmethod
+    def filled_or(data: t.Any, default: t.Any) -> t.Any:
+        data = Utils.value(data)
+        return data if filled(data) else Utils.value(default)
+    
+    @staticmethod
+    def diag(data: t.Any, *, callables: bool = False) -> dict[str, t.Any]:
+        ret = {}
+
+        for name in dir(data):
+            attr = getattr(data, name, sentinel().VOID)
+
+            if not callables and callable(attr):
+                continue
+
+            ret[name] = attr
+
+        return ret
+
+    @staticmethod
+    def fs_read(path: t.Union[pathlib.Path, str], **kwargs) -> str:
+        return pathlib.Path(path).read_text(**kwargs)
+
+    @staticmethod
+    def fs_write(path: t.Union[pathlib.Path, str], data: t.Union[str, bytes], **kwargs) -> None:
+        path = pathlib.Path(path)
+        overwrite = kwargs.pop('overwrite', False) == True
+        
+        if path.exists() and not overwrite:
+            raise ValueError(f'File [{str(path)}] already exists.')
+        
+        if isinstance(data, str):
+            path.write_text(str(data), **kwargs)
+        else:
+            path.write_bytes(data, **kwargs)

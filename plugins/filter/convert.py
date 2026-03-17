@@ -11,6 +11,9 @@ class FilterModule(object):
         return {
             'from_getent': Convert.from_getent,
             'to_lofs': Convert.to_lofs,
-            'to_toml': Convert.to_toml,
             'to_list': Convert.to_list,
+            'to_lua': Convert.to_lua,
+            'from_lua': Convert.from_lua,
+            'to_toml': Convert.to_toml,
+            'from_toml': Convert.from_toml,
         }

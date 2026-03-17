@@ -2,7 +2,9 @@
 import typing as t
 import datetime, re
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
-from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import filled
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    pydash, filled, data_get, data_set, data_has, data_combine, data_keys, is_enumeratable, 
+)
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -81,26 +83,93 @@ class Convert:
         combines: t.Sequence | t.Mapping = [],
         combine_args: t.Mapping = {},
     ) -> list[dict]:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
         data = dict(data)
         defaults = dict(defaults)
         combine_args = dict(combine_args)
         
-        data_keys = list(data.keys())
+        keys_ = data_keys(data)
         ret = []
 
-        for idx_item in range(0, len(data[data_keys[0]])):
+        for item in range(0, len(data[keys_[0]])):
             new_item = defaults.copy()
 
-            if len(combines) > 0 and Data.pydash().has(combines, str(idx_item)):
-                new_item = Data.combine(new_item, Data.pydash().get(combines, str(idx_item)), **combine_args)
+            if len(combines) > 0 and data_has(combines, str(item)):
+                new_item = data_combine(new_item, data_get(combines, str(item)), **combine_args)
 
-            for data_key in data_keys:
-                Data.pydash().set_(new_item, data_key, data[data_key][idx_item])
+            for key_ in keys_:
+                data_set(new_item, key_, data[key_][item])
 
             ret.append(new_item)
 
         return ret
+
+    # @staticmethod
+    # def to_lofs_mapping(
+    #     data: t.Mapping[str, t.Sequence[t.Any]], 
+    #     defaults: t.Mapping = {},
+    #     combines: t.Sequence | t.Mapping = [],
+    #     combine_args: t.Mapping = {},
+    # ) -> list[dict]:
+    #     data = dict(data)
+    #     defaults = dict(defaults)
+    #     combine_args = dict(combine_args)
+        
+    #     keys_ = data_keys(data)
+    #     ret = []
+
+    #     for item in range(0, len(data[keys_[0]])):
+    #         new_item = defaults.copy()
+
+    #         if len(combines) > 0 and data_has(combines, str(item)):
+    #             new_item = data_combine(new_item, data_get(combines, str(item)), **combine_args)
+
+    #         for key_ in keys_:
+    #             data_set(new_item, key_, data[key_][item])
+
+    #         ret.append(new_item)
+
+    #     return ret
+    
+    # @staticmethod
+    # def to_lofs_sequence(
+    #     data: t.Sequence[t.Sequence], 
+    #     defaults: t.Mapping = {},
+    #     combines: t.Sequence | t.Mapping = [],
+    #     combine_args: t.Mapping = {},
+    # ) -> list[dict]:
+    #     defaults = dict(defaults)
+    #     combine_args = dict(combine_args)
+        
+    #     keys_ = data_keys(data)
+    #     ret = []
+
+    #     for item in data:
+    #         new_item = defaults.copy()
+
+    #         if len(combines) > 0 and data_has(combines, str(item)):
+    #             new_item = data_combine(new_item, data_get(combines, str(item)), **combine_args)
+
+    #         new_item[item[0]] = item[1]
+
+    #         ret.append(new_item)
+
+    #     return ret
+    
+    # @staticmethod
+    # def to_lofs(
+    #     data: t.Union[t.Mapping[str, t.Sequence[t.Any]], t.Sequence[t.Sequence]],
+    #     defaults: t.Mapping = {},
+    #     combines: t.Sequence | t.Mapping = [],
+    #     combine_args: t.Mapping = {},
+    # ) -> list[dict]:
+    #     from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
+               
+    #     if Validate.mapping_of(data, lambda _: is_enumeratable(_)):
+    #         return Convert.to_lofs_mapping(data, defaults, combines, combine_args) #type: ignore[assignment]
+    #     elif Validate.enumeratable_of(data, lambda _: is_enumeratable(_)):
+    #         return Convert.to_lofs_sequence(data, defaults, combines, combine_args) #type: ignore[assignment]
+        
+    #     raise ValueError(f'Invalid data type for to_lofs')
     
     @staticmethod
     def from_ts(
@@ -183,7 +252,6 @@ class Convert:
         /,
         **kwargs
     )-> t.Any:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
         
         extra_vars = kwargs.pop('extra_vars', {})
@@ -198,7 +266,7 @@ class Convert:
             data = [data]
 
         omitted = []
-        Data.pydash().map_values_deep(
+        pydash.map_values_deep(
             data, 
             lambda value_, path: Convert.__template(templar, value_, path, omitted, **kwargs)
         )
@@ -312,6 +380,19 @@ class Convert:
         return ret
     
     @staticmethod
+    def __map_primitive_value(data) -> t.Any:
+        if isinstance(data, t.Mapping):
+            return dict(data)
+        elif is_enumeratable(data):
+            return list(data)
+        else:
+            return data
+    
+    @staticmethod
+    def to_mapped_primitive(data: t.Any) -> t.Any:
+        return Convert.__map_primitive_value(pydash.map_values_deep(data, lambda item: Convert.__map_primitive_value(item)))
+
+    @staticmethod
     def to_primitive_iterable(data) -> t.Any:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         
@@ -351,7 +432,7 @@ class Convert:
     def to_mapping_hash(data: t.Mapping, by: t.Union[str, t.Sequence[str]]) -> str:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
 
-        by = Data.pydash().uniq(Convert.to_list(by))
+        by = pydash.uniq(Convert.to_list(by))
         hash_ = {}
         
         for attr in by:

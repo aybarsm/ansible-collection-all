@@ -1,0 +1,2 @@
+{% set __ver = sdns__.role.version %}
+{{ dict(dict(__sdns__retrieve[__ver]['config'] | combine(sdns__.config, recursive=True)).items() | sort) | aybarsm.all.to_toml }}

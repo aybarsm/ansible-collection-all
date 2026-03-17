@@ -1,0 +1,14 @@
+---
+__sdns__vars_config:
+  role:
+    type: dict
+    combine_kwargs:
+      recursive: true
+  config:
+    type: dict
+    combine_kwargs:
+      recursive: true
+  hosts:
+    type: dict
+    combine_kwargs:
+      recursive: true

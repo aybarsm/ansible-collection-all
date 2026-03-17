@@ -1,0 +1,3 @@
+{% for ip_, host_ in dict(dict(sdns__.hosts | default({}, true)).items() | sort).items() %}
+{{ ip_ }} {{ host_ }}
+{% endfor %}

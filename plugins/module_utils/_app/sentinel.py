@@ -53,26 +53,61 @@ class _Sentinel:
         return from_ts(self.ts, mod)
     
     @property
-    def hash(self) -> str:
-        return xxhash.xxh128_hexdigest(f'{str(id(self))}|{self.ts_('long')}')
+    def id(self) -> str:
+        return str(id(self))
     
-    def play_id(self, vars: t.Mapping) -> dict[str, str]:
-        play_hosts = vars.get('ansible_play_hosts_all', [])
-        play_batch = vars.get('ansible_play_batch', [])
-
+    @property
+    def id_ts(self) -> str:
+        return str(self.ts_('long'))
+    
+    @property
+    def hash(self) -> str:
+        return xxhash.xxh128_hexdigest(f'{self.id}|{self.id_ts}')
+    
+    def play_vars(
+        self, 
+        *, 
+        play_hosts: t.Sequence[str] = [],
+        play_batch: t.Sequence[str] = [],
+        play_name: str = 'N/A',
+        inventory_file: str = 'N/A',
+        config_file: str = 'N/A',
+        playbook_dir: str = 'N/A',
+    ) -> dict[str, str]:
+        play_hosts = sorted(play_hosts)
+        play_batch = sorted(play_batch)
+        
         return {
-            'id': str(id(self)),
-            'ph': 'N/A' if len(play_hosts) == 0 else ','.join(play_hosts),
-            'if': vars.get('inventory_file', 'N/A'),
-            'cf': vars.get('ansible_config_file', 'N/A'),
-            'pbd': vars.get('playbook_dir', 'N/A'),
-            'pbn': vars.get('ansible_play_name', 'N/A'),
-            'pb': 'N/A' if len(play_hosts) == 0 else ','.join(play_batch),
-            'ts': self.ts_('long'), #type: ignore[assignment]
+            'id': self.id,
+            'ts': self.id_ts,
+            'hash': self.hash,
+            'hosts': 'N/A' if len(play_hosts) == 0 else ','.join(play_hosts),
+            'batch': 'N/A' if len(play_hosts) == 0 else ','.join(play_batch),
+            'name': play_name,
+            'inventory_file': inventory_file,
+            'config_file': config_file,
+            'playbook_dir': playbook_dir,
         }
     
-    def play_hash(self, vars: t.Mapping) -> str:
-        return urllib.parse.unquote(urllib.parse.urlencode(self.play_id(vars), encoding='utf-8'), encoding='utf-8')
+    def play_vars_encoded(
+        self, 
+        *, 
+        play_hosts: t.Sequence[str] = [],
+        play_batch: t.Sequence[str] = [],
+        play_name: str = 'N/A',
+        inventory_file: str = 'N/A',
+        config_file: str = 'N/A',
+        playbook_dir: str = 'N/A',
+    ) -> str:
+        play_vars_kwargs = self.play_vars(
+            play_hosts=play_hosts,
+            play_batch=play_batch,
+            play_name=play_name,
+            inventory_file=inventory_file,
+            config_file=config_file,
+            playbook_dir=playbook_dir,
+        )
+        return urllib.parse.unquote(urllib.parse.urlencode(self.play_vars(**play_vars_kwargs), encoding='utf-8'), encoding='utf-8')
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
         seed = [str(item) for item in to_list(seed)]

@@ -4,7 +4,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Ro
 from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import Utils
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    dp, filled, blank, data_get, data_set, data_unset, data_combine, raise_if, sentinel
+    dp, filled, blank, data_get, data_set, data_unset, data_combine, sentinel
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -56,7 +56,7 @@ class Semaphore(Role):
     def __resolve_meta_paths(self) -> None:
         data_set(self.combine, '_meta.actions.install_semaphore', False)
         find_bin = dict(self.get_host_var('semaphore__find_bin', {}))
-        is_found = Validate.task_cmd_failed(find_bin)
+        is_found = not Validate.task_cmd_failed(find_bin)
 
         if is_found:
             data_set(self.combine, '_meta.paths.bin', str(find_bin.get('stdout')).strip())
@@ -70,18 +70,23 @@ class Semaphore(Role):
         arch = self.get_host_var('ansible_facts.architecture', sentinel().UNSET)
         ver = self.get_host_var('semaphore__.role.version', '')
 
-        raise_if(
+        self.err_if(
            blank(arch),
             f'ansible_facts.architecture is blank for {self.host}',
         )
-        raise_if(
-           blank(arch),
+        self.err_if(
+           blank(ver),
             f'semaphore__role.version is blank for {self.host}',
         )
 
         arch = Utils.architecture(arch)
         filename = f'semaphore_{ver}_linux_{arch['apt']}.deb'
         data_set(self.combine, '_meta.arch', arch)
+        data_set(
+            self.combine, 
+            '_meta.semaphore_deb_filename', 
+            filename
+        )
         data_set(
             self.combine, 
             '_meta.url.semaphore_deb', 
