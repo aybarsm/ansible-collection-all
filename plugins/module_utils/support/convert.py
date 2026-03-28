@@ -34,6 +34,7 @@ class Convert:
     @staticmethod
     def from_getent(
         data: t.Mapping, 
+        /,
         select: t.Sequence[str] = [], 
         only: t.Sequence[str] = [],
         src: t.Literal['user', 'group'] = 'user',
@@ -293,8 +294,6 @@ class Convert:
     def to_list(data: t.Any, **kwargs) -> list[t.Any]:
         if isinstance(data, t.Sequence) and not isinstance(data, (str, bytes, bytearray)):
             return list(data)
-        
-        is_resolve_string
         
         return [data]
     

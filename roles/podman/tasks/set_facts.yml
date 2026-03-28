@@ -1,8 +1,6 @@
 ---
 - name: Set Podman Role Facts
   ansible.builtin.set_fact:
-    semaphore__: "{{ __facts }}"
-  vars:
-    __facts: "{{ lookup('aybarsm.all.role_podman', op='facts_host')['result'] | default({}) }}"
-  when: hostvars[inventory_hostname].podman__facts is undefined
+    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='init')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].podman__ is undefined
   tags: always

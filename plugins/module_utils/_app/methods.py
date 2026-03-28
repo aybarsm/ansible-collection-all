@@ -97,6 +97,12 @@ def data_uniq(data):
 def data_uniq_by(data, by, /):
     return _data().uniq_by(data, by)
 
+def data_blank(data, key, /):
+    return _data().blank(data, key)
+
+def data_filled(data, key, /):
+    return _data().filled(data, key)
+
 def value(data):
     return _utils().value(data)
 

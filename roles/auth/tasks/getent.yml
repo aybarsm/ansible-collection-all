@@ -1,37 +1,26 @@
 ---
-- name: Populate Getent User Facts
+- name: Include Auth Role set_facts Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
+  tags: always
+
+- name: Getent User
   become: true
   ansible.builtin.getent:
-    database: "{{ __getent_db }}"
-  vars:
-    __getent_db: "{{ auth__getent_database_user | default('passwd', true) }}"
-    __getent_fact: "getent_{{ __getent_db }}"
-  when: ansible_facts[__getent_fact] is undefined or auth__getent_force | default(False, true)
+    database: "{{ auth__.config.getent.user.database }}"
+  when: auth__._meta.actions.getent.user
   register: auth__exec_getent_user
   tags: always
 
-- name: Populate Getent Group Facts
+- name: Getent Group
   become: true
   ansible.builtin.getent:
-    database: "{{ __getent_db }}"
-  vars:
-    __getent_db: "{{ auth__getent_database_group | default('group', true) }}"
-    __getent_fact: "getent_{{ __getent_db }}"
-  when: ansible_facts[__getent_fact] is undefined or auth__getent_force | default(False, true)
+    database: "{{ auth__.config.getent.group.database }}"
+  when: auth__._meta.actions.getent.group
   register: auth__exec_getent_group
   tags: always
 
-- name: Set Auth Getent Facts
+- name: Update Auth Role Facts
   ansible.builtin.set_fact:
-    auth__getent_database_user: "{{ __getent_db_user }}"
-    auth__getent_fact_user: "{{ __getent_fact_user }}"
-    auth__getent_user: "{{ ansible_facts[__getent_fact_user] | aybarsm.all.from_getent if ansible_facts[__getent_fact_user] is defined else auth__getent_user | default({}) }}"
-    auth__getent_database_group: "{{ __getent_db_group }}"
-    auth__getent_fact_group: "{{ __getent_fact_group }}"
-    auth__getent_group: "{{ ansible_facts[__getent_fact_group] | aybarsm.all.from_getent(src='group') if ansible_facts[__getent_fact_group] is defined else auth__getent_group | default({}) }}"
-  vars:
-    __getent_db_user: "{{ auth__getent_database_user | default('passwd', true) }}"
-    __getent_fact_user: "getent_{{ __getent_db_user }}"
-    __getent_db_group: "{{ auth__getent_database_group | default('group', true) }}"
-    __getent_fact_group: "getent_{{ __getent_db_group }}"
+    auth__: "{{ lookup('aybarsm.all.role_op', name='auth', op='resolve_getent')['result'] | default({}) }}"
   tags: always

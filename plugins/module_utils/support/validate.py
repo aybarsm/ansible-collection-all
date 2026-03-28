@@ -14,11 +14,11 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 class Validate:
     @staticmethod
     def truthy(data: t.Any) -> bool:
-        return to_text(data).lower() in ('y', 'yes', 'on', 'true', '1', '1.0', 'enabled')
+        return to_text(data, strip_quotes=True).lower() in ('y', 'yes', 'on', 'true', '1', '1.0', 'enabled')
     
     @staticmethod
     def falsy(data: t.Any) -> bool:
-        return to_text(data).lower() in ('n', 'no', 'off', 'false', '0', '0.0', 'disabled')
+        return to_text(data, strip_quotes=True).lower() in ('n', 'no', 'off', 'false', '0', '0.0', 'disabled')
     
     @staticmethod
     def item_exec(data: t.Any) -> bool:

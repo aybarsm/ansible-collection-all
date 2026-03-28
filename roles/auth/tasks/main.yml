@@ -1,6 +1,10 @@
 ---
-- name: Include Facts Tasks
+- name: Include Auth Role set_facts Tasks
   ansible.builtin.include_tasks:
     file: set_facts.yml
-  when: hostvars[inventory_hostname].auth__facts is undefined
   tags: always
+
+- name: Include Getent Tasks
+  ansible.builtin.include_tasks:
+    file: getent.yml
+  tags: auth::getent

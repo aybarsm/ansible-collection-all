@@ -1,5 +1,9 @@
 ---
 __auth__vars_config:
+  config:
+    type: dict
+    combine_kwargs:
+      recursive: true
   authorized_key:
     type: list_of_dicts
     exclude: [cli]
@@ -30,3 +34,6 @@ __auth__vars_config:
     exclude: [cli]
     unique_by: name
     filter: true
+  getent_force:
+    type: bool
+    default: false

@@ -1,9 +1,6 @@
 ---
 - name: Set Auth Role Facts
   ansible.builtin.set_fact:
-    auth__facts: "{{ __facts }}"
-  vars:
-    __facts: "{{ lookup('aybarsm.all.role_auth', op='facts_host')['result'] | default({}) }}"
-  when: hostvars[inventory_hostname].auth__facts is undefined
-  register: auth__exec_set_facts
+    auth__: "{{ lookup('aybarsm.all.role_op', name='auth', op='init')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].auth__ is undefined
   tags: always

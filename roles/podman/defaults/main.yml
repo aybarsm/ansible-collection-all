@@ -33,10 +33,28 @@ podman__rootless_default:
     pool:
       name: ~
     zone:
-      name: ~
+      name: users
+      config:
+        mountpoint: 'none'
+        zoned: 'on'
+      service:
+        name: podman_zfs_zone.service
+        src: templates/zfs_zone.service.j2
+      sudoers:
+        dest: /etc/sudoers.d/podman
+        src: templates/zfs_sudoers.j2
     dataset:
-      name: ~
-      config: {}
+      name: containers
+      config:
+        mountpoint: 'none'
+        atime: 'off'
+        compression: lz4
+        xattr: sa
+        sync: standard
+        redundant_metadata: all
+        dnodesize: auto
+        com.sun:auto-snapshot: false
+      permissions: ['create', 'destroy', 'mount', 'snapshot']
 
 podman__container_copy_default: []
 podman__container_exec_default: []

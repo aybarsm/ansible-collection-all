@@ -11,7 +11,8 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Da
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    pydash, dp, blank, filled, sentinel, data_set, data_unset, tap_, data_uniq, 
+    pydash, dp, blank, filled, sentinel, data_set, data_unset, tap_, data_uniq, dump, truthy, falsy, to_text, 
+    to_list, 
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
@@ -35,7 +36,7 @@ class RoleVarConfig:
         return Data.get(self.then, 'combine', {})
     
     def thenUnset(self) -> t.Union[str, t.Sequence[str]]:
-        return Data.uniq(Convert.to_list(Data.get(self.then, 'unset', [])))
+        return Data.uniq(to_list(Data.get(self.then, 'unset', [])))
 
     def isType(self, of: t.Literal['list', 'dict', 'list_of_dicts', 'bool']) -> bool:
         return self.type == of
@@ -136,20 +137,24 @@ class Role(Plugin):
         return ret
 
     def _resolve_role_var_suffix_value(self, value: t.Any, suffix: str, type_: str) -> t.Any:
-        value = self._template(value)
+        if suffix == 'cli':
+            if type_ == 'bool':
+                if truthy(value):
+                    return True
+                elif falsy(value):
+                    return False
+                else:
+                    return None
+            else:
+                value = Convert.to_primitive_iterable(to_text(value, strip_quotes=True))
+        else:
+            value = self._template(value)
 
         if Validate.ansible_omitted(value):
             return value
-
-        if suffix == 'cli':
-            value = Convert.to_text(value, strip_quotes=True)
-            value = Convert.to_primitive_iterable(value) if type_ != 'bool' else value
-        
-        if type_ == 'bool':
-            return True if Validate.truthy(value) else (False if Validate.falsy(value) else None)
         
         if type_ in ['list', 'list_of_dicts']:
-            return Convert.to_enumeratable(value)
+            return to_list(value)
         
         return value
 
@@ -222,8 +227,8 @@ class Role(Plugin):
     ) -> list[dict[t.Any, t.Any]]:
         ret = Data.flatten(results.values(), 1)
         filterable = cfg.filter == True
-        unique_by: list[str] = Convert.to_list(cfg.unique_by) if filled(cfg.unique_by) else []
-        combine_by: list[str] = Convert.to_list(cfg.combine_by) if filled(cfg.combine_by) else []
+        unique_by: list[str] = to_list(cfg.unique_by) if filled(cfg.unique_by) else []
+        combine_by: list[str] = to_list(cfg.combine_by) if filled(cfg.combine_by) else []
         combine_kwargs = dict(cfg.combine_kwargs)
         combine_kwargs['reverse'] = True
         

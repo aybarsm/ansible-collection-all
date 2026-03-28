@@ -1,4 +1,9 @@
 ---
+- name: Include Podman Role set_facts Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
+  tags: always
+
 - name: Include aybarsm.all.auth getent Tasks
   ansible.builtin.include_role:
     name: aybarsm.all.auth
@@ -18,7 +23,19 @@
 
 - name: Update Podman Role Facts
   ansible.builtin.set_fact:
-    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_deploy_vars')['result'] | default({}) }}"
+    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_deploy')['result'] | default({}) }}"
   tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      # auth__.getent: "{{ auth__.getent | default('na') }}"
+      # podman__: "{{ podman__ | default('na') }}"
+      podman__._meta: "{{ podman__._meta | default('na') }}"
+  tags: always
+
+
+
+
 
 

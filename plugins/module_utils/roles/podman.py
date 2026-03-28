@@ -21,5 +21,10 @@ class Podman(Role):
         
         data_set(self.ret, '_meta.rootless.users', data_uniq(podman_users))
     
-    def resolve_deploy_vars(self) -> None:
-        ok = 'ok'
+    def resolve_deploy(self) -> None:
+        zfs_bin = str(self.get_host_var('podman__find_zfs_bin.stdout', '')).strip()
+        data_set(self.ret, '_meta.paths.zfs_bin', zfs_bin)
+
+        for user in data_get(self.ret, '_meta.rootless.users', []):
+            
+        
