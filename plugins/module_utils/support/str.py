@@ -2,8 +2,9 @@
 import typing as t
 import re
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    data_uniq, sentinel, filled, to_list, 
+    data_uniq, sentinel, filled, to_list, blank, dump, 
 )
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeFilter
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -277,21 +278,25 @@ class Str:
     @staticmethod
     def duplicates(data: str, *of: str,) -> str:
         ret = data
-        
+
         for item in data_uniq(of):
            ret = re.sub(fr'{re.escape(item)}+', item, ret)
         
         return ret
     
     @staticmethod
-    def only(
-        data: str, 
+    def sub(
+        data: str,
+        replacement: str,
+        filter: t.Union[str, ModeFilter],
         *of: str,
+        count: int = 0,
         alpha: t.Optional[bool] = None,
         numeric: t.Optional[bool] = None,
         alpha_lower: t.Optional[bool] = None,
         alpha_upper: t.Optional[bool] = None,
     ) -> str:
+        filter = ModeFilter.make(filter)
         of_ = to_list(of)
         alpha_lower = alpha == True or alpha_lower == True
         alpha_upper = alpha == True or alpha_upper == True
@@ -305,36 +310,28 @@ class Str:
         if numeric:
             of_.append('0-9')
         
+        if blank(of_):
+            return data
+        
         sub_ = []
         for item in data_uniq(of_):
-            if len(item) == 1:
+            if isinstance(item, str) and len(item) == 1:
                 sub_.append(re.escape(item))
             else:
                 sub_.append(item)
         
-        re_sub = re.compile(f'[^{''.join(sub_)}]')
+        if filter == ModeFilter.NOT_MATCHES:
+            sub_.insert(0, '^')
         
-        return re_sub.sub('', data)
+        return re.compile(f'[{''.join(sub_)}]').sub(replacement, data, count)
 
     @staticmethod
-    def alpha(data: str) -> str:
-        return Str.only(data, alpha=True)
+    def select(data: str, *of: str, **kwargs) -> str:
+        return Str.sub(data, '', ModeFilter.NOT_MATCHES, *of, **kwargs)
     
     @staticmethod
-    def alpha_lower(data: str) -> str:
-        return Str.only(data, alpha=False, alpha_lower=True, alpha_upper=False)
-
-    @staticmethod
-    def alpha_upper(data: str) -> str:
-        return Str.only(data, alpha=False, alpha_lower=False, alpha_upper=True)
-    
-    @staticmethod
-    def alphanum(data: str) -> str:
-        return Str.only(data, alpha=True, numeric=True, alpha_lower=False, alpha_upper=False)
-    
-    @staticmethod
-    def numeric(data: str) -> str:
-        return Str.only(data, alpha=False, numeric=True, alpha_lower=False, alpha_upper=False)
+    def discard(data: str, *of: str, **kwargs) -> str:
+        return Str.sub(data, '', ModeFilter.MATCHES, *of, **kwargs)
         
 ### END: Manipulate
 
@@ -347,24 +344,30 @@ class Str:
 
 ### BEGIN: Cases
     @staticmethod
-    def case_snake(data: str, /,) -> str:
-        ret = data.replace('-', ' ')
-        ret = re.sub(r'([A-Z]+)', r' \1', ret)
-        ret = re.sub(r'([A-Z][a-z]+)', r' \1', ret)
-        ret = re.sub(r'_+', '_', ret)
+    def case_prepare(data: str, /, identifier: str = '([A-Z])') -> list[str]:
+        ret = Str.sub(data, ' ', ModeFilter.NOT_MATCHES, alpha=True, numeric=True)
+        ret = re.sub(rf'{identifier}', r' \1', ret)
 
-        return Str.strip('_'.join(ret.split()).lower(), None, '_')
+        return Str.whitespaces(ret, no_empty=True)
+    
+    @staticmethod
+    def case_snake(data: str, /,) -> str:
+        return '_'.join(Str.case_prepare(data)).lower()
 
     @staticmethod
     def case_studly(data: str) -> str:
-        data = Str.case_snake(data)
+        return ''.join([str(part).title() for part in Str.case_prepare(data)])
+    
+    @staticmethod
+    def case_camel(data: str) -> str:
         ret = []
-        for part in data.split('_'):
-            if part.strip() == '':
-                continue
 
-            ret.append(str(part).capitalize())
-        
+        for idx, val in enumerate(Str.case_prepare(data)):
+            if idx == 0:
+                ret.append(val.lower())
+            else:
+                ret.append(val.title())
+
         return ''.join(ret)
 
 ### END: Cases

@@ -174,11 +174,9 @@ class Plugin:
         )
 
         combine_ = {
-            '_meta': {
-                'raw': {
-                    'hosts': play_hosts,
-                    'batch': play_batch,
-                },
+            'raw': {
+                'hosts': play_hosts,
+                'batch': play_batch,
             },
             'tags': {
                 'run': data_uniq(self.get_var('ansible_run_tags', [])),

@@ -61,6 +61,7 @@ class RoleVarConfig:
 class Role(Plugin):
     name: str
     vars_config: dict[str, RoleVarConfig] = {}
+    play: dict[str, t.Any] = {}
 
     def __init__(
         self,
@@ -73,7 +74,7 @@ class Role(Plugin):
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
-        self.name = Str.case_snake(Str.only)
+        self.name = Role.resolve_role_name(name)
         self.vars_config = self.resolve_role_vars_config(vars_config)
     
     def init(self) -> None:
@@ -276,6 +277,7 @@ class Role(Plugin):
         }
 
         role_name = Role.resolve_role_name(name)
+        role_main_var_name = Role.resolve_role_main_var_name(name)
         role_class_name = Str.case_studly(role_name)
         role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
         
@@ -294,22 +296,27 @@ class Role(Plugin):
             raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
         
         instance = role_class(**kwargs)
-        instance.ret = dict(instance.get_host_var(Str.finish(Str.case_snake(role_name), '__'), {}, strict=True))
+        instance.play = dict(instance.get_host_var('blrm__.play', {}, strict=True, host='localhost'))
+        instance.ret = dict(instance.get_host_var(role_main_var_name, {}, strict=True))
 
         return instance
     
     def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
-        of_ = pydash.map_values(
+        of_ = pydash.map_(
             data_uniq(of), 
-            lambda tag: Str.start(Str.case_snake(tag), f'{self.name}::'),
+            lambda tag: Role.resolve_role_tag(self.name, tag),
         )
 
-        return False
+        return super().tag_eligible(*of_, match=match)
     
     @staticmethod
-    def resolve_role_name(data: str) -> str:
-        return Str.case_snake(Str.alpha(data))
+    def resolve_role_name(role_name: str) -> str:
+        return Str.case_snake(Str.select(role_name.lower(), '_', alpha=True))
     
     @staticmethod
-    def resolve_role_var_name(data: str) -> str:
-        return Str.finish(Role.resolve_role_name(data), '__')
+    def resolve_role_main_var_name(role_name: str) -> str:
+        return Str.finish(Role.resolve_role_name(role_name), '__')
+    
+    @staticmethod
+    def resolve_role_tag(role_name: str, tag: str) -> str:
+        return Str.finish(Role.resolve_role_name(role_name), f'::{Role.resolve_role_name(tag)}')

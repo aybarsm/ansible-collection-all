@@ -1,20 +1,20 @@
 ---
-# - name: Include aybarsm.all.auth getent Tasks
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.auth
-#     tasks_from: getent.yml
-#   when: podman__.rootless.zfs.users | default([]) | length > 0
-#   tags: always
+- name: Include aybarsm.all.auth getent Tasks
+  ansible.builtin.include_role:
+    name: aybarsm.all.auth
+    tasks_from: getent.yml
+  when: podman__._meta.rootless.users | length > 0
+  tags: always
 
-# - name: Get Full Path of ZFS Binary
-#   become: true
-#   ansible.builtin.shell:
-#     cmd: readlink -f "$(command -v zfs)"
-#   register: podman__find_zfs_bin
-#   when: podman__.rootless.zfs.users | default([]) | length > 0
-#   changed_when: false
-#   failed_when: podman__find_zfs_bin is aybarsm.all.task_cmd_failed
-#   tags: always
+- name: Get Full Path of ZFS Binary
+  become: true
+  ansible.builtin.shell:
+    cmd: readlink -f "$(command -v zfs)"
+  register: podman__find_zfs_bin
+  when: podman__._meta.rootless.users | length > 0
+  changed_when: false
+  failed_when: podman__find_zfs_bin is aybarsm.all.task_cmd_failed
+  tags: always
 
 - name: Update Podman Role Facts
   ansible.builtin.set_fact:

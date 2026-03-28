@@ -31,6 +31,8 @@ class ModeFilter(BaseEnum["ModeFilter"], enum.StrEnum):
     DISCARD = enum.auto()
     FILTER = SELECT
     REJECT = DISCARD
+    MATCHES = SELECT
+    NOT_MATCHES = DISCARD
 
 class ModeResult(BaseEnum["ModeResult"], enum.StrEnum):
     ALL = enum.auto()
@@ -56,7 +58,7 @@ class ModePredicate(BaseEnum["ModePredicate"], enum.StrEnum):
         else:
             return ModePredicate.UNKNOWN
 
-class ModeCollection(BaseEnum["ModeCollection"], enum.StrEnum):    
+class ModeCollection(BaseEnum["ModeCollection"], enum.StrEnum):
     MAP = enum.auto()
     SEQ = enum.auto()
     UNKNOWN = enum.auto()

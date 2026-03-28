@@ -5,29 +5,3 @@
   tags: always
   run_once: true
   delegate_to: localhost
-
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      blrm__: "{{ blrm__ }}"
-  tags: always
-
-# - name: Set Facts - Primary
-#   ansible.builtin.set_fact:
-#     blrm__facts: "{{ lookup('aybarsm.all.role_blrm', op='facts_common', config=lookup_cfg)['result'] | default({}) }}"
-#   vars:
-#     lookup_cfg:
-#       data_path: "{{ _p_data }}"
-#       mac_addr_prefix: "{{ _mac_addr_prefix }}"
-#   delegate_to: localhost
-#   run_once: true
-#   tags: always
-
-# - name: Populate service facts
-#   ansible.builtin.service_facts:
-#   tags: always
-
-# - name: Set Facts - Host
-#   ansible.builtin.set_fact:
-#     blrm__host: "{{ lookup('aybarsm.all.role_blrm', op='facts_host')['result'] | default({}) }}"
-#   tags: always
