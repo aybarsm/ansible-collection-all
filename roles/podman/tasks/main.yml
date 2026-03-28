@@ -1,14 +1,19 @@
 ---
 - name: Set Podman Role Facts
   ansible.builtin.set_fact:
-    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_role_vars')['result'] | default({}) }}"
+    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='init')['result'] | default({}) }}"
   when: hostvars[inventory_hostname].podman__ is undefined
   tags: always
+
+# - name: Include Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: podman::deploy
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      podman__: "{{ podman__ }}"
+      podman__: "{{ podman__._meta.play_vars | default('na') }}"
   tags: always
 
 # - name: Populate Auth Role Facts

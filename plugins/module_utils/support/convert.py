@@ -290,9 +290,11 @@ class Convert:
         return data
     
     @staticmethod
-    def to_list(data: t.Any) -> list[t.Any]:
+    def to_list(data: t.Any, **kwargs) -> list[t.Any]:
         if isinstance(data, t.Sequence) and not isinstance(data, (str, bytes, bytearray)):
             return list(data)
+        
+        is_resolve_string
         
         return [data]
     
@@ -469,7 +471,6 @@ class Convert:
 
     @staticmethod
     def from_cli(data: t.Any, /, **kwargs) -> t.Any:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         split_ = kwargs.pop('split', False) == True
         separator_ = kwargs.pop('separator', ',')
         split_filled_ = kwargs.pop('split_filled', False) == True

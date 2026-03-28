@@ -11,8 +11,9 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Da
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    dp, blank, filled, sentinel, data_unset, tap_,
+    pydash, dp, blank, filled, sentinel, data_set, data_unset, tap_, data_uniq, 
 )
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -72,8 +73,11 @@ class Role(Plugin):
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
-        self.name = name.strip().strip('_').strip().lower()
+        self.name = Str.case_snake(Str.only)
         self.vars_config = self.resolve_role_vars_config(vars_config)
+    
+    def init(self) -> None:
+        self.resolve_role_vars()
 
     def resolve_role_vars(self) -> None:
         self._validate_module_existence('Module not found for resolving vars to merge role vars.')
@@ -271,9 +275,9 @@ class Role(Plugin):
             'module': module,
         }
 
-        role_name = name.strip().strip('_').strip().lower()
+        role_name = Role.resolve_role_name(name)
         role_class_name = Str.case_studly(role_name)
-        role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{name}"
+        role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
         
         try:
             module = importlib.import_module(role_spec_path) #type: ignore[assignment]
@@ -289,6 +293,23 @@ class Role(Plugin):
         if not issubclass(role_class, cls):
             raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
         
-        return role_class(**kwargs)
+        instance = role_class(**kwargs)
+        instance.ret = dict(instance.get_host_var(Str.finish(Str.case_snake(role_name), '__'), {}, strict=True))
 
+        return instance
     
+    def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
+        of_ = pydash.map_values(
+            data_uniq(of), 
+            lambda tag: Str.start(Str.case_snake(tag), f'{self.name}::'),
+        )
+
+        return False
+    
+    @staticmethod
+    def resolve_role_name(data: str) -> str:
+        return Str.case_snake(Str.alpha(data))
+    
+    @staticmethod
+    def resolve_role_var_name(data: str) -> str:
+        return Str.finish(Role.resolve_role_name(data), '__')

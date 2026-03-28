@@ -77,8 +77,8 @@ class _Sentinel:
         config_file: str = 'N/A',
         playbook_dir: str = 'N/A',
     ) -> dict[str, str]:
-        play_hosts = sorted(play_hosts)
-        play_batch = sorted(play_batch)
+        play_hosts = sorted(to_list(play_hosts))
+        play_batch = sorted(to_list(play_batch))
         
         return {
             'id': self.id,

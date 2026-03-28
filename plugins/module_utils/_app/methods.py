@@ -39,6 +39,9 @@ def to_type_name(data, /):
 def from_ts(ts, mod = None):
     return _convert().from_ts(ts, mod)
 
+def from_cli(data, /, **kwargs):
+    return _convert().from_cli(data, **kwargs)
+
 def blank(data):
     return _validate().blank(data)
 
@@ -87,6 +90,12 @@ def data_has(data, *args):
 
 def data_combine(*args, **kwargs):
     return _data().combine(*args, **kwargs)
+
+def data_uniq(data):
+    return _data().uniq(data)
+
+def data_uniq_by(data, by, /):
+    return _data().uniq_by(data, by)
 
 def value(data):
     return _utils().value(data)

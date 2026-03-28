@@ -3,10 +3,12 @@ import typing as t
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
+from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
-    to_text, 
+    data_combine, dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
+    to_text, from_cli, data_set, data_uniq, 
 )
+from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
@@ -109,11 +111,19 @@ class Plugin:
     def get_arg(self, key: str, default: t.Any = None) -> t.Any:
         return data_get(self.args, key, default)
     
+    def _get_ansible_list(self, key: str, *, exclude: t.Sequence[str] = []) -> list:
+        key = Str.start(Str.case_snake(key), 'ansible_')
+        ret = Plugin.to_ansible_list(self.get_var(key, []))
+        return [item for item in ret if not item in exclude]
+
+    def get_play_hosts_all(self, *, exclude: t.Sequence[str] = []) -> list[str]:
+        return self._get_ansible_list('play_hosts_all', exclude=exclude)
+    
     def get_play_hosts(self, *, exclude: t.Sequence[str] = []) -> list[str]:
-        return [host for host in self.get_var('ansible_play_hosts_all', []) if not host in exclude]
+        return self._get_ansible_list('play_hosts', exclude=exclude)
     
     def get_play_batch(self, *, exclude: t.Sequence[str] = []) -> list[str]:
-        return [host for host in self.get_var('ansible_play_batch', []) if not host in exclude]
+        return self._get_ansible_list('play_batch', exclude=exclude)
     
     def get_play_name(self) -> str:
         return self.get_var('ansible_play_name', '')
@@ -147,14 +157,36 @@ class Plugin:
         raise RuntimeError(*args, **kwargs)
 
     def get_play_vars(self) -> dict[str, str]:
-        return sentinel().play_vars(
-            play_hosts=self.get_play_hosts(),
-            play_batch=self.get_play_batch(),
+        ret = dict(self.get_host_var('blrm__.play', {}))
+        
+        if filled(ret):
+            return ret
+
+        play_hosts = self.get_play_hosts()
+        play_batch = self.get_play_batch()
+        ret = sentinel().play_vars(
+            play_hosts=play_hosts,
+            play_batch=play_batch,
             play_name=self.get_play_name(),
             inventory_file=self.get_inventory_file(),
             config_file=self.get_config_file(),
             playbook_dir=self.get_playbook_dir(),
         )
+
+        combine_ = {
+            '_meta': {
+                'raw': {
+                    'hosts': play_hosts,
+                    'batch': play_batch,
+                },
+            },
+            'tags': {
+                'run': data_uniq(self.get_var('ansible_run_tags', [])),
+                'skip': data_uniq(self.get_var('ansible_skip_tags', [])),
+            },
+        }
+
+        return data_combine(ret, combine_, recursive=True)
 
     def open_url(self, url, **kwargs):
         from urllib.error import HTTPError, URLError
@@ -181,3 +213,36 @@ class Plugin:
             return ret
         
         return to_text(response.read())
+    
+    def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
+        tags = dict(data_get(self.get_play_vars(), 'tags', {}))
+        tags_run = list(data_get(tags, 'run', []))
+        
+        if 'all' in tags_run:
+            return True
+        
+        tags_skip = list(data_get(tags, 'skip', []))
+        match = ModeMatch.make(match)
+        
+        for check in data_uniq(of):
+            check = str(check)
+            res = match.early(check in tags_run and not check in tags_skip)
+
+            if res != None:
+                return res
+        
+        return match.final()
+    
+    @staticmethod
+    def to_ansible_list(data: t.Any, /, **kwargs) -> list:
+        kwargs = data_combine({
+            'split': True,
+            'separator': ',',
+            'split_filled': True,
+            'maxsplit': None,
+            'strip': True,
+            'strip_quotes': True,
+        }, kwargs, recursive=True)
+
+        kwargs['as_list'] = True
+        return from_cli(data, **kwargs)

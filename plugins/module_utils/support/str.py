@@ -2,7 +2,7 @@
 import typing as t
 import re
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    sentinel, filled,
+    data_uniq, sentinel, filled, to_list, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -20,14 +20,22 @@ class Str:
 
     @staticmethod
     def before(data: str, needle: str, **kwargs)-> str:
+        return Str.before_first(data, needle, **kwargs)
+    
+    @staticmethod
+    def after(data: str, needle: str, **kwargs)-> str:
+        return Str.after_first(data, needle, **kwargs)
+    
+    @staticmethod
+    def before_first(data: str, needle: str, **kwargs)-> str:
         return Str.find(data, needle, **kwargs)
-
+        
     @staticmethod
     def before_last(data: str, needle: str, **kwargs)-> str:
         return Str.find(data, needle, reverse = True, **kwargs)
-
+    
     @staticmethod
-    def after(data: str, needle: str, **kwargs)-> str:
+    def after_first(data: str, needle: str, **kwargs)-> str:
         return Str.find(data, needle, reverse = False, before = False, **kwargs)
 
     @staticmethod
@@ -58,7 +66,7 @@ class Str:
             'as_list': True
         }
         
-        patterns = Convert.to_list(patterns)
+        patterns = to_list(patterns)
         
         if len(patterns) == 0:
             return []
@@ -69,7 +77,7 @@ class Str:
                 lambda entry: Convert.from_cli(entry, **from_cli_kwargs_)
             )
         
-        data = Convert.to_list(data)
+        data = to_list(data)
         
         ret = []
 
@@ -248,7 +256,86 @@ class Str:
             ret = [_ for _ in ret if re.sub(r'\s+', ' ', str(_).strip()).strip() != '']
         
         return ret[:maximum] if maximum else ret
+    
+    @staticmethod
+    def strip(
+        data: str, 
+        chars: t.LiteralString | None = None,
+        *more: str,
+    ) -> str:
+        ret = data.strip(chars)
+        more_ = data_uniq(more)
 
+        for item in more_:
+            if len(item) > 1:
+                ret = Str.chop_both(ret, item)
+            else:
+                ret = ret.strip(item)
+        
+        return ret
+    
+    @staticmethod
+    def duplicates(data: str, *of: str,) -> str:
+        ret = data
+        
+        for item in data_uniq(of):
+           ret = re.sub(fr'{re.escape(item)}+', item, ret)
+        
+        return ret
+    
+    @staticmethod
+    def only(
+        data: str, 
+        *of: str,
+        alpha: t.Optional[bool] = None,
+        numeric: t.Optional[bool] = None,
+        alpha_lower: t.Optional[bool] = None,
+        alpha_upper: t.Optional[bool] = None,
+    ) -> str:
+        of_ = to_list(of)
+        alpha_lower = alpha == True or alpha_lower == True
+        alpha_upper = alpha == True or alpha_upper == True
+        
+        if alpha_lower:
+            of_.append('a-z')
+
+        if alpha_upper:
+            of_.append('A-Z')
+        
+        if numeric:
+            of_.append('0-9')
+        
+        sub_ = []
+        for item in data_uniq(of_):
+            if len(item) == 1:
+                sub_.append(re.escape(item))
+            else:
+                sub_.append(item)
+        
+        re_sub = re.compile(f'[^{''.join(sub_)}]')
+        
+        return re_sub.sub('', data)
+
+    @staticmethod
+    def alpha(data: str) -> str:
+        return Str.only(data, alpha=True)
+    
+    @staticmethod
+    def alpha_lower(data: str) -> str:
+        return Str.only(data, alpha=False, alpha_lower=True, alpha_upper=False)
+
+    @staticmethod
+    def alpha_upper(data: str) -> str:
+        return Str.only(data, alpha=False, alpha_lower=False, alpha_upper=True)
+    
+    @staticmethod
+    def alphanum(data: str) -> str:
+        return Str.only(data, alpha=True, numeric=True, alpha_lower=False, alpha_upper=False)
+    
+    @staticmethod
+    def numeric(data: str) -> str:
+        return Str.only(data, alpha=False, numeric=True, alpha_lower=False, alpha_upper=False)
+        
 ### END: Manipulate
 
 ### BEGIN: Factory
@@ -260,11 +347,13 @@ class Str:
 
 ### BEGIN: Cases
     @staticmethod
-    def case_snake(data: str) -> str:
+    def case_snake(data: str, /,) -> str:
         ret = data.replace('-', ' ')
         ret = re.sub(r'([A-Z]+)', r' \1', ret)
         ret = re.sub(r'([A-Z][a-z]+)', r' \1', ret)
-        return '_'.join(ret.split()).lower()
+        ret = re.sub(r'_+', '_', ret)
+
+        return Str.strip('_'.join(ret.split()).lower(), None, '_')
 
     @staticmethod
     def case_studly(data: str) -> str:

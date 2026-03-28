@@ -117,7 +117,7 @@ class Data:
         return Data.pydash().uniq(data)
 
     @staticmethod
-    def uniq_by(data: t.Iterable, by: t.Any) -> list[t.Any]:
+    def uniq_by(data: t.Iterable, by: t.Any, /,) -> list[t.Any]:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         

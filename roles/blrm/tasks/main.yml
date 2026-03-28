@@ -1,16 +1,16 @@
 ---
-# - name: Set Blrm Facts
-#   ansible.builtin.set_fact:
-#     blrm__: "{{ lookup('aybarsm.all.role_op', name='blrm', op='init')['result'] | default({}) }}"
-#   tags: always
-#   run_once: true
-#   delegate_to: localhost
+- name: Set Blrm Facts
+  ansible.builtin.set_fact:
+    blrm__: "{{ lookup('aybarsm.all.role_op', name='blrm', op='init')['result'] | default({}) }}"
+  tags: always
+  run_once: true
+  delegate_to: localhost
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       blrm__: "{{ blrm__ }}"
-#   tags: always
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      blrm__: "{{ blrm__ }}"
+  tags: always
 
 # - name: Set Facts - Primary
 #   ansible.builtin.set_fact:
