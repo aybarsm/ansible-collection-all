@@ -1,1 +1,5 @@
 ---
+- name: Include Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy.yml
+  tags: podman::deploy

@@ -1,50 +1,69 @@
 ---
-podman__config: {}
-podman__config_containers: []
-podman__config_storage: []
-podman__config_registries: []
-podman__config_mounts: []
-podman__config_seccomp: []
-podman__config_policy: []
+podman__config_default:
+  containers:
+    src: templates/containers.conf.j2
+    dest: /etc/containers/containers.conf
+    content: ~
+  storage:
+    src: templates/storage.conf.j2
+    dest: /etc/containers/storage.conf
+    content: ~
+  registries:
+    src: templates/registries.conf.j2
+    dest: /etc/containers/registries.conf
+    content:
+      unqualified-search-registries: [docker.io, quay.io, registry.fedoraproject.org, ghcr.io]
+  mounts:
+    src: templates/mounts.conf.j2
+    dest: /etc/containers/mounts.conf
+    content: ~
+  seccomp:
+    src: templates/seccomp.conf.j2
+    dest: /etc/containers/seccomp.conf
+    content: ~
+  policy:
+    src: templates/policy.json.j2
+    dest: /etc/containers/policy.json
+    content: ~
 
-podman__container_copy: []
-podman__container_exec: []
-podman__container_info: []
-podman__container: []
-podman__containers: []
-podman__export: []
-podman__generate_systemd: []
-podman__image_info: []
-podman__image: []
-podman__import: []
-podman__load: []
-podman__login: []
-podman__logout: []
-podman__network_info: []
-podman__network: []
-podman__play: []
-podman__pod_info: []
-podman__pod: []
-podman__prune: []
-podman__runlabel: []
-podman__save: []
-podman__search: []
-podman__secret_info: []
-podman__secret: []
-podman__system_connection_info: []
-podman__system_connection: []
-podman__tag: []
-podman__volume_info: []
-podman__volume: []
+podman__rootless_default:
+  users: {}
+  zfs:
+    users: []
+    pool:
+      name: ~
+    zone:
+      name: ~
+    dataset:
+      name: ~
+      config: {}
 
-podman__zfs:
-  users: []
-  pool:
-    name: ~
-  zone:
-    name: ~
-  dataset:
-    name: ~
-    config: {}
-
-podman__rootless: {}
+podman__container_copy_default: []
+podman__container_exec_default: []
+podman__container_info_default: []
+podman__container_default: []
+podman__containers_default: []
+podman__export_default: []
+podman__generate_systemd_default: []
+podman__image_info_default: []
+podman__image_default: []
+podman__import_default: []
+podman__load_default: []
+podman__login_default: []
+podman__logout_default: []
+podman__network_info_default: []
+podman__network_default: []
+podman__play_default: []
+podman__pod_info_default: []
+podman__pod_default: []
+podman__prune_default: []
+podman__runlabel_default: []
+podman__save_default: []
+podman__search_default: []
+podman__secret_info_default: []
+podman__secret_default: []
+podman__system_connection_info_default: []
+podman__system_connection_default: []
+podman__tag_default: []
+podman__volume_info_default: []
+podman__volume_default: []

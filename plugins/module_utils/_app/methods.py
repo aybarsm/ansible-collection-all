@@ -30,6 +30,12 @@ def to_text(data, /, **kwargs):
 def to_bytes(data, /, **kwargs):
     return _convert().to_bytes(data, **kwargs)
 
+def to_type_module(data, /):
+    return _convert().to_type_module(data)
+
+def to_type_name(data, /):
+    return _convert().to_type_name(data)
+
 def from_ts(ts, mod = None):
     return _convert().from_ts(ts, mod)
 

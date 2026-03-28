@@ -6,13 +6,12 @@ import importlib
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible_collections.aybarsm.all.plugins.module_utils.support.plugin import Plugin
-from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    blank, filled, sentinel,
+    dp, blank, filled, sentinel, data_unset, tap_,
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -27,8 +26,9 @@ class RoleVarConfig:
     combine_by: t.Optional[t.Union[str, t.Sequence[str]]] = dt.field(init=True, default=None)
     filter: t.Optional[bool] = dt.field(init=True, default=None)
     combine_kwargs: t.Mapping[str, t.Any] = dt.field(init=True, default_factory=dict)
-    default: t.Any = dt.field(init=True, default=Sentinel.UNSET)
+    default: t.Any = dt.field(init=True, default=sentinel().UNSET)
     then: t.Mapping[str, t.Any] = dt.field(init=True, default_factory=dict)
+    omitted: list[str] = dt.field(init=False, default_factory=list)
 
     def thenCombine(self) -> t.Mapping[str, t.Union[str, t.Sequence[str]]]:
         return Data.get(self.then, 'combine', {})
@@ -47,6 +47,15 @@ class RoleVarConfig:
     
     def hasThenUnset(self) -> bool:
         return filled(self.thenUnset())
+    
+    def to_dict(self):
+        return dt.asdict(self)        
+    
+    def to_ansible(self):
+        return Data.pydash().map_values_deep(
+            self.to_dict(),
+            lambda val: Convert.to_ansible_storage(val)
+        )
 
 class Role(Plugin):
     name: str
@@ -71,7 +80,7 @@ class Role(Plugin):
 
         if blank(self.vars) or blank(self.vars_config):
             return
-        
+
         for name, cfg in self.vars_config.items():
             name = name.strip().strip('_').strip()
             results = {}
@@ -80,22 +89,32 @@ class Role(Plugin):
                     continue
                 
                 var_name = self.resolve_role_var_name(name, suffix)
-                val = self.get_host_var(var_name, Sentinel.UNSET)
+                val = self.get_host_var(var_name, sentinel().UNSET)
+                
+                if val == sentinel().UNSET:
+                    continue
                 
                 if Validate.broken_repr(val):
                     raise ValueError(f'The [{var_name}] could not be resolved: {val}')
-                
-                if blank(val):
-                    continue
 
                 val = self._resolve_role_var_suffix_value(val, suffix, cfg.type)
 
                 if blank(val):
                     continue
+
+                if isinstance(val, t.Iterable):
+                    Data.each_values_deep(
+                        val, 
+                        lambda val_, segments_: tap_(segments_, lambda _: cfg.omitted.append(dp(*_))) if Validate.ansible_omitted(val_) else val_
+                    )
                 
                 results[suffix] = val
             
-            self.ret[name] = self._resolve_role_var_type_value(cfg, results)
+            result = self._resolve_role_var_type_value(cfg, results)
+            if len(cfg.omitted) > 0 and isinstance(result, t.Iterable):
+                result = data_unset(result, *cfg.omitted)
+
+            self.ret[name] = result
     
     def resolve_role_vars_config(
         self,
@@ -114,6 +133,9 @@ class Role(Plugin):
     def _resolve_role_var_suffix_value(self, value: t.Any, suffix: str, type_: str) -> t.Any:
         value = self._template(value)
 
+        if Validate.ansible_omitted(value):
+            return value
+
         if suffix == 'cli':
             value = Convert.to_text(value, strip_quotes=True)
             value = Convert.to_primitive_iterable(value) if type_ != 'bool' else value
@@ -126,9 +148,13 @@ class Role(Plugin):
         
         return value
 
-    def _resolve_role_var_type_value(self, cfg: RoleVarConfig, results: dict[str, t.Any]) -> t.Any:
+    def _resolve_role_var_type_value(
+        self,
+        cfg: RoleVarConfig,
+        results: dict[str, t.Any],
+    ) -> t.Any:
         if blank(results):
-            if cfg.default != Sentinel.UNSET:
+            if cfg.default != sentinel().UNSET:
                 return cfg.default
             elif cfg.type in ['list', 'list_of_dicts']:
                 return []
@@ -145,7 +171,7 @@ class Role(Plugin):
             return self._resolve_role_var_list_type(cfg, results)
         else:
             return self._resolve_role_var_list_of_dicts_type(cfg, results)
-        
+
     def _resolve_role_var_dict_type(
         self, 
         cfg: RoleVarConfig, 

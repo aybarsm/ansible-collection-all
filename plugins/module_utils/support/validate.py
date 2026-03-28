@@ -5,7 +5,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import S
 from ansible_collections.aybarsm.all.plugins.module_utils._app.conf import CONF
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch, ModeLookup
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    value, to_text, data_get, data_keys, data_values
+    pydash, to_list, to_text, data_get, data_keys, data_values, dump, to_type_module, to_type_name, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -66,7 +66,7 @@ class Validate:
         return False
     
     @staticmethod
-    def blank(data: t.Any) -> bool:
+    def blank_base(data: t.Any) -> bool:
         if data == None:
             return True
         elif data in [inspect._empty, inspect.Parameter.empty]:
@@ -83,10 +83,32 @@ class Validate:
             return True
         
         return False
+
+    @staticmethod
+    def blank(data: t.Any, *of: str) -> bool:
+        if len(of) > 0:
+            match_ = ModeMatch.ALL
+            
+            for type_ in set(of):
+                res = match_.early(type(data).__name__ != type_)
+                
+                if res != None:
+                    return res
+        
+        return Validate.blank_base(data)
     
     @staticmethod
-    def filled(data: t.Any) -> bool:
-        return not Validate.blank(data)
+    def filled(data: t.Any, *of: str) -> bool:
+        if len(of) > 0:
+            match_ = ModeMatch.ALL
+            
+            for type_ in set(of):
+                res = match_.early(type(data).__name__ != type_)
+                
+                if res != None:
+                    return res
+            
+        return not Validate.blank_base(data)
     
     @staticmethod
     def broken_repr(data: t.Any) -> bool:
@@ -204,14 +226,14 @@ class Validate:
             return re_encoded == bytes_
         except Exception:
             return False
-    
-    @staticmethod
-    def type_name(data: t.Any, of: str) -> bool:
-        return type(data).__name__ == of
 
     @staticmethod
     def type_module(data: t.Any, of: str) -> bool:
-        return type(data).__module__ == of
+        return to_type_module(data) == of
+    
+    @staticmethod
+    def type_name(data: t.Any, of: str) -> bool:
+        return to_type_name(data) == of
 
     @staticmethod
     def ansible_hostvars(data: t.Any)-> bool:
@@ -222,39 +244,64 @@ class Validate:
         return isinstance(data, object) and Validate.type_module(data, 'ansible.vars.hostvars') and Validate.type_name(data, 'HostVarsVars')
     
     @staticmethod
-    def __what_of(data: t.Iterable, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
-        match = ModeMatch.ALL
-        for item in (data.values() if isinstance(data, t.Mapping) else data):
-            if isinstance(of, type):
-                res = match.early(isinstance(item, of))
-            else:
-                res = match.early(of(item))
+    def type_of(
+        data: t.Any,
+        of: t.Any,
+    ) -> bool:
+        if isinstance(of, type):
+            return isinstance(data, of)
+        elif isinstance(of, t.Callable):
+            return of(data) == True
+        elif isinstance(of, str):
+            return Validate.type_name(data, of)
+        
+        raise ValueError(f'Invalid type [{to_type_name(of)}] for `of` for type_of validation.')
+    
+    @staticmethod
+    def type_of_match(
+        data: t.Any,
+        of: t.Sequence[t.Any],
+        match: t.Union[str, ModeMatch] = ModeMatch.ANY,
+    ) -> bool:
+        of = pydash.uniq(pydash.flatten_deep(to_list(of)))
+        match = ModeMatch.make(match)
+        
+        for check in of:
+            res = match.early(Validate.type_of(data, check))
             
             if res != None:
                 return res
-
+        
         return match.final()
         
     @staticmethod
-    def mapping_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
+    def mapping_of(data: t.Any, of: t.Any, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
         if not isinstance(data, t.Mapping):
             return False
         
-        return Validate.__what_of(data, of)
+        return Validate.iterable_of(data, of, match)
     
     @staticmethod
-    def iterable_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
-        if not isinstance(data, t.Mapping) and not Validate.enumeratable(data):
+    def iterable_of(data: t.Iterable, of: t.Any, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
+        if not isinstance(data, t.Iterable) or isinstance(data, (str, bytes, bytearray)):
             return False
         
-        return Validate.__what_of(data, of)
-    
+        data = data.values() if isinstance(data, t.Mapping) else data
+        master = ModeMatch.ALL
+        for item in data:
+            res = master.early(Validate.type_of_match(item, of, match))
+
+            if res != None:
+                return res
+        
+        return master.final()
+
     @staticmethod
-    def enumeratable_of(data: t.Any, of: t.Union[type, t.Callable[[t.Any], bool]]) -> bool:
-        if not Validate.enumeratable(data):
+    def enumeratable_of(data: t.Any, of: t.Any, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
+        if Validate.enumeratable(data):
             return False
         
-        return Validate.__what_of(data, of)
+        return Validate.iterable_of(data, of, match)
 
     @staticmethod
     def task_cmd_changed(data: t.Mapping) -> bool:

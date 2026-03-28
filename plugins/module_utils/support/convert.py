@@ -492,3 +492,20 @@ class Convert:
             return ret
         
         return Convert.to_list(data) if as_list_ else data
+    
+    @staticmethod
+    def to_ansible_storage(data: t.Any) -> t.Any:
+        if isinstance(data, object):
+            for method in ['to_ansible', 'to_iterable', 'to_mapping', 'to_enumeratable', 'to_sequence', 'to_dict', 'to_list']:
+                if hasattr(data, method) and callable(getattr(data, method)):
+                    return getattr(data, method)()
+        
+        return data
+
+    @staticmethod
+    def to_type_module(data: t.Any) -> str:
+        return data.__module__ if isinstance(data, type) else type(data).__module__
+    
+    @staticmethod
+    def to_type_name(data: t.Any) -> str:
+        return data.__name__ if isinstance(data, type) else type(data).__name__

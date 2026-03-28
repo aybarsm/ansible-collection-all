@@ -4,13 +4,16 @@
     filter: "{{ __req_facts }}"
   vars:
     __req_facts: [architecture, os_family, distribution_release, system, pkg_mgr]
-  when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
+  when:
+    - sdns__.role.version is aybarsm.all.filled
+    - ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
   tags: always
 
 - name: Gather Packages Facts
   ansible.builtin.package_facts:
     manager: auto
   when:
+    - sdns__.role.version is aybarsm.all.filled
     - ansible_facts.packages is not defined
   tags: always
 
@@ -19,12 +22,19 @@
     sdns__: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_deploy_vars')['result'] | default({}) }}"
   tags: always
 
-- name: Set Sdns File Retrieve Facts
-  ansible.builtin.set_fact:
-    __sdns__retrieve: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_file_retrieve')['result'] | default({}) }}"
-  run_once: true
-  delegate_to: localhost
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      sdns__: "{{ sdns__ }}"
+      # sdns__._meta.actions: "{{ sdns__._meta.actions | default('na') }}"
   tags: always
+
+# - name: Set Sdns File Retrieve Facts
+#   ansible.builtin.set_fact:
+#     __sdns__retrieve: "{{ lookup('aybarsm.all.role_op', name='sdns', op='resolve_file_retrieve')['result'] | default({}) }}"
+#   run_once: true
+#   delegate_to: localhost
+#   tags: always
 
 # - name: Install Sdns
 #   when: sdns__._meta.actions.install
@@ -63,23 +73,23 @@
 #   register: sdns__find_bin
 #   tags: always
 
-- name: Include File Action Tasks
-  ansible.builtin.include_role:
-    name: aybarsm.all.fs
-    tasks_from: file.yml
-  vars:
-    fs__file: "{{ sdns__._meta.actions.fs.file }}"
-  when: sdns__._meta.actions.fs.file | default([]) | length > 0
-  tags: always
+# - name: Include File Action Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: file.yml
+#   vars:
+#     fs__file: "{{ sdns__._meta.actions.fs.file }}"
+#   when: sdns__._meta.actions.fs.file | default([]) | length > 0
+#   tags: always
 
-- name: Include File Template Tasks
-  ansible.builtin.include_role:
-    name: aybarsm.all.fs
-    tasks_from: template.yml
-  vars:
-    fs__template: "{{ sdns__._meta.actions.fs.template }}"
-  when: sdns__._meta.actions.fs.template | default([]) | length > 0
-  tags: always
+# - name: Include File Template Tasks
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: template.yml
+#   vars:
+#     fs__template: "{{ sdns__._meta.actions.fs.template }}"
+#   when: sdns__._meta.actions.fs.template | default([]) | length > 0
+#   tags: always
 
 # - name: Update Sdns Role Facts
 #   ansible.builtin.set_fact:

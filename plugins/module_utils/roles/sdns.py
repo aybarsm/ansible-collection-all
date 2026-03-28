@@ -41,127 +41,138 @@ class Sdns(Role):
         self.__resolve_deploy_meta_facts()
     
     def __resolve_deploy_meta_facts(self) -> None:
-        facts = dict(self.get_host_var('ansible_facts', {}, strict=True))
-        architecture = data_get(facts, 'architecture', sentinel().UNSET)
         ver = data_get(self.ret, 'role.version', sentinel().UNSET)
-        
-        self.err_if(
-           blank(architecture),
-            f'ansible_facts.architecture is blank for {self.host}',
-        )
+    
+        self.__resolve_deploy_fs_actions()
 
-        self.err_if(
-           blank(ver),
-            f'sdns__.role.version is blank for {self.host}',
-        )
-        
-        from ansible.plugins.test.core import version_compare
+    def __resolve_deploy_fs_actions(self) -> None:
+        actions_fs_file = []
+        actions_fs_template = []
 
-        ver = str(ver)
-        data_set(self.ret, 'role.version', ver)
+        template = {
+            'override': data_get(self.ret, 'role.template.systemd.override', {}),
+            'config': data_get(self.ret, 'role.template.config', {}),
+            'hosts': data_get(self.ret, 'role.template.hosts', {}),
+        }
 
-        is_testable = version_compare(ver, '1.6.1', '>=', strict=True)
-        installed = Str.before(str(data_get(facts, 'packages.sdns[0].version', sentinel().UNSET)), '-')
-        is_installed = installed != str(sentinel().UNSET)
-        is_install = installed != ver
+        for name_, item in template.items():
+            if blank(item):
+                continue
+            
+            item = dict(item)
+            fs_file = item.copy()
+            file_dir = os.path.dirname(fs_file['dest'])
+            file_dir_segments = Str.split(file_dir, '/', no_empty=True)
+            if name_ == 'override' or len(file_dir_segments) > 1:
+                del fs_file['dest']
+                del fs_file['src']
+                fs_file['path'] = file_dir
+                fs_file['state'] = 'directory'
+                fs_file['recurse'] = True
+                actions_fs_file.append(fs_file)
 
-        data_set(self.ret, '_meta.is_.testable', is_testable)
-        data_set(self.ret, '_meta.is_.installed', is_installed)
-        data_set(self.ret, '_meta.actions.install', is_install)
-
-        arch = Utils.architecture(architecture)
-        filename = f'sdns_{ver}_{arch['base']}.deb'
-        url = f'https://github.com/semihalev/sdns/releases/download/v{ver}/{filename}'
-
-        data_set(self.ret, '_meta.arch', arch)
-        data_set(self.ret, '_meta.deb.name', filename)
-        data_set(self.ret, '_meta.deb.url', url)
-        
-        path_override = self.__get_path('override')
-        path_config = self.__get_path('config')
-        path_hosts = self.__get_path('hosts')
-
-        actions_fs_file: list[dict[str, t.Any]] = [
-            # {
-            #     'path': os.path.dirname(path_override),
-            #     'state': 'directory',
-            #     'recurse': True,
-            #     '_module': {
-            #         'become': True,
-            #     }
-            # }
-        ]
-
-        path_config_dir = os.path.dirname(path_config)
-        path_config_dir_segments = Str.split(path_config_dir, '/', no_empty=True)
-        if len(path_config_dir_segments) > 1:
-            actions_fs_file.append({
-                'path': path_config_dir,
-                'state': 'directory',
-                'recurse': True,
-                # 'owner': 'sdns',
-                # 'group': 'sdns',
-                # 'mode': '0644',
-                '_module': {
-                    'become': False,
-                    # 'become': True,
-                }
-            })
-        
-        path_hosts_dir = os.path.dirname(path_hosts)
-        path_hosts_dir_segments = Str.split(path_hosts_dir, '/', no_empty=True)
-        if len(path_hosts_dir_segments) > 1:
-            actions_fs_file.append({
-                'path': path_hosts_dir,
-                'state': 'directory',
-                'recurse': True,
-                # 'owner': 'sdns',
-                # 'group': 'sdns',
-                # 'mode': '0644',
-                '_module': {
-                    'become': False,
-                    # 'become': True,
-                }
-            })
-
-        actions_fs_template = [
-            # {
-            #     'src': str(data_get(self.ret, 'role.template.systemd.override', 'templates/service.override.conf.j2')),
-            #     'dest': path_override,
-            #     '_module': {
-            #         'become': True,
-            #     }
-            # },
-            {
-                'src': str(data_get(self.ret, 'role.template.config', 'templates/sdns.toml.j2')),
-                'dest': path_config,
-                'backup': True,
-                # 'owner': 'sdns',
-                # 'group': 'sdns',
-                'mode': '0644',
-                '_module': {
-                    'become': False,
-                    # 'become': True,
-                }
-            },
-            {
-                'src': str(data_get(self.ret, 'role.template.hosts', 'templates/hosts.j2')),
-                'dest': path_hosts,
-                # 'owner': 'sdns',
-                # 'group': 'sdns',
-                'mode': '0644',
-                '_module': {
-                    'become': False,
-                    # 'become': True,
-                }
-            },
-        ]
-
-        if is_testable:
-            actions_fs_template[1]['validate'] = 'sdns --config=%s --test'
-        
         data_set(self.ret, '_meta.actions.fs.file', actions_fs_file)
         data_set(self.ret, '_meta.actions.fs.template', actions_fs_template)
+
+
+        # path_override = self.__get_path('override')
+        # path_config = self.__get_path('config')
+        # path_hosts = self.__get_path('hosts')
+
+        # data_set(self.ret, 'role.version', ver)
+        # data_set(self.ret, '_meta.is_.testable', is_testable)
+        # data_set(self.ret, '_meta.is_.installed', is_installed)
+        # data_set(self.ret, '_meta.actions.install', is_install)
+
+        # arch = Utils.architecture(architecture)
+        # filename = f'sdns_{ver}_{arch['base']}.deb'
+        # url = f'https://github.com/semihalev/sdns/releases/download/v{ver}/{filename}'
+
+        # data_set(self.ret, '_meta.arch', arch)
+        # data_set(self.ret, '_meta.deb.name', filename)
+        # data_set(self.ret, '_meta.deb.url', url)
+
+        # actions_fs_file: list[dict[str, t.Any]] = [
+        #     # {
+        #     #     'path': os.path.dirname(path_override),
+        #     #     'state': 'directory',
+        #     #     'recurse': True,
+        #     #     '_module': {
+        #     #         'become': True,
+        #     #     }
+        #     # }
+        # ]
+
+        # path_config_dir = os.path.dirname(path_config)
+        # path_config_dir_segments = Str.split(path_config_dir, '/', no_empty=True)
+        # if len(path_config_dir_segments) > 1:
+        #     actions_fs_file.append({
+        #         'path': path_config_dir,
+        #         'state': 'directory',
+        #         'recurse': True,
+        #         # 'owner': 'sdns',
+        #         # 'group': 'sdns',
+        #         # 'mode': '0644',
+        #         '_module': {
+        #             'become': False,
+        #             # 'become': True,
+        #         }
+        #     })
+        
+        # path_hosts_dir = os.path.dirname(path_hosts)
+        # path_hosts_dir_segments = Str.split(path_hosts_dir, '/', no_empty=True)
+        # if len(path_hosts_dir_segments) > 1:
+        #     actions_fs_file.append({
+        #         'path': path_hosts_dir,
+        #         'state': 'directory',
+        #         'recurse': True,
+        #         # 'owner': 'sdns',
+        #         # 'group': 'sdns',
+        #         # 'mode': '0644',
+        #         '_module': {
+        #             'become': False,
+        #             # 'become': True,
+        #         }
+        #     })
+
+        # actions_fs_template = [
+        #     # {
+        #     #     'src': str(data_get(self.ret, 'role.template.systemd.override', 'templates/service.override.conf.j2')),
+        #     #     'dest': path_override,
+        #     #     '_module': {
+        #     #         'become': True,
+        #     #     }
+        #     # },
+        #     {
+        #         'src': str(data_get(self.ret, 'role.template.config', 'templates/sdns.toml.j2')),
+        #         'dest': path_config,
+        #         'backup': True,
+        #         # 'owner': 'sdns',
+        #         # 'group': 'sdns',
+        #         'mode': '0644',
+        #         '_module': {
+        #             'become': False,
+        #             # 'become': True,
+        #         }
+        #     },
+        #     {
+        #         'src': str(data_get(self.ret, 'role.template.hosts', 'templates/hosts.j2')),
+        #         'dest': path_hosts,
+        #         # 'owner': 'sdns',
+        #         # 'group': 'sdns',
+        #         'mode': '0644',
+        #         '_module': {
+        #             'become': False,
+        #             # 'become': True,
+        #         }
+        #     },
+        # ]
+
+        # if is_testable:
+        #     actions_fs_template[1]['validate'] = 'sdns --config=%s --test'
+        
+        # data_set(self.ret, '_meta.actions.fs.file', actions_fs_file)
+        # data_set(self.ret, '_meta.actions.fs.template', actions_fs_template)
 
     def resolve_file_retrieve(self) -> None:        
         for host in self.get_play_batch():

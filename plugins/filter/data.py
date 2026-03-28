@@ -10,4 +10,5 @@ class FilterModule(object):
         
         return {
             'combine': Data.combine,
+            'filled_or': Data.filled_or,
         }

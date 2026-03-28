@@ -1,6 +1,21 @@
 ---
-- name: Include Facts Tasks
+- name: Include File Tasks
   ansible.builtin.include_tasks:
-    file: set_facts.yml
-  when: hostvars[inventory_hostname].fs__facts is undefined
-  tags: always
+    file: file.yml
+  tags: fs::file
+
+- name: Include Copy Tasks
+  ansible.builtin.include_tasks:
+    file: copy.yml
+  tags: fs::copy
+
+- name: Include Template Tasks
+  ansible.builtin.include_tasks:
+    file: template.yml
+  tags: fs::template
+
+# - name: Include Facts Tasks
+#   ansible.builtin.include_tasks:
+#     file: set_facts.yml
+#   when: hostvars[inventory_hostname].fs__facts is undefined
+#   tags: always

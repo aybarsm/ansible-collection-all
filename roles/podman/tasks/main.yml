@@ -1,8 +1,14 @@
 ---
 - name: Set Podman Role Facts
   ansible.builtin.set_fact:
-    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_role_vars', config={'host': inventory_hostname})['result'] | default({}) }}"
+    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_role_vars')['result'] | default({}) }}"
   when: hostvars[inventory_hostname].podman__ is undefined
+  tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      podman__: "{{ podman__ }}"
   tags: always
 
 # - name: Populate Auth Role Facts

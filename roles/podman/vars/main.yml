@@ -1,42 +1,20 @@
 ---
-__podman__config:
-  getent:
-    database: "{{ podman__config.getent_database | default('passwd') }}"
-    fact: "getent_{{ podman__config.getent_database | default('passwd') }}"
-  rootless:
-    users: "{{ (podman__rootless | default({}, true)).keys() | list }}"
+# __podman__config:
+#   getent:
+#     database: "{{ podman__config.getent_database | default('passwd') }}"
+#     fact: "getent_{{ podman__config.getent_database | default('passwd') }}"
+#   rootless:
+#     users: "{{ (podman__rootless | default({}, true)).keys() | list }}"
 
 __podman__vars_config:
-  config_containers:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
-  config_storage:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
-  config_registries:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
-  config_mounts:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
-  config_seccomp:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
-  config_policy:
-    type: list_of_dicts
-    exclude: [cli]
-    unique_by: dest
-    filter: true
+  config:
+    type: dict
+    combine_kwargs:
+      recursive: true
+  rootless:
+    type: dict
+    combine_kwargs:
+      recursive: true
   container_copy:
     type: list_of_dicts
     exclude: [cli]

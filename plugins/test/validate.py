@@ -17,4 +17,5 @@ class TestModule(object):
             'task_cmd_changed': Validate.task_cmd_changed,
             'task_cmd_failed': Validate.task_cmd_failed,
             'contains': Validate.contains,
+            'bool': lambda data: data == True or data == False
         }

@@ -13,6 +13,9 @@ class _BaseSentinelObject(abc.ABC):
      
     def __str__(self) -> str:
         return self.to_repr()
+    
+    def to_ansible(self) -> str:
+        return self.to_repr()
 
     @abc.abstractmethod
     def to_repr(self) -> str:

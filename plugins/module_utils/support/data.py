@@ -1,7 +1,9 @@
 ### BEGIN: Imports
 import typing as t
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
-from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import pydash, dp, dps, blank
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    pydash, dp, dps, blank, dump, to_list, 
+)
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
 ### BEGIN: ImportManager
@@ -23,8 +25,6 @@ class Data:
     
     @staticmethod
     def unset(data, *args):
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-        
         if blank(args):
             return data
         
@@ -49,12 +49,18 @@ class Data:
 
     @staticmethod
     def blank(data, key) -> bool:
-        from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
-        return blank(Data.get(data, dp(key), Sentinel.UNSET))
+        return blank(Data.get(data, key, Sentinel.UNSET))
     
     @staticmethod
     def filled(data, key) -> bool:
         return not Data.blank(data, key)
+    
+    @staticmethod
+    def filled_or(data, default: t.Any, key: t.Optional[t.Union[str, int]] = None) -> bool:
+        if not blank(key) and not Data.blank(data, key):
+            return Data.get(data, key)
+        
+        return default
     
     @staticmethod
     def flatten(data: t.Any, levels: t.Optional[int] = None, skip_nulls: bool = False) -> list[t.Any]:
@@ -116,7 +122,7 @@ class Data:
         from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
         
         if Validate.enumeratable_of(data, t.Mapping) and (isinstance(by, str) or Validate.enumeratable_of(by, str)):
-            by = Data.uniq(Convert.to_list(by))
+            by = Data.uniq(to_list(by))
             ret = {}
             for item in data:
                 item_hash = Convert.to_mapping_hash(item, by)
@@ -135,3 +141,13 @@ class Data:
     @staticmethod
     def values(data: t.Any) -> list:
         return Data.pydash().values(data)
+
+    @staticmethod
+    def map_values_deep(data: t.Iterable, iteratee = None):
+        Data.pydash().map_values_deep(data, iteratee)
+        return data
+
+    @staticmethod
+    def each_values_deep(data: t.Iterable, iteratee = None):
+        Data.map_values_deep(Data.pydash().clone_deep(data), iteratee)
+        return data
