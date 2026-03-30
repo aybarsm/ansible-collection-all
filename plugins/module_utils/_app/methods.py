@@ -85,8 +85,8 @@ def data_unset(data, *args):
 def data_forget(data, *args):
     return data_unset(data, *args)
 
-def data_has(data, *args):
-    return _data().has(data, *args)
+def data_has(data, *args, match = 'ANY'):
+    return _data().has(data, *args, match)
 
 def data_combine(*args, **kwargs):
     return _data().combine(*args, **kwargs)
@@ -97,11 +97,11 @@ def data_uniq(data):
 def data_uniq_by(data, by, /):
     return _data().uniq_by(data, by)
 
-def data_blank(data, key, /):
-    return _data().blank(data, key)
+def data_blank(data, *args, match = 'ANY'):
+    return _data().blank(data, *args, match)
 
-def data_filled(data, key, /):
-    return _data().filled(data, key)
+def data_filled(data, *args, match = 'ANY'):
+    return _data().filled(data, *args, match)
 
 def value(data):
     return _utils().value(data)

@@ -1,8 +1,7 @@
 ### BEGIN: Imports
 import typing as t
-from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    pydash, dp, dps, blank, dump, to_list, 
+    pydash, dp, dps, blank, dump, to_list, sentinel, 
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
@@ -48,12 +47,25 @@ class Data:
         return match.final()
 
     @staticmethod
-    def blank(data, key) -> bool:
-        return blank(Data.get(data, key, Sentinel.UNSET))
+    def blank(data, *args, match: t.Union[ModeMatch, str] = ModeMatch.ANY) -> bool:
+        if blank(args):
+            raise ValueError('No keys provided to check blank')
+        
+        match = ModeMatch.make(match)
+        for key_ in dps(*args):
+            res = blank(Data.get(data, key_, sentinel().UNSET))
+
+            if res != None:
+                return res
+        
+        return match.final()
     
     @staticmethod
-    def filled(data, key) -> bool:
-        return not Data.blank(data, key)
+    def filled(data, *args, match: t.Union[ModeMatch, str] = ModeMatch.ANY) -> bool:
+        if blank(args):
+            raise ValueError('No keys provided to check filled')
+        
+        return not Data.blank(data, *args, match)
     
     @staticmethod
     def filled_or(data, default: t.Any, key: t.Optional[t.Union[str, int]] = None) -> bool:

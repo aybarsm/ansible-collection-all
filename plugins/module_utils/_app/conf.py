@@ -114,18 +114,4 @@ CONF: dict[str, t.Any] = {
             'sections': ['config', 'devices', 'allocation', 'backup', 'global', 'activation', 'metadata', 'report', 'dmeventd', 'tags'],
         },
     },
-    'podman': {
-        'rootless': {
-            'paths': {
-                'local.systemd': '.local/share/systemd/user',
-                'local.containers.base': '.local/share/containers',
-                'config.systemd': '.config/systemd/user/default.target.wants',
-                'config.containers.base': '.config/containers',
-            },
-            'files': {
-                'config.containers.registries': 'registries.conf',
-                'config.containers.storage': 'storage.conf',
-            },
-        },
-    },
 }

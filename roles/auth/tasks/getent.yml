@@ -20,7 +20,7 @@
   register: auth__exec_getent_group
   tags: always
 
-- name: Update Auth Role Facts
-  ansible.builtin.set_fact:
-    auth__: "{{ lookup('aybarsm.all.role_op', name='auth', op='resolve_getent')['result'] | default({}) }}"
-  tags: always
+# - name: Update Auth Role Facts
+#   ansible.builtin.set_fact:
+#     auth__: "{{ lookup('aybarsm.all.role_op', name='auth', op='resolve_getent')['result'] | default({}) }}"
+#   tags: always

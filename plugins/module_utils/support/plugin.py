@@ -6,7 +6,7 @@ from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionErr
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     data_combine, dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
-    to_text, from_cli, data_set, data_uniq, 
+    to_text, from_cli, data_set, data_uniq, dump, 
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
@@ -84,20 +84,13 @@ class Plugin:
         strict: bool = False,
     ) -> t.Any:
         key = dp(key)
-        host_var_key = None
+        host = host if host else (self.host if self.has_host() else None)
+        host_key = dp('hostvars', host, key) if host else None
         
-        if host:
-            host_var_key = dp('hostvars', host, key)
-        elif self.has_host():
-            host_var_key = dp('hostvars', self.host, key)
+        if host_key and strict and not self.has_var(host_key):
+            return default
         
-        if host_var_key:
-            if self.has_var(host_var_key):
-                return self.get_var(host_var_key, default)
-            elif strict:
-                return default
-        
-        return self.get_var(key, default)
+        return self.get_var(host_key, self.get_var(key, default)) if host_key else self.get_var(key, default)
     
     def has_host(self) -> bool:
         return filled(self.host)
