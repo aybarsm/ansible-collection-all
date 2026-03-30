@@ -229,6 +229,32 @@ class Str:
         return Str.rjust(data, count, char, **kwargs)
     
     @staticmethod
+    def split(
+        data: str,
+        separator: str,
+        **kwargs, 
+    ) -> list[str]:
+        if blank(data):
+            return []
+
+        if separator == '':
+            return list(data)
+        
+        is_no_empty = kwargs.pop('no_empty', None) == True
+        is_no_blank = kwargs.pop('no_blank', None) == True
+        is_no_blank_ = is_no_empty or is_no_blank
+        maxsplit = kwargs.pop('maxsplit', None)
+        maxsplit = -1 if maxsplit == None else max(maxsplit, -1)
+
+        ret = data.split(sep=separator, maxsplit=maxsplit)
+
+        if is_no_blank_:
+            ret = [part for part in ret if part.strip() != '']
+        
+        return ret
+
+    
+    @staticmethod
     def lines(data: t.Optional[str], *, no_empty: bool = False) -> list[str]:
         if data == None or data.strip() == '':
             return []

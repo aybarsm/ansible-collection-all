@@ -31,7 +31,9 @@
     msg:
       # auth__.getent: "{{ auth__.getent | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"
-      podman__._meta: "{{ podman__._meta | default('na') }}"
+      # podman__._meta: "{{ podman__._meta | default('na') }}"
+      # podman__.rootless: "{{ podman__.rootless | default('na') }}"
+      podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
   tags: always
 
 

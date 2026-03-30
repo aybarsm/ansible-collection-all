@@ -198,21 +198,46 @@ class Convert:
                 return str(ts.strftime('%Y%m%d%H%M%SZ'))
             case _:
                 return ts
+    
     @staticmethod
-    def to_data_path_segments(*args: t.Union[str, int], **kwargs) -> list[str]:
-        include_blanks = kwargs.pop('blanks', False) == True
+    def to_path_segments(
+        separator: str, 
+        *args: t.Union[str, int], 
+        **kwargs
+    ) -> list[str]:
+        is_no_empty = kwargs.pop('no_empty', None) == True
+        is_no_blank = kwargs.pop('no_blank', None) == True
+        is_no_blank_ = is_no_empty or is_no_blank
+        
         ret = []
 
-        for key in args:
-            key = re.sub(r'\.+', '.', str(key)).strip('.')
-            if include_blanks or key.strip() != '':
-                ret.append(key)
-        
+        for item in args:
+            parts = str(item).split(separator)
+            
+            if is_no_blank_:
+                parts = [part for part in parts if part.strip() != '']
+            
+            ret.extend(parts)
+
         return ret
+
+    @staticmethod
+    def to_data_path_segments(*args: t.Union[str, int], **kwargs) -> list[str]:
+        return Convert.to_path_segments('.', *args, **kwargs)
 
     @staticmethod
     def to_data_path(*args: t.Union[str, int], **kwargs) -> str:
         return '.'.join(Convert.to_data_path_segments(*args, **kwargs))
+    
+    @staticmethod
+    def to_fs_path_segments(*args: t.Union[str, int], **kwargs) -> list[str]:
+        return Convert.to_path_segments('/', *args, **kwargs)
+    
+    @staticmethod
+    def to_fs_path(*args: t.Union[str, int], **kwargs) -> str:
+        from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
+        dir_sep = str(kwargs.pop('dirsep', '/'))
+        return Str.start(dir_sep.join(Convert.to_fs_path_segments(*args, **kwargs)), dir_sep)
     
     @staticmethod
     def to_ansible_trusted_template(*args, **kwargs) -> t.Any:
