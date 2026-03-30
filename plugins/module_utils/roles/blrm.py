@@ -11,4 +11,5 @@ class Blrm(Role):
     def init(self) -> None:
         super().init()
         
-        data_set(self.ret, 'play', self.get_play_vars())
+        self.ret['play'] = self.get_play_vars()
+        # data_set(self.ret, 'play', self.get_play_vars())

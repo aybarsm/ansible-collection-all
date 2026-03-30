@@ -13,8 +13,8 @@
   ansible.builtin.debug:
     msg:
       podman__._meta: "{{ podman__._meta | default('na') }}"
+      # podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
       # podman__.rootless: "{{ podman__.rootless | default('na') }}"
-      podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"
       # podman__network: "{{ podman__network | default('na') }}"
   tags: always

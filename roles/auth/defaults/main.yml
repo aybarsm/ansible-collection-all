@@ -1,25 +1,8 @@
 ---
-auth__config_default:
-  getent:
-    user:
-      database: passwd
-    group:
-      database: group
-
-auth__user_default: []
-auth__group_default: []
-auth__authorized_key_default: []
-auth__sudoers_default: []
-auth__ssh_config_default: []
-auth__sshd_config_default: []
-
-# auth__sudoers_use_template: false
-# auth__template_sudoers: templates/sudoers.j2
-# auth__path_sudoers: /etc/sudoers.d/99-blrm
-
-# auth__ssh_config_use_template: false
-# auth__template_ssh_config: templates/ssh_config.j2
-# auth__path_ssh_config: /etc/ssh/ssh_config.d/99-blrm.conf
-
-# auth__template_sshd_config: templates/sshd_config.j2
-# auth__path_sshd_config: /etc/ssh/sshd_config.d/99-blrm.conf
+auth__config: {}
+auth__user: []
+auth__group: []
+auth__authorized_key: []
+auth__sudoers: []
+auth__ssh_config: []
+auth__sshd_config: []

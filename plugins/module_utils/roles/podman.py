@@ -22,14 +22,13 @@ class Podman(Role):
     def init(self) -> None:
         super().init()
     
-        data_set(self.combine, '_meta.rootless.users', self.__build_rootless_users())
-        self.__resolve_ret()
+        data_set(self.ret, '_meta.rootless.users', self.__build_rootless_users())
     
     def __build_rootless_users(self) -> list[str]:
-        ret = list(dict(data_get(self.ret, 'rootless.users', {})).keys())
-        ret.extend(list(data_get(self.ret, 'rootless.zfs.users', [])))
-
-        return data_uniq(ret)
+        ret = list(data_get(self.ret, 'rootless.users', {}).keys())
+        ret.extend(data_get(self.ret, 'rootless.zfs.users', []))
+        
+        return list(set(ret))
     
     def resolve_deploy(self) -> None:
         self.__resolve_deploy_zfs_bin()
@@ -46,11 +45,10 @@ class Podman(Role):
 
         if blank(getents['user']) or blank(getents['group']):
             return
-        
-        podman_config = dict(data_get(self.ret, 'config', {}))
-        fs_actions: dict[str, list] = data_combine({'file': [], 'copy': [], 'template': []}, dict(data_get(self.ret, '_meta.actions.fs', {})))
 
-        for user in self.__build_rootless_users():
+        podman_config = data_get(self.ret, 'config', {})
+
+        for user in data_get(self.ret, '_meta.rootless.users', []):
             getent: dict[str, dict] = {
                 'user': dict(getents['user'].get(user, {})),
                 'group': {},
@@ -75,64 +73,48 @@ class Podman(Role):
                 },
             }
 
-            data_set(
-                self.combine, 
-                f'rootless.users.{user}.paths.home',
-                Convert.to_fs_path(getent['user']['home'], no_blank=True),
-            )
+            path_user_home = Convert.to_fs_path(getent['user']['home'], no_blank=True)
+            data_set(self.combine, f'rootless.users.{user}.paths.home', path_user_home)
             
-            path_config_base = None
-            for dpath, fspath in dict(CONF['rootless']['paths']).items():
-                path = Convert.to_fs_path(getent['user']['home'], fspath, no_blank=True)
+            for dpath, fspath in CONF['rootless']['paths'].items():
+                fspath = Convert.to_fs_path(path_user_home, fspath, no_blank=True)
                 
-                data_set(
-                    self.combine, 
-                    f'rootless.users.{user}.paths.{dpath}',
-                    path,
-                )
+                data_set(self.combine, f'rootless.users.{user}.paths.{dpath}', fspath)
                 
                 fs_entry = {
-                    'path': path,
+                    'path': fspath,
                     'state': 'directory',
-                    'recursive': 'true',
+                    'recursive': True,
                     'mode': '0755',
                 }
 
-                self._push_action('fs.file', data_combine(fs_defaults, fs_entry, recursive=True))
+                fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
+                self._push_action('fs.file', fs_entry)
             
-            data_set(self.combine, f'_meta.users.{user}.path_config_base', path_config_base)
-            # for name, entry in podman_config.items():
-            #     user_entry = dict(data_get(self.ret, f'rootless.users.{name}', {}))
-            #     entry = dict(data_combine(entry, user_entry, recursive=True))
-
-            #     if data_blank(entry, 'src', 'dest', 'content'):
-            #         continue
+            path_config_base = data_get(self.combine, f'rootless.users.{user}.paths.config.containers.base', '')
+            for cfg_key_, cfg_entry_ in podman_config.items():
+                cfg_entry = pydash.clone_deep(cfg_entry_) if filled(cfg_entry_) else {}
+                cfg_entry_user = pydash.clone_deep(data_get(self.ret, f'rootless.users.{user}.{cfg_key_}', {}))
                 
-            #     src = str(entry['src']).strip()
-            #     dest = str(entry['dest']).strip()
-            #     filename = os.path.basename(dest)
-            #     action_target = 'template' if src.endswith('.j2') else 'copy'
-            #     dest = Convert.to_fs_path(path_config_base, filename, no_blank=True)
+                if isinstance(cfg_entry, t.Mapping) and isinstance(cfg_entry_user, t.Mapping):
+                    cfg_entry = data_combine(cfg_entry, cfg_entry_user, recursive=True)
                 
-            #     fs_entry = {
-            #         'src': src,
-            #         'dest': dest,
-            #         'mode': '0655',
-            #     }
+                if not isinstance(cfg_entry, t.Mapping) or data_blank(cfg_entry, 'src', 'dest', 'content'):
+                    continue
 
-            #     fs_actions[action_target].append(data_combine(fs_defaults, fs_entry, recursive=True))
+                src = str(cfg_entry['src']).strip()
+                dest = str(cfg_entry['dest']).strip()
+                filename = os.path.basename(dest)
+                action_target = 'template' if src.endswith('.j2') else 'copy'
+                dest = Convert.to_fs_path(path_config_base, filename, no_blank=True)
 
-        #     # for dpath, fspath in dict(CONF['podman']['rootless']['files']).items():
-        #     #     path = Str.before_last(dpath, '.') + '.base'
-        #     #     path = str(data_get(self.ret, f'rootless.users.{user}.paths.{path}', ''))
-        #     #     path = Convert.to_fs_path(path, fspath, no_blank=True)
+                fs_entry = {
+                    'src': src,
+                    'dest': dest,
+                    'mode': '0655',
+                    '_content': cfg_entry.get('content', 'NANANA'),
+                    '_any_blank': data_blank(cfg_entry, 'src', 'dest', 'content'),
+                }
 
-        #     #     pydash.push(
-        #     #         fs_actions['file'],
-        #     #         data_combine(fs_defaults, {
-        #     #             'dst': path,
-        #     #             'mode': '0655',
-        #     #         }, recursive=True)
-        #     #     )
-
-        # data_set(self.combine, '_meta.actions.fs', fs_actions)
+                fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
+                self._push_action(f'fs.{action_target}', fs_entry)                

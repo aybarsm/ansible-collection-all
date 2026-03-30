@@ -3,6 +3,8 @@ import typing as t
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
+from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
+from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     data_combine, dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
@@ -58,6 +60,14 @@ class Plugin:
             return data
         
         return from_template(self._templar(), data, **kwargs)
+
+    def _template_raw(self, data: str, /, **kwargs)-> t.Any:
+        data = Str.wrap(data, '{{ ', ' }}')
+        
+        if not Validate.ansible_trusted_template(data):
+            data = Convert.to_ansible_trusted_template(data)
+        
+        return self._templar().template(data, **kwargs) #type: ignore[assignment]
     
     def get_op(self) -> str:
         return str(self.get_arg('op', '')).strip()
@@ -237,3 +247,12 @@ class Plugin:
 
         kwargs['as_list'] = True
         return from_cli(data, **kwargs)
+    
+    def get_ansible_cache(self):
+        cache_name = str(self._template_raw("lookup('ansible.builtin.config', 'CACHE_PLUGIN', on_missing='skip')")).strip()
+        
+        if blank(cache_name):
+            return None
+        
+        from ansible.plugins.loader import cache_loader
+        return cache_loader.get(cache_name)

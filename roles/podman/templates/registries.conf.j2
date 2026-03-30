@@ -1,1 +1,1 @@
-{{ __podman__registries_conf | aybarsm.all.to_toml }}
+{{ dict(__podman__registries_conf.items() | sort) | aybarsm.all.to_toml }}

@@ -12,6 +12,18 @@ CONF: dict[str, t.Any] = {
                 'recursive': True
             },
             'default': {
+                'sudoers': {
+                    'src': 'templates/sudoers.j2',
+                    'dest': '/etc/sudoers.d/99-blrm',
+                },
+                'ssh_config': {
+                    'src': 'templates/ssh_config.j2',
+                    'dest': '/etc/ssh/ssh_config.d/99-blrm.conf',
+                },
+                'sshd_config': {
+                    'src': 'templates/sshd_config.j2',
+                    'dest': '/etc/ssh/sshd_config.d/99-blrm.conf',
+                },
                 'getent': {
                     'user': {
                         'database': 'passwd',

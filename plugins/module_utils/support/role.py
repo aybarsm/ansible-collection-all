@@ -60,7 +60,8 @@ class RoleVarConfig:
         )
 
 class Role(Plugin):
-    name: str
+    role: str
+    host: t.Optional[str] = None
     play: dict[str, t.Any] = {}
     conf: dict[str, t.Any] = {}
     combine: dict[str, t.Any] = {}
@@ -68,15 +69,20 @@ class Role(Plugin):
     def __init__(
         self,
         *,
-        name: str, 
+        role: t.Optional[str] = None, 
         host: t.Optional[str] = None,
-        vars: t.Optional[t.Mapping[str, t.Any]] = None,
         args: t.Optional[t.Mapping[str, t.Any]] = None,
+        vars: t.Optional[t.Mapping[str, t.Any]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
         conf: dict[str, t.Any] = {},
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
-        self.name = Role.resolve_role_name(name)
+        role = self.resolve_role_name(role) if role else role
+        
+        if not role or role.strip() == '':
+            raise RuntimeError('Role name could not be resolved.')
+        
+        self.role = role
         self.conf = conf
 
         if blank(self.play):
@@ -343,11 +349,15 @@ class Role(Plugin):
 
         return super().tag_eligible(*of_, match=match)
     
-    @staticmethod
-    def resolve_role_name(role_name: str) -> str:
-        return Str.case_snake(Str.select(role_name.lower(), '_', alpha=True))
+    def resolve_role_name(self, role: t.Optional[str] = None) -> t.Optional[str]:
+        role = filled_or(
+            role,
+            lambda: data_get(self.args, 'config.role', ''),
+            lambda: data_get(self.args, 'role', ''),
+            None
+        )
+        return Str.case_snake(Str.select(role.lower(), '_', alpha=True)) if role else None
     
-    @staticmethod
     def resolve_role_main_var_name(role_name: str) -> str:
         return Str.finish(Role.resolve_role_name(role_name), '__')
     
