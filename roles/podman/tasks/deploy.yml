@@ -26,15 +26,15 @@
     podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_deploy')['result'] | default({}) }}"
   tags: always
 
-- name: Debug
-  ansible.builtin.debug:
-    msg:
-      # auth__.getent: "{{ auth__.getent | default('na') }}"
-      # podman__: "{{ podman__ | default('na') }}"
-      # podman__._meta: "{{ podman__._meta | default('na') }}"
-      # podman__.rootless: "{{ podman__.rootless | default('na') }}"
-      podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
-  tags: always
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       # auth__.getent: "{{ auth__.getent | default('na') }}"
+#       # podman__: "{{ podman__ | default('na') }}"
+#       # podman__._meta: "{{ podman__._meta | default('na') }}"
+#       # podman__.rootless: "{{ podman__.rootless | default('na') }}"
+#       podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
+#   tags: always
 
 
 

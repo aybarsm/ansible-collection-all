@@ -122,6 +122,10 @@ CONF: dict[str, t.Any] = {
                 'config.systemd': '.config/systemd/user/default.target.wants',
                 'config.containers.base': '.config/containers',
             },
+            'files': {
+                'config.containers.registries': 'registries.conf',
+                'config.containers.storage': 'storage.conf',
+            },
         },
     },
 }

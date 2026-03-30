@@ -1,11 +1,4 @@
 ---
-# __podman__config:
-#   getent:
-#     database: "{{ podman__config.getent_database | default('passwd') }}"
-#     fact: "getent_{{ podman__config.getent_database | default('passwd') }}"
-#   rootless:
-#     users: "{{ (podman__rootless | default({}, true)).keys() | list }}"
-
 __podman__vars_config:
   config:
     type: dict
