@@ -63,6 +63,7 @@ class Role(Plugin):
     name: str
     play: dict[str, t.Any] = {}
     conf: dict[str, t.Any] = {}
+    combine: dict[str, t.Any] = {}
 
     def __init__(
         self,
@@ -77,6 +78,12 @@ class Role(Plugin):
         super().__init__(host=host, vars=vars, args=args, module=module)
         self.name = Role.resolve_role_name(name)
         self.conf = conf
+
+        if blank(self.play):
+            self.play = dict(self.get_host_var('blrm__.play', {}, host='localhost'))
+        
+        if blank(self.ret):
+            self.ret = dict(self.get_host_var(Role.resolve_role_main_var_name(self.name), {}))
     
     def init(self) -> None:
         self.ret = self.build_role_vars()
@@ -300,7 +307,6 @@ class Role(Plugin):
         }
 
         role_name = Role.resolve_role_name(name)
-        role_main_var_name = Role.resolve_role_main_var_name(name)
         role_class_name = Str.case_studly(role_name)
         role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
         role_conf_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.{role_name}"
@@ -327,11 +333,7 @@ class Role(Plugin):
             except Exception as e:
                 pass
 
-        instance = role_class(**kwargs)
-        instance.play = dict(instance.get_host_var('blrm__.play', {}, strict=True, host='localhost'))
-        instance.ret = dict(instance.get_host_var(role_main_var_name, {}, strict=True))
-
-        return instance
+        return role_class(**kwargs)
     
     def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
         of_ = pydash.map_(
@@ -352,3 +354,45 @@ class Role(Plugin):
     @staticmethod
     def resolve_role_tag(role_name: str, tag: str) -> str:
         return Str.finish(Role.resolve_role_name(role_name), f'::{Role.resolve_role_name(tag)}')
+    
+    def build_getents(self) -> dict[str, dict[str, dict]]:
+        ret = {
+            'user': {},
+            'group': {},
+        }
+        auth_conf = {}
+
+        for section in ['user', 'group']:
+            ret[section] = dict(self.get_host_var(f'auth__.getent.{section}', {}))
+            if filled(ret[section]):
+                continue
+
+            fact_name = str(self.get_host_var(f'auth__.config.getent.{section}.fact', ''))
+            if filled(fact_name):
+                ret[section] = Convert.from_getent(dict(self.get_host_var(f'ansible_facts.{fact_name}', {})), src=section) #type: ignore[assignment]
+                continue
+            
+            db_name = str(self.get_host_var(f'auth__.config.getent.{section}.database', ''))
+            
+            if blank(db_name):
+                if blank(auth_conf):
+                    from ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.auth import CONF as AUTH_CONF
+                    auth_conf = self.build_role_vars(AUTH_CONF['vars'], role='auth')
+                
+                db_name = str(data_get(f'config.getent.{section}.database', {}))
+            
+            if blank(db_name):
+                continue
+                
+            fact_name = Str.start(db_name, 'getent_')
+            ret[section] = Convert.from_getent(dict(self.get_host_var(f'ansible_facts.{fact_name}', {})), src=section) #type: ignore[assignment]
+
+        return ret
+    
+    def _push_action(self, key: str, item: t.Any) -> None:
+        key = Str.strip(key, None, '.', '_meta', '.', 'actions', '.')
+        key = f'_meta.actions.{key}'
+        final = list(data_get(self.ret, key, []))
+        final.extend(list(data_get(self.combine, key, [])))
+        final.append(item)
+        data_set(self.combine, key, final)

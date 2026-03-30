@@ -1,7 +1,7 @@
 ### BEGIN: Imports
 import typing as t
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    pydash, dp, dps, blank, dump, to_list, sentinel, 
+    pydash, dp, dps, blank, dump, to_list, sentinel, blank, filled, 
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
@@ -61,7 +61,7 @@ class Data:
         return match.final()
     
     @staticmethod
-    def filled(data, *args, match: t.Union[ModeMatch, str] = ModeMatch.ANY) -> bool:
+    def filled(data, *args, match: t.Union[ModeMatch, str] = ModeMatch.ALL) -> bool:
         if blank(args):
             raise ValueError('No keys provided to check filled')
         
@@ -171,3 +171,31 @@ class Data:
     @staticmethod
     def pick(data: t.Iterable, *properties):
         return pydash.pick(data, *properties)
+    
+    @staticmethod
+    def __push_unshift(data: t.Iterable, *items, action: t.Literal['push', 'unshift'], key = None):
+        if blank(items):
+            return data
+
+        target = data
+
+        if filled(key):
+            target = list(Data.get(data, key, []))
+        
+        if action == 'push':
+            pydash.push(target, *items) #type: ignore[assignment]
+        elif action == 'unshift':
+            pydash.unshift(target, *items) #type: ignore[assignment]
+        
+        if filled(key):
+            data = Data.set(data, key, target)
+        
+        return data
+
+    @staticmethod
+    def push(data: t.Iterable, *items, key = None):
+        return Data.__push_unshift(data, *items, action='push', key=key)
+    
+    @staticmethod
+    def unshift(data: t.Iterable, *items, key = None):
+        return Data.__push_unshift(data, *items, action='unshift', key=key)

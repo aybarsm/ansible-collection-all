@@ -79,9 +79,14 @@ class Utils:
         exit(0)
     
     @staticmethod
-    def filled_or(data: t.Any, default: t.Any) -> t.Any:
-        data = Utils.value(data)
-        return data if filled(data) else Utils.value(default)
+    def filled_or(*items: t.Any) -> t.Any:
+        for data in items:
+            data = Utils.value(data)
+
+            if filled(data):
+                return data
+        
+        return data
     
     @staticmethod
     def diag(data: t.Any, *, callables: bool = False) -> dict[str, t.Any]:

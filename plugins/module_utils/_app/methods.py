@@ -100,8 +100,14 @@ def data_uniq_by(data, by, /):
 def data_blank(data, *args, match = 'ANY'):
     return _data().blank(data, *args, match)
 
-def data_filled(data, *args, match = 'ANY'):
+def data_filled(data, *args, match = 'ALL'):
     return _data().filled(data, *args, match)
+
+def data_push(data, *items, key = None):
+    return _data().push(data, *items, key)
+
+def data_unshift(data, *items, key = None):
+    return _data().unshift(data, *items, key)
 
 def value(data):
     return _utils().value(data)
@@ -127,8 +133,8 @@ def dump(*args, **kwargs):
 def dd(*args, **kwargs):
     return _utils().dd(*args, **kwargs)
 
-def filled_or(data, default):
-    return _utils().filled_or(data, default)
+def filled_or(*items):
+    return _utils().filled_or(*items)
 
 def play_vars(*, 
     play_hosts=[],
