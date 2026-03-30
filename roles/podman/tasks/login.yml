@@ -10,7 +10,7 @@
     tlsverify: "{{ item.tlsverify | default(omit) }}"
     username: "{{ item.username | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__login }}"
-  when: podman__login | default([]) | length > 0
+  loop: "{{ podman__['login'] }}"
+  when: podman__['login'] | default([]) | length > 0
   register: podman__exec_login
   tags: always

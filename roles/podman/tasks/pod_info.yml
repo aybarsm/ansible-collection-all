@@ -4,7 +4,7 @@
     executable: "{{ item.executable | default(omit) }}"
     name: "{{ item.name | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__pod_info }}"
-  when: podman__pod_info | default([]) | length > 0
+  loop: "{{ podman__['pod_info'] }}"
+  when: podman__['pod_info'] | default([]) | length > 0
   register: podman__exec_pod_info
   tags: always

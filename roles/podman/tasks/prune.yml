@@ -14,7 +14,7 @@
     volume: "{{ item.volume | default(omit) }}"
     volume_filters: "{{ item.volume_filters | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__prune }}"
-  when: podman__prune | default([]) | length > 0
+  loop: "{{ podman__['prune'] }}"
+  when: podman__['prune'] | default([]) | length > 0
   register: podman__exec_prune
   tags: always

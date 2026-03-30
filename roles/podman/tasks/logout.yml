@@ -7,7 +7,7 @@
     ignore_docker_credentials: "{{ item.ignore_docker_credentials | default(omit) }}"
     registry: "{{ item.registry | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__logout }}"
-  when: podman__logout | default([]) | length > 0
+  loop: "{{ podman__['logout'] }}"
+  when: podman__['logout'] | default([]) | length > 0
   register: podman__exec_logout
   tags: always

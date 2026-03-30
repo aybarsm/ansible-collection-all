@@ -1,16 +1,27 @@
 ---
-- name: Include Deploy Tasks
+- name: Include Set Facts Tasks
   ansible.builtin.include_tasks:
-    file: deploy.yml
-  tags: podman::deploy
+    file: set_facts.yml
+  tags: always
 
-# - name: Debug
-#   ansible.builtin.debug:
-#     msg:
-#       # blrm__: "{{ blrm__ | default('na') }}"
-#       podman__._meta: "{{ podman__._meta | default('na') }}"
-#       # podman__: "{{ podman__ | default('na') }}"
-#   tags: always
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      podman__: "{{ podman__ | default('na') }}"
+      # podman__network: "{{ podman__network | default('na') }}"
+  tags: always
+
+# - name: Include Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: podman::deploy
+
+# - name: Include Network Tasks
+#   ansible.builtin.include_tasks:
+#     file: network.yml
+#   tags: podman::network
+
+
 
 # - name: Populate Auth Role Facts
 #   ansible.builtin.include_role:

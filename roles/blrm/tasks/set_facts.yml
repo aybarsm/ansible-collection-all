@@ -1,0 +1,8 @@
+---
+- name: Set Blrm Facts
+  ansible.builtin.set_fact:
+    blrm__: "{{ lookup('aybarsm.all.role_op', name='blrm', op='init')['result'] | default({}) }}"
+  when: hostvars['localhost'].blrm__ is undefined
+  tags: always
+  run_once: true
+  delegate_to: localhost

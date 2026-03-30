@@ -166,7 +166,7 @@
     volumes_from: "{{ item.volumes_from | default(omit) }}"
     workdir: "{{ item.workdir | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__container }}"
-  when: podman__container | default([]) | length > 0
+  loop: "{{ podman__['container'] }}"
+  when: podman__['container'] | default([]) | length > 0
   register: podman__exec_container
   tags: always

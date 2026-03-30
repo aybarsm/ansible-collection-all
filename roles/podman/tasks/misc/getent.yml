@@ -1,8 +1,0 @@
----
-- name: Populate Getent Facts When Missing
-  become: true
-  ansible.builtin.getent:
-    database: "{{ __podman__config.getent.database }}"
-  register: podman__exec_getent
-  when: ansible_facts[__podman__config.getent.fact] is undefined
-  tags: always

@@ -62,7 +62,7 @@
     volume: "{{ item.volume | default(omit) }}"
     volumes_from: "{{ item.volumes_from | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__pod }}"
-  when: podman__pod | default([]) | length > 0
+  loop: "{{ podman__['pod'] }}"
+  when: podman__['pod'] | default([]) | length > 0
   register: podman__exec_pod
   tags: always

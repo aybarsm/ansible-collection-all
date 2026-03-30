@@ -151,3 +151,11 @@ class Data:
     def each_values_deep(data: t.Iterable, iteratee = None):
         Data.map_values_deep(Data.pydash().clone_deep(data), iteratee)
         return data
+    
+    @staticmethod
+    def omit(data: t.Iterable, *properties):
+        return pydash.omit(data, *properties)
+
+    @staticmethod
+    def pick(data: t.Iterable, *properties):
+        return pydash.pick(data, *properties)

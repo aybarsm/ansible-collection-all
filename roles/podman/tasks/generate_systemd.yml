@@ -20,7 +20,7 @@
     use_names: "{{ item.use_names | default(omit) }}"
     wants: "{{ item.wants | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__generate_systemd }}"
-  when: podman__generate_systemd | default([]) | length > 0
+  loop: "{{ podman__['generate_systemd'] }}"
+  when: podman__['generate_systemd'] | default([]) | length > 0
   register: podman__exec_generate_systemd
   tags: always

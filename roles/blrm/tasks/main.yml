@@ -1,7 +1,5 @@
 ---
-- name: Set Blrm Facts
-  ansible.builtin.set_fact:
-    blrm__: "{{ lookup('aybarsm.all.role_op', name='blrm', op='init')['result'] | default({}) }}"
+- name: Include Set Facts Tasks
+  ansible.builtin.include_tasks:
+    file: set_facts.yml
   tags: always
-  run_once: true
-  delegate_to: localhost

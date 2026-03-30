@@ -4,7 +4,7 @@
     containers: "{{ item.containers }}"
     debug: "{{ item.debug | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__containers }}"
-  when: podman__containers | default([]) | length > 0
+  loop: "{{ podman__['containers'] }}"
+  when: podman__['containers'] | default([]) | length > 0
   register: podman__exec_containers
   tags: always

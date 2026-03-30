@@ -9,7 +9,7 @@
     image: "{{ item.image }}"
     multi_image_archive: "{{ item.multi_image_archive | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__save }}"
-  when: podman__save | default([]) | length > 0
+  loop: "{{ podman__['save'] }}"
+  when: podman__['save'] | default([]) | length > 0
   register: podman__exec_save
   tags: always

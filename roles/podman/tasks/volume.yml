@@ -14,7 +14,7 @@
     recreate: "{{ item.recreate | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__volume }}"
-  when: podman__volume | default([]) | length > 0
+  loop: "{{ podman__['volume'] }}"
+  when: podman__['volume'] | default([]) | length > 0
   register: podman__exec_volume
   tags: always

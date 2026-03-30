@@ -11,7 +11,7 @@
     socket_path: "{{ item.socket_path | default(omit) }}"
     state: "{{ item.state | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__system_connection }}"
-  when: podman__system_connection | default([]) | length > 0
+  loop: "{{ podman__['system_connection'] }}"
+  when: podman__['system_connection'] | default([]) | length > 0
   register: podman__exec_system_connection
   tags: always

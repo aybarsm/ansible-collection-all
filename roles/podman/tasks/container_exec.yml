@@ -12,7 +12,7 @@
     user: "{{ item.user | default(omit) }}"
     workdir: "{{ item.workdir | default(omit) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__container_exec }}"
-  when: podman__container_exec | default([]) | length > 0
+  loop: "{{ podman__['container_exec'] }}"
+  when: podman__['container_exec'] | default([]) | length > 0
   register: podman__exec_container_exec
   tags: always

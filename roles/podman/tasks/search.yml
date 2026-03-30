@@ -6,7 +6,7 @@
     list_tags: "{{ item.list_tags | default(omit) }}"
     term: "{{ item.term }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ podman__search }}"
-  when: podman__search | default([]) | length > 0
+  loop: "{{ podman__['search'] }}"
+  when: podman__['search'] | default([]) | length > 0
   register: podman__exec_search
   tags: always
