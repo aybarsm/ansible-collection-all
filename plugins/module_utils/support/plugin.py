@@ -41,12 +41,12 @@ class Plugin:
         host: t.Optional[str] = None,
         /,
     ) -> t.Optional[str]:
-        if filled(host):
-            return host
+        if host and host.strip() != '':
+            return host.strip()
         
-        ret = self.get_arg('config.host', sentinel().UNSET)
-        if filled(ret):
-            return ret
+        host = self.get_arg('config.host', self.get_arg('host'))
+        if host and host.strip() != '':
+            return host.strip()
 
         return self.get_var('inventory_hostname', None)
     
@@ -71,19 +71,19 @@ class Plugin:
     
     def get_op(self) -> str:
         return str(self.get_arg('op', '')).strip()
-
-    def get_result(self) -> dict:
+    
+    def get_ret(self) -> dict:
         op = self.get_op()
 
         if op != '' and hasattr(self, op) and callable(getattr(self, op)):
             getattr(self, op)()
         else:
             raise ValueError(f'Unknown Operation: {op}')
+        
+        return self.ret
 
-        if self.ret_using:
-            return {'result': self.ret_using()}
-
-        return {'result': self.ret}
+    def get_result(self) -> dict:
+        return {'result': self.get_ret()}
     
     def get_host_var(
         self, 

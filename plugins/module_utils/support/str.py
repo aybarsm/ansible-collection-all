@@ -299,7 +299,7 @@ class Str:
             else:
                 ret = ret.strip(item)
         
-        return ret
+        return ret.strip(chars)
     
     @staticmethod
     def duplicates(data: str, *of: str,) -> str:

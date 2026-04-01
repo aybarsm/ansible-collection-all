@@ -20,6 +20,110 @@ from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import Mode
 ### END: ImportManager
 
 @dt.dataclass(init=True, frozen=True, kw_only=True)
+class RoleConfig:
+    name: str = dt.field(init=True)
+    main_var: str = dt.field(init=False)
+    tag_prefix: str = dt.field(init=False)
+    conf: t.Mapping[str, t.Any] = dt.field(init=True, default_factory=dict)
+
+    def __post_init__(self):
+        name = RoleConfig.resolve_name(self.name)
+
+        if name.strip() == '':
+            raise RuntimeError('RoleConfig, role name is blank.')
+        
+        object.__setattr__(self, 'name', name)
+        object.__setattr__(self, 'main_var', RoleConfig.resolve_main_var(name))
+        object.__setattr__(self, 'tag_prefix', RoleConfig.resolve_tag_prefix(name))
+    
+    @classmethod
+    def make(
+        cls, 
+        *,
+        name: str = '', 
+        args: t.Mapping[str, t.Any] = {},
+        conf: t.Mapping[str, t.Any] = {},
+    ) -> te.Self:
+        name = RoleConfig.resolve_name(name, args)
+
+        return cls(**{'name': name, 'conf': conf})
+    
+    @staticmethod
+    def resolve_name(name: str, args: t.Mapping[str, t.Any] = {}, /,) -> str:
+        name = filled_or(
+            name,
+            lambda: data_get(args, 'config.role', ''),
+            lambda: data_get(args, 'role', ''),
+            None
+        )
+
+        if name == None or name.strip() == '':
+            return ''
+        
+        return Str.case_snake(Str.select(name.lower(), '_', alpha=True))
+    
+    @staticmethod
+    def resolve_main_var(role: str = '', args: t.Mapping[str, t.Any] = {}, /,) -> t.Optional[str]:
+        role = RoleConfig.resolve_name(role, args)
+        
+        return Str.finish(role, '__') if role else None
+
+    @staticmethod
+    def resolve_tag_prefix(role: str = '', args: t.Mapping[str, t.Any] = {}, /, ) -> t.Optional[str]:
+        role = RoleConfig.resolve_name(role, args)
+        
+        return Str.finish(role, '::') if role else None
+    
+    def var_name(
+        self,
+        *parts: str, 
+        private: bool = False,
+        role: str = '',
+    ) -> str:
+        if len(parts) == 0:
+            return self.main_var
+        
+        parts_ = [Str.strip(part, None, '_') for part in parts]
+        role = RoleConfig.resolve_name(role) if role.strip() != '' else self.name
+        parts_.insert(0, Str.finish(role, '_')) #type: ignore[assignment]
+        
+        if private:
+            parts_.insert(0, '_')
+        
+        return '_'.join(parts_)
+    
+    def tag(
+        self,
+        tag: str, 
+        /,
+        role: str = '',
+    ) -> str:
+        role = RoleConfig.resolve_name(role) if role.strip() != '' else self.name
+        tag = Str.strip(tag, None, ':', role, ':')
+        return f'{role}::{tag}'
+    
+    @staticmethod
+    def spec_base() -> str:
+        return 'ansible_collections.aybarsm.all.plugins.module_utils.roles'
+
+    @property
+    def spec_path(self) -> str:
+        return dp(f'{self.spec_base()}.{self.name}')
+    
+    @property
+    def spec_conf_path(self) -> str:
+        return dp(f'{self.spec_base()}.constants.{self.name}')
+
+    def to_dict(self):
+        return dt.asdict(self)
+    
+    def to_ansible(self):
+        return Data.pydash().map_values_deep(
+            self.to_dict(),
+            lambda val: Convert.to_ansible_storage(val)
+        )
+
+@dt.dataclass(init=True, frozen=True, kw_only=True)
 class RoleVarConfig:
     type: t.Literal['list', 'dict', 'list_of_dicts', 'bool'] = dt.field(init=True)
     exclude: t.Sequence[t.Literal['cli', 'host', 'group', 'all', 'data', 'base', 'default']] = dt.field(init=True, default_factory=list)
@@ -51,7 +155,7 @@ class RoleVarConfig:
         return filled(self.thenUnset())
     
     def to_dict(self):
-        return dt.asdict(self)        
+        return dt.asdict(self)
     
     def to_ansible(self):
         return Data.pydash().map_values_deep(
@@ -60,36 +164,28 @@ class RoleVarConfig:
         )
 
 class Role(Plugin):
-    role: str
-    host: t.Optional[str] = None
-    play: dict[str, t.Any] = {}
-    conf: dict[str, t.Any] = {}
+    role: RoleConfig
     combine: dict[str, t.Any] = {}
 
     def __init__(
         self,
         *,
-        role: t.Optional[str] = None, 
         host: t.Optional[str] = None,
         args: t.Optional[t.Mapping[str, t.Any]] = None,
         vars: t.Optional[t.Mapping[str, t.Any]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
-        conf: dict[str, t.Any] = {},
+        role: t.Union[str, RoleConfig] = '', 
+        conf: t.Mapping[str, t.Any] = {},
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
-        role = self.resolve_role_name(role) if role else role
         
-        if not role or role.strip() == '':
-            raise RuntimeError('Role name could not be resolved.')
+        if isinstance(role, RoleConfig):
+            self.role = role
+        else:
+            self.role = RoleConfig.make(name=role, args=self.args, conf=conf)
         
-        self.role = role
-        self.conf = conf
-
-        if blank(self.play):
-            self.play = dict(self.get_host_var('blrm__.play', {}, host='localhost'))
-        
-        if blank(self.ret):
-            self.ret = dict(self.get_host_var(Role.resolve_role_main_var_name(self.name), {}))
+        # if blank(self.ret):
+        #     self.ret = dict(self.get_host_var(Role.resolve_role_main_var_name(self.role), {}))
     
     def init(self) -> None:
         self.ret = self.build_role_vars()
@@ -98,13 +194,12 @@ class Role(Plugin):
         self, 
         config: t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]] = {},
         /,
-        role: t.Optional[str] = None,
+        role: str = '',
     ) -> dict[str, t.Any]:
         self._validate_module_existence('Module not found for resolving vars to merge role vars.')
 
         if blank(config):
-            role_vars_config_var_name = self.resolve_role_var_name('vars_config', is_private=True, role=role)
-            config = data_get(self.conf, 'vars', self.get_host_var(role_vars_config_var_name, {}))
+            config = data_get(self.conf, 'vars', {})
 
         if blank(self.vars) or blank(config):
             return {}
@@ -119,7 +214,7 @@ class Role(Plugin):
                 if cfg.isExcluded(suffix):
                     continue
                 
-                var_name = self.resolve_role_var_name(name, suffix, role=role)
+                var_name = self.role.var_name(name, suffix, role=role)
                 val = self.get_host_var(var_name, sentinel().UNSET)
                 
                 if Validate.broken_repr(val):
@@ -271,75 +366,58 @@ class Role(Plugin):
         
         return ret #type: ignore[assignment]
     
-    def resolve_role_var_name(
-        self,
-        name: str,
-        suffix: t.Optional[str] = None, 
-        /,
-        is_private: bool = False,
-        role: t.Optional[str] = None
-    ) -> str:
-        role = role if role else self.name
-        name = Str.chop_start(name.strip().strip('_'), role).strip().strip('_')
-        suffix = suffix.strip().strip('_') if suffix else ''
-        ret = f'{role}__{name}'
-
-        if filled(suffix) and suffix != 'base':
-            ret = f'{ret}_{suffix}'
-        
-        if is_private:
-            ret = f'__{ret}'
-            
-        return ret
-    
     @classmethod
     def make(
         cls, 
         *,
-        name: str, 
-        host: t.Optional[str] = None,
-        vars: t.Optional[t.Mapping[str, t.Any]] = None,
-        args: t.Optional[t.Mapping[str, t.Any]] = None,
+        name: str = '', 
+        args: t.Mapping[str, t.Any] = {},
+        vars: t.Mapping[str, t.Any] = {},
+        conf: t.Mapping[str, t.Any] = {},
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
-        conf: dict[str, t.Any] = {},
-    ) -> te.Self:
-        kwargs = {
-            'name': name,
-            'host': host,
-            'vars': vars,
-            'args': args,
-            'module': module,
-            'conf': conf,
-        }
+        host: t.Optional[str] = None,
+    ) -> t.Optional[te.Self]:
+        role = RoleConfig.make(name=name, args=args, conf=conf)
+        dump(role)
+        return None
 
-        role_name = Role.resolve_role_name(name)
-        role_class_name = Str.case_studly(role_name)
-        role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
-        role_conf_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.{role_name}"
-        
-        try:
-            module = importlib.import_module(role_spec_path) #type: ignore[assignment]
-        except Exception as e:
-            e.add_note(f'Role [{role_name}]: Spec could not find at [{role_spec_path}]')
-            raise e
-        
-        role_class = getattr(module, role_class_name)
+        # kwargs = {
+        #     'name': name,
+        #     'host': host,
+        #     'vars': vars,
+        #     'args': args,
+        #     'module': module,
+        #     'conf': conf,
+        # }
 
-        if not role_class:
-            raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] not found at [{role_spec_path}]')
+        # role_name = Role.resolve_role_name(name)
+        # role_class_name = Str.case_studly(role_name)
+        # role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
+        # role_conf_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.{role_name}"
         
-        if not issubclass(role_class, cls):
-            raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
+        # try:
+        #     module = importlib.import_module(role_spec_path) #type: ignore[assignment]
+        # except Exception as e:
+        #     e.add_note(f'Role [{role_name}]: Spec could not find at [{role_spec_path}]')
+        #     raise e
         
-        if blank(kwargs['conf']):
-            try:
-                conf_module = importlib.import_module(role_conf_spec_path) #type: ignore[assignment]
-                if hasattr(conf_module, 'CONF'):
-                    kwargs['conf'] = getattr(conf_module, 'CONF', {})
-            except Exception as e:
-                pass
+        # role_class = getattr(module, role_class_name)
 
-        return role_class(**kwargs)
+        # if not role_class:
+        #     raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] not found at [{role_spec_path}]')
+        
+        # if not issubclass(role_class, cls):
+        #     raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
+        
+        # if blank(kwargs['conf']):
+        #     try:
+        #         conf_module = importlib.import_module(role_conf_spec_path) #type: ignore[assignment]
+        #         if hasattr(conf_module, 'CONF'):
+        #             kwargs['conf'] = getattr(conf_module, 'CONF', {})
+        #     except Exception as e:
+        #         pass
+
+        # return role_class(**kwargs)
     
     def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
         of_ = pydash.map_(
@@ -349,14 +427,19 @@ class Role(Plugin):
 
         return super().tag_eligible(*of_, match=match)
     
-    def resolve_role_name(self, role: t.Optional[str] = None) -> t.Optional[str]:
+    @staticmethod
+    def resolve_role_name(role: t.Optional[str] = None, args: t.Mapping[str, t.Any] = {}) -> str:
         role = filled_or(
             role,
-            lambda: data_get(self.args, 'config.role', ''),
-            lambda: data_get(self.args, 'role', ''),
+            lambda: data_get(args, 'config.role', ''),
+            lambda: data_get(args, 'role', ''),
             None
         )
-        return Str.case_snake(Str.select(role.lower(), '_', alpha=True)) if role else None
+
+        if role == None or role.strip() == '':
+            return ''
+
+        return Str.case_snake(Str.select(role.lower(), '_', alpha=True))
     
     def resolve_role_main_var_name(role_name: str) -> str:
         return Str.finish(Role.resolve_role_name(role_name), '__')
