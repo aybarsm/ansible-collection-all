@@ -6,6 +6,22 @@
   register: podman__exec_init
   tags: always
 
+- name: Pause until user hits enter
+  ansible.builtin.pause:
+    prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
+  tags: always
+
+- name: Role aybarsm.all.podman - Resolve Deploy
+  aybarsm.all.role_op:
+    role: podman
+    op: resolve_deploy
+  register: podman__exec_resolve_deploy
+  tags: always
+
+# - name: Pause until user hits enter
+#   ansible.builtin.pause:
+#     prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
+
 # - name: Include Set Facts Tasks
 #   ansible.builtin.include_tasks:
 #     file: set_facts.yml
@@ -19,8 +35,9 @@
 - name: Debug
   ansible.builtin.debug:
     msg:
-      # podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
       podman__exec_init: "{{ podman__exec_init }}"
+      podman__exec_resolve_deploy: "{{ podman__exec_resolve_deploy }}"
+      # podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
       # podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
       # podman__.rootless: "{{ podman__.rootless | default('na') }}"

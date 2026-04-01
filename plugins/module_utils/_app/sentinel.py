@@ -2,7 +2,7 @@
 import typing as t
 import typing_extensions as te
 import dataclasses as dt
-import datetime, abc, xxhash, urllib.parse, random
+import datetime, abc, xxhash, urllib.parse, random, os, psutil
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     from_ts, to_list, data_get, data_uniq, data_combine, 
 )
@@ -70,7 +70,8 @@ class _SentinelPlay:
 
 @dt.dataclass(frozen=True)
 class _Sentinel:
-    ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.now(datetime.timezone.utc))
+    id: str = dt.field(init=False, default_factory=lambda: str(os.getppid()))
+    ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(os.getppid()).create_time(), tz=datetime.timezone.utc))
     VOID: _SentinelVoid = dt.field(init=False, default_factory=_SentinelVoid)
     STOP: _SentinelStop = dt.field(init=False, default_factory=_SentinelStop)
     DUMMY: _SentinelDummy = dt.field(init=False, default_factory=_SentinelDummy)
@@ -88,20 +89,12 @@ class _Sentinel:
     def PLACEHOLDER(self) -> _SentinelDummy:
         return self.DUMMY
     
-    def ts_(self, mod: t.Optional[t.Literal['raw', 'string', 'long', 'safe', 'long_safe', 'timestamp', 'asn1']] = None) -> datetime.datetime | int | str:
+    def ts_(self, mod = None) -> t.Union[datetime.datetime, float, str]:
         return from_ts(self.ts, mod)
     
     @property
-    def id(self) -> str:
-        return str(id(self))
-    
-    @property
-    def id_ts(self) -> str:
-        return str(self.ts_('long'))
-    
-    @property
     def hash(self) -> str:
-        return xxhash.xxh128_hexdigest(f'{self.id}|{self.id_ts}')
+        return xxhash.xxh128_hexdigest(f'{self.id}|{str(self.ts_('long'))}')
     
     # def get_play(self, vars: t.Mapping[str, t.Any]) -> _SentinelPlay:
     #     if not self.PLAY:
@@ -109,6 +102,20 @@ class _Sentinel:
         
     #     return self.PLAY
 
+    @staticmethod
+    def play_hash(vars: t.Mapping[str, t.Any], /,) -> str:
+        parts = [
+            ','.join(list(sorted(to_list(data_get(vars, 'ansible_play_hosts', []))))),
+            ','.join(list(sorted(to_list(data_get(vars, 'ansible_play_batch', []))))),
+            str(data_get(vars, 'ansible_play_name', '')),
+            str(data_get(vars, 'inventory_file', '')),
+            str(data_get(vars, 'ansible_config_file', '')),
+            str(data_get(vars, 'playbook_dir', '')),
+            str(os.getppid())
+        ]
+        
+        return xxhash.xxh128_hexdigest('|'.join(parts))
+    
     def play_vars(
         self, 
         vars: t.Mapping[str, t.Any],

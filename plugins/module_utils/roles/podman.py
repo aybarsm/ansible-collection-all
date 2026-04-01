@@ -23,6 +23,7 @@ class Podman(Role):
         super().init()
     
         data_set(self.cache, f'{self.host}._meta.rootless.users', self.__build_rootless_users())
+        self.set_cache(self.cache)
         self.ret = self.cache
     
     def __build_rootless_users(self) -> list[str]:
@@ -32,10 +33,12 @@ class Podman(Role):
         return list(set(ret))
     
     def resolve_deploy(self) -> None:
-        self.__resolve_deploy_zfs_bin()
-        self.__resolve_deploy_rootless()
+        self.ret = self.cache
+        # self.ret = data_get(self.cache, self.host, {})
+        # self.__resolve_deploy_zfs_bin()
+        # self.__resolve_deploy_rootless()
 
-        self.__resolve_ret()
+        # self.__resolve_ret()
     
     def __resolve_deploy_zfs_bin(self) -> None:
         zfs_bin = str(self.get_host_var('podman__find_zfs_bin.stdout', '')).strip()

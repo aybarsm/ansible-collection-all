@@ -36,7 +36,7 @@ def to_type_module(data, /):
 def to_type_name(data, /):
     return _convert().to_type_name(data)
 
-def from_ts(ts, mod = None):
+def from_ts(ts = None, mod = None):
     return _convert().from_ts(ts, mod)
 
 def from_cli(data, /, **kwargs):
@@ -135,23 +135,6 @@ def dd(*args, **kwargs):
 
 def filled_or(*items):
     return _utils().filled_or(*items)
-
-def play_vars(*, 
-    play_hosts=[],
-    play_batch=[],
-    play_name='N/A',
-    inventory_file='N/A',
-    config_file='N/A',
-    playbook_dir='N/A',
-):
-    return sentinel().play_vars(
-        play_hosts=play_hosts,
-        play_batch=play_batch,
-        play_name=play_name,
-        inventory_file=inventory_file,
-        config_file=config_file,
-        playbook_dir=playbook_dir,
-    )
 
 def diag(data, **kwargs):
     return _utils().diag(data, **kwargs)

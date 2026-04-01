@@ -176,7 +176,8 @@ class Convert:
     def from_ts(
         ts: t.Optional[datetime.datetime] = None, 
         mod: t.Optional[t.Literal['raw', 'string', 'long', 'safe', 'long_safe', 'timestamp', 'asn1']] = None,
-    ) -> datetime.datetime | int | str:
+        /,
+    ) -> t.Union[datetime.datetime, float, str]:
         ts = ts if ts else datetime.datetime.now(datetime.timezone.utc)
         
         if not mod:
@@ -187,13 +188,13 @@ class Convert:
             case 'string':
                 return str(ts.strftime("%Y-%m-%dT%H:%M:%SZ"))
             case 'long':
-                return str(ts.strftime("%Y-%m-%dT%H:%M:%S") + f".{ts.microsecond * 1000:09d}Z")
+                return str(ts.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
             case 'safe':
                 return str(ts.strftime("%Y%m%dT%H%M%SZ"))
             case 'long_safe':
-                return str(ts.strftime("%Y%m%dT%H%M%S") + f".{ts.microsecond * 1000:09d}Z")
+                return str(ts.strftime("%Y%m%dT%H%M%S.%fZ"))
             case 'timestamp':
-                return int(ts.timestamp())
+                return float(ts.timestamp())
             case 'asn1':
                 return str(ts.strftime('%Y%m%d%H%M%SZ'))
             case _:
