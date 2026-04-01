@@ -12,6 +12,9 @@ from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import Mode
 ### END: ImportManager
 
 class Play(Plugin):
+    def play_vars(self) -> None:
+        self.ret = sentinel().play_vars(self.vars)
+
     def batch_if(self) -> None:
         outer = ModeMatch.make(self.get_arg('config.match', 'any'))
         conds = dict(self.get_arg('config.conds', {}))
