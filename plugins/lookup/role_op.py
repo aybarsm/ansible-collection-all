@@ -38,7 +38,6 @@ class LookupModule(LookupBase):
         from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Role
         
         role = Role.make(
-            name = kwargs.get('name', ''),
             args = kwargs.copy(),
             vars = variables.copy(),
             module = self,

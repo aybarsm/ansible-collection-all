@@ -18,4 +18,4 @@ class ActionModule(ActionBase):
             module = self,
         )
         
-        return [role.get_result()]
+        return role.get_result()

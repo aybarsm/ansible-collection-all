@@ -1,8 +1,11 @@
 ### BEGIN: Imports
 import typing as t
+import typing_extensions as te
 import dataclasses as dt
 import datetime, abc, xxhash, urllib.parse, random
-from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import from_ts, to_list
+from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
+    from_ts, to_list, data_get, data_uniq, data_combine, 
+)
 ##### END: Imports
 ### BEGIN: ImportManager
 ##### END: ImportManager
@@ -33,12 +36,45 @@ class _SentinelDummy(_BaseSentinelObject):
     def to_repr(self) -> str:
         return '<<DUMMY>>'
 
+@dt.dataclass(init=True, frozen=True, kw_only=True)
+class _SentinelPlay:
+    id: str = dt.field(init=True)
+    ts: str = dt.field(init=True)
+    hash: str = dt.field(init=True)
+    hosts: frozenset[str] = dt.field(init=True)
+    batch: frozenset[str] = dt.field(init=True)
+    name: str = dt.field(init=True)
+    inventory_file: str = dt.field(init=True)
+    config_file: str = dt.field(init=True)
+    playbook_dir: str = dt.field(init=True)
+
+    @classmethod
+    def make(
+        cls, 
+        vars: t.Mapping[str, t.Any],
+        /,
+    ) -> te.Self:
+        kwargs = {
+            'id': Sentinel.id,
+            'ts': Sentinel.id_ts,
+            'hash': Sentinel.hash,
+            'hosts': frozenset(set(list(data_get(vars, 'ansible_play_hosts', [])))),
+            'batch': frozenset(set(list(data_get(vars, 'ansible_play_batch', [])))),
+            'name': set(data_get(vars, 'ansible_play_name', [])),
+            'inventory_file': set(data_get(vars, 'inventory_file', [])),
+            'config_file': set(data_get(vars, 'ansible_config_file', [])),
+            'playbook_dir': set(data_get(vars, 'playbook_dir', [])),
+        }
+
+        return cls(**kwargs)
+
 @dt.dataclass(frozen=True)
 class _Sentinel:
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.now(datetime.timezone.utc))
     VOID: _SentinelVoid = dt.field(init=False, default_factory=_SentinelVoid)
     STOP: _SentinelStop = dt.field(init=False, default_factory=_SentinelStop)
     DUMMY: _SentinelDummy = dt.field(init=False, default_factory=_SentinelDummy)
+    PLAY: _SentinelPlay = dt.field(init=False)
 
     @property
     def UNSET(self) -> _SentinelVoid:
@@ -67,50 +103,44 @@ class _Sentinel:
     def hash(self) -> str:
         return xxhash.xxh128_hexdigest(f'{self.id}|{self.id_ts}')
     
+    # def get_play(self, vars: t.Mapping[str, t.Any]) -> _SentinelPlay:
+    #     if not self.PLAY:
+    #         object.__setattr__(self, 'PLAY', _SentinelPlay.make(vars))
+        
+    #     return self.PLAY
+
     def play_vars(
         self, 
-        *, 
-        play_hosts: t.Sequence[str] = [],
-        play_batch: t.Sequence[str] = [],
-        play_name: str = 'N/A',
-        inventory_file: str = 'N/A',
-        config_file: str = 'N/A',
-        playbook_dir: str = 'N/A',
-    ) -> dict[str, str]:
-        play_hosts = sorted(to_list(play_hosts))
-        play_batch = sorted(to_list(play_batch))
+        vars: t.Mapping[str, t.Any],
+        /, 
+    ) -> dict[str, t.Any]:
+        play_hosts = list(sorted(to_list(data_get(vars, 'ansible_play_hosts', []))))
+        play_batch = list(sorted(to_list(data_get(vars, 'ansible_play_batch', []))))
         
-        return {
+        ret: dict[str, t.Any] = {
             'id': self.id,
-            'ts': self.id_ts,
+            'ts': self.ts_('long_safe'),
             'hash': self.hash,
-            'hosts': 'N/A' if len(play_hosts) == 0 else ','.join(play_hosts),
-            'batch': 'N/A' if len(play_hosts) == 0 else ','.join(play_batch),
-            'name': play_name,
-            'inventory_file': inventory_file,
-            'config_file': config_file,
-            'playbook_dir': playbook_dir,
+            'hosts': ','.join(play_hosts),
+            'batch': ','.join(play_batch),
+            'name': str(data_get(vars, 'ansible_play_name', '')),
+            'inventory_file': str(data_get(vars, 'inventory_file', '')),
+            'config_file': str(data_get(vars, 'ansible_config_file', '')),
+            'playbook_dir': str(data_get(vars, 'playbook_dir', '')),
         }
-    
-    def play_vars_encoded(
-        self, 
-        *, 
-        play_hosts: t.Sequence[str] = [],
-        play_batch: t.Sequence[str] = [],
-        play_name: str = 'N/A',
-        inventory_file: str = 'N/A',
-        config_file: str = 'N/A',
-        playbook_dir: str = 'N/A',
-    ) -> str:
-        play_vars_kwargs = self.play_vars(
-            play_hosts=play_hosts,
-            play_batch=play_batch,
-            play_name=play_name,
-            inventory_file=inventory_file,
-            config_file=config_file,
-            playbook_dir=playbook_dir,
-        )
-        return urllib.parse.unquote(urllib.parse.urlencode(self.play_vars(**play_vars_kwargs), encoding='utf-8'), encoding='utf-8')
+
+        # ret['encoded'] = urllib.parse.unquote(urllib.parse.urlencode(ret, encoding='utf-8'), encoding='utf-8')
+
+        ret['raw'] = {
+            'hosts': play_hosts,
+            'batch': play_batch,
+        }
+        ret['tags'] = {
+            'run': data_uniq(data_get(vars, 'ansible_run_tags', [])),
+            'skip': data_uniq(data_get(vars, 'ansible_skip_tags', [])),
+        }
+        
+        return ret
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
         seed = [str(item) for item in to_list(seed)]

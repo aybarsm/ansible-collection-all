@@ -2,6 +2,7 @@
 import typing as t
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
+from ansible.plugins.cache import BaseCacheModule
 from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
@@ -16,7 +17,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import Mode
 ### END: ImportManager
 
 class Plugin:
-    host: t.Optional[str] = None
+    host: str
     args: t.Mapping[str, t.Any] = {}
     vars: t.Mapping[str, t.Any] = {}
     module: t.Optional[t.Union[ActionBase, LookupBase]] = None
@@ -26,7 +27,7 @@ class Plugin:
     def __init__(
         self,
         *,
-        host: t.Optional[str] = None,
+        host: str = '',
         vars: t.Optional[t.Mapping[str, t.Any]] = None,
         args: t.Optional[t.Mapping[str, t.Any]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
@@ -36,19 +37,20 @@ class Plugin:
         self.module = module
         self.host = self.resolve_host(host)
 
+        if self.host.strip() == '':
+            raise RuntimeError('Host cannot be blank.')
+
     def resolve_host(
         self,
-        host: t.Optional[str] = None,
+        host: str = '',
         /,
-    ) -> t.Optional[str]:
-        if host and host.strip() != '':
-            return host.strip()
-        
-        host = self.get_arg('config.host', self.get_arg('host'))
-        if host and host.strip() != '':
-            return host.strip()
-
-        return self.get_var('inventory_hostname', None)
+    ) -> str:
+        return str(filled_or(
+            host,
+            lambda: self.get_arg('config.host', ''),
+            lambda: self.get_arg('host', ''),
+            lambda: self.get_var('inventory_hostname', ''),
+        )).strip()
     
     def _templar(self):
         self._validate_module_existence('No module found to access templar')
@@ -94,16 +96,13 @@ class Plugin:
         strict: bool = False,
     ) -> t.Any:
         key = dp(key)
-        host = host if host else (self.host if self.has_host() else None)
+        host = host if host else self.host
         host_key = dp('hostvars', host, key) if host else None
         
         if host_key and strict and not self.has_var(host_key):
             return default
         
         return self.get_var(host_key, self.get_var(key, default)) if host_key else self.get_var(key, default)
-    
-    def has_host(self) -> bool:
-        return filled(self.host)
     
     def has_var(self, key: str) -> bool:
         return data_has(self.vars, key)
@@ -159,36 +158,6 @@ class Plugin:
         
         raise RuntimeError(*args, **kwargs)
 
-    def get_play_vars(self) -> dict[str, str]:
-        ret = dict(self.get_host_var('blrm__.play', {}))
-        
-        if filled(ret):
-            return ret
-
-        play_hosts = self.get_play_hosts()
-        play_batch = self.get_play_batch()
-        ret = sentinel().play_vars(
-            play_hosts=play_hosts,
-            play_batch=play_batch,
-            play_name=self.get_play_name(),
-            inventory_file=self.get_inventory_file(),
-            config_file=self.get_config_file(),
-            playbook_dir=self.get_playbook_dir(),
-        )
-
-        combine_ = {
-            'raw': {
-                'hosts': play_hosts,
-                'batch': play_batch,
-            },
-            'tags': {
-                'run': data_uniq(self.get_var('ansible_run_tags', [])),
-                'skip': data_uniq(self.get_var('ansible_skip_tags', [])),
-            },
-        }
-
-        return data_combine(ret, combine_, recursive=True)
-
     def open_url(self, url, **kwargs):
         from urllib.error import HTTPError, URLError
         from ansible.module_utils.urls import open_url, ConnectionError, SSLValidationError
@@ -215,6 +184,9 @@ class Plugin:
         
         return to_text(response.read())
     
+    def get_play_vars(self) -> dict[str, t.Any]:
+        return sentinel().play_vars(self.vars)
+
     def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
         tags = dict(data_get(self.get_play_vars(), 'tags', {}))
         tags_run = list(data_get(tags, 'run', []))
@@ -248,11 +220,17 @@ class Plugin:
         kwargs['as_list'] = True
         return from_cli(data, **kwargs)
     
-    def get_ansible_cache(self):
-        cache_name = str(self._template_raw("lookup('ansible.builtin.config', 'CACHE_PLUGIN', on_missing='skip')")).strip()
-        
-        if blank(cache_name):
-            return None
+    def get_ansible_cache(self, store: t.Optional[str] = None, *args, **kwargs) -> BaseCacheModule:
+        if not store:
+            store = str(self._template_raw("lookup('ansible.builtin.config', 'CACHE_PLUGIN', on_missing='skip')")).strip()
+    
+        if blank(store):
+            raise RuntimeError('Cache store (name) could not be resolved.')
         
         from ansible.plugins.loader import cache_loader
-        return cache_loader.get(cache_name)
+        
+        ret = cache_loader.get(store, *args, **kwargs)
+        if not ret:
+            raise RuntimeError(f'Cache [{store}] could not be resolved.')
+    
+        return ret

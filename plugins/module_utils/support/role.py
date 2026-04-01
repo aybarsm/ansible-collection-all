@@ -22,8 +22,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import Mode
 @dt.dataclass(init=True, frozen=True, kw_only=True)
 class RoleConfig:
     name: str = dt.field(init=True)
-    main_var: str = dt.field(init=False)
-    tag_prefix: str = dt.field(init=False)
     conf: t.Mapping[str, t.Any] = dt.field(init=True, default_factory=dict)
 
     def __post_init__(self):
@@ -33,8 +31,46 @@ class RoleConfig:
             raise RuntimeError('RoleConfig, role name is blank.')
         
         object.__setattr__(self, 'name', name)
-        object.__setattr__(self, 'main_var', RoleConfig.resolve_main_var(name))
-        object.__setattr__(self, 'tag_prefix', RoleConfig.resolve_tag_prefix(name))
+
+        if blank(self.conf):
+            try:
+                conf_module = importlib.import_module(self.spec_path_conf) #type: ignore[assignment]
+                if hasattr(conf_module, 'CONF'):
+                    object.__setattr__(self, 'conf', getattr(conf_module, 'CONF', {}))
+            except Exception as e:
+                pass
+    
+    @property
+    def main_var(self) -> str:
+        return Str.finish(self.name, '__')
+    
+    @property
+    def tag_prefix(self) -> str:
+        return Str.finish(self.name, '::')
+    
+    @property
+    def class_name(self) -> str:
+        return Str.case_studly(self.name)
+    
+    @property
+    def cache_store(self) -> t.Optional[str]:
+        return data_get(self.conf, 'cache.store', None)
+
+    @property
+    def cache_name(self) -> str:
+        return filled_or(data_get(self.conf, 'cache.name', ''), dp('aybarsm.all', self.name))
+
+    @property
+    def spec_path_class(self) -> str:
+        return dp(f'{self.spec_base()}.{self.name}')
+    
+    @property
+    def spec_path_conf(self) -> str:
+        return dp(f'{self.spec_base()}.constants.{self.name}')
+    
+    @staticmethod
+    def spec_base() -> str:
+        return 'ansible_collections.aybarsm.all.plugins.module_utils.roles'
     
     @classmethod
     def make(
@@ -61,18 +97,6 @@ class RoleConfig:
             return ''
         
         return Str.case_snake(Str.select(name.lower(), '_', alpha=True))
-    
-    @staticmethod
-    def resolve_main_var(role: str = '', args: t.Mapping[str, t.Any] = {}, /,) -> t.Optional[str]:
-        role = RoleConfig.resolve_name(role, args)
-        
-        return Str.finish(role, '__') if role else None
-
-    @staticmethod
-    def resolve_tag_prefix(role: str = '', args: t.Mapping[str, t.Any] = {}, /, ) -> t.Optional[str]:
-        role = RoleConfig.resolve_name(role, args)
-        
-        return Str.finish(role, '::') if role else None
     
     def var_name(
         self,
@@ -101,18 +125,6 @@ class RoleConfig:
         role = RoleConfig.resolve_name(role) if role.strip() != '' else self.name
         tag = Str.strip(tag, None, ':', role, ':')
         return f'{role}::{tag}'
-    
-    @staticmethod
-    def spec_base() -> str:
-        return 'ansible_collections.aybarsm.all.plugins.module_utils.roles'
-
-    @property
-    def spec_path(self) -> str:
-        return dp(f'{self.spec_base()}.{self.name}')
-    
-    @property
-    def spec_conf_path(self) -> str:
-        return dp(f'{self.spec_base()}.constants.{self.name}')
 
     def to_dict(self):
         return dt.asdict(self)
@@ -126,7 +138,7 @@ class RoleConfig:
 @dt.dataclass(init=True, frozen=True, kw_only=True)
 class RoleVarConfig:
     type: t.Literal['list', 'dict', 'list_of_dicts', 'bool'] = dt.field(init=True)
-    exclude: t.Sequence[t.Literal['cli', 'host', 'group', 'all', 'data', 'base', 'default']] = dt.field(init=True, default_factory=list)
+    exclude: t.Sequence[t.Literal['cli', 'host', 'group', 'all', 'data']] = dt.field(init=True, default_factory=list)
     unique: t.Optional[bool] = dt.field(init=True, default=None)
     unique_by: t.Optional[t.Union[str, t.Sequence[str]]] = dt.field(init=True, default=None)
     combine_by: t.Optional[t.Union[str, t.Sequence[str]]] = dt.field(init=True, default=None)
@@ -135,6 +147,15 @@ class RoleVarConfig:
     default: t.Any = dt.field(init=True, default=sentinel().UNSET)
     then: t.Mapping[str, t.Any] = dt.field(init=True, default_factory=dict)
     omitted: list[str] = dt.field(init=False, default_factory=list)
+
+    def __post_init__(self):
+        if self.default == sentinel().UNSET:
+            if self.type in ['list', 'list_of_dicts']:
+                object.__setattr__(self, 'default', [])
+            elif self.type == 'dict':
+                object.__setattr__(self, 'default', {})
+            elif self.type == 'bool':
+                object.__setattr__(self, 'default', None)
 
     def thenCombine(self) -> t.Mapping[str, t.Union[str, t.Sequence[str]]]:
         return Data.get(self.then, 'combine', {})
@@ -165,30 +186,24 @@ class RoleVarConfig:
 
 class Role(Plugin):
     role: RoleConfig
+    cache: dict[str, t.Any] = {}
     combine: dict[str, t.Any] = {}
 
     def __init__(
         self,
         *,
-        host: t.Optional[str] = None,
+        role: RoleConfig, 
+        host: str = '',
         args: t.Optional[t.Mapping[str, t.Any]] = None,
         vars: t.Optional[t.Mapping[str, t.Any]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
-        role: t.Union[str, RoleConfig] = '', 
-        conf: t.Mapping[str, t.Any] = {},
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
-        
-        if isinstance(role, RoleConfig):
-            self.role = role
-        else:
-            self.role = RoleConfig.make(name=role, args=self.args, conf=conf)
-        
-        # if blank(self.ret):
-        #     self.ret = dict(self.get_host_var(Role.resolve_role_main_var_name(self.role), {}))
-    
+        self.role = role
+        self.cache = self._get_cache()
+
     def init(self) -> None:
-        self.ret = self.build_role_vars()
+        data_set(self.cache, self.host, self.build_role_vars())
 
     def build_role_vars(
         self, 
@@ -199,7 +214,7 @@ class Role(Plugin):
         self._validate_module_existence('Module not found for resolving vars to merge role vars.')
 
         if blank(config):
-            config = data_get(self.conf, 'vars', {})
+            config = data_get(self.role.conf, 'vars', {})
 
         if blank(self.vars) or blank(config):
             return {}
@@ -210,7 +225,8 @@ class Role(Plugin):
         for name, cfg in vars_config.items():
             name = Str.strip(name, None, '_')
             results = {}
-            for suffix in ['cli', 'host', 'group', 'all', 'data', 'base', 'default']:
+            
+            for suffix in ['cli', 'host', 'group', 'all', 'data', 'default']:
                 if cfg.isExcluded(suffix):
                     continue
                 
@@ -253,7 +269,9 @@ class Role(Plugin):
         return ret
 
     def _resolve_role_var_suffix_value(self, value: t.Any, suffix: str, cfg: RoleVarConfig) -> t.Any:
-        if suffix == 'cli':
+        if suffix == 'default':
+            return cfg.default
+        elif suffix == 'cli':
             if cfg.type == 'bool':
                 if truthy(value):
                     return True
@@ -263,8 +281,6 @@ class Role(Plugin):
                     return None
             else:
                 value = Convert.to_primitive_iterable(to_text(value, strip_quotes=True))
-        elif value == sentinel().UNSET and suffix == 'default' and cfg.default != sentinel().UNSET:
-            return cfg.default
         else:
             value = self._template(value)
 
@@ -376,77 +392,37 @@ class Role(Plugin):
         conf: t.Mapping[str, t.Any] = {},
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
         host: t.Optional[str] = None,
-    ) -> t.Optional[te.Self]:
+    ) -> te.Self:
         role = RoleConfig.make(name=name, args=args, conf=conf)
-        dump(role)
-        return None
 
-        # kwargs = {
-        #     'name': name,
-        #     'host': host,
-        #     'vars': vars,
-        #     'args': args,
-        #     'module': module,
-        #     'conf': conf,
-        # }
+        kwargs = {
+            'role': role,
+            'host': host,
+            'vars': vars,
+            'args': args,
+            'module': module,
+        }
+        
+        try:
+            role_module = importlib.import_module(role.spec_path_class) #type: ignore[assignment]
+        except Exception as e:
+            e.add_note(f'Role [{role.name}]: Spec could not find at [{role.spec_path_class}]')
+            raise e
+        
+        role_class = getattr(role_module, role.class_name)
 
-        # role_name = Role.resolve_role_name(name)
-        # role_class_name = Str.case_studly(role_name)
-        # role_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.{role_name}"
-        # role_conf_spec_path = f"ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.{role_name}"
+        if not role_class:
+            raise RuntimeError(f'Role [{role.name}]: Class [{role.class_name}] not found at [{role.spec_path_class}]')
         
-        # try:
-        #     module = importlib.import_module(role_spec_path) #type: ignore[assignment]
-        # except Exception as e:
-        #     e.add_note(f'Role [{role_name}]: Spec could not find at [{role_spec_path}]')
-        #     raise e
-        
-        # role_class = getattr(module, role_class_name)
+        if not issubclass(role_class, cls):
+            raise RuntimeError(f'Role [{role.name}]: Class [{role.class_name}] is not subclass of Role class.')
 
-        # if not role_class:
-        #     raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] not found at [{role_spec_path}]')
-        
-        # if not issubclass(role_class, cls):
-        #     raise RuntimeError(f'Role [{role_name}]: Class [{role_class_name}] is not subclass of Role class.')
-        
-        # if blank(kwargs['conf']):
-        #     try:
-        #         conf_module = importlib.import_module(role_conf_spec_path) #type: ignore[assignment]
-        #         if hasattr(conf_module, 'CONF'):
-        #             kwargs['conf'] = getattr(conf_module, 'CONF', {})
-        #     except Exception as e:
-        #         pass
-
-        # return role_class(**kwargs)
+        return role_class(**kwargs)
     
     def tag_eligible(self, *of: str, match: t.Union[str, ModeMatch] = ModeMatch.ANY) -> bool:
-        of_ = pydash.map_(
-            data_uniq(of), 
-            lambda tag: Role.resolve_role_tag(self.name, tag),
-        )
+        of_ = pydash.map_(data_uniq(of), lambda tag: self.role.tag(tag))
 
         return super().tag_eligible(*of_, match=match)
-    
-    @staticmethod
-    def resolve_role_name(role: t.Optional[str] = None, args: t.Mapping[str, t.Any] = {}) -> str:
-        role = filled_or(
-            role,
-            lambda: data_get(args, 'config.role', ''),
-            lambda: data_get(args, 'role', ''),
-            None
-        )
-
-        if role == None or role.strip() == '':
-            return ''
-
-        return Str.case_snake(Str.select(role.lower(), '_', alpha=True))
-    
-    def resolve_role_main_var_name(role_name: str) -> str:
-        return Str.finish(Role.resolve_role_name(role_name), '__')
-    
-    @staticmethod
-    def resolve_role_tag(role_name: str, tag: str) -> str:
-        return Str.finish(Role.resolve_role_name(role_name), f'::{Role.resolve_role_name(tag)}')
     
     def build_getents(self) -> dict[str, dict[str, dict]]:
         ret = {
@@ -482,6 +458,23 @@ class Role(Plugin):
 
         return ret
     
+    def _get_cache(self) -> dict[str, t.Any]:
+        args = data_get(self.role.conf, 'cache.args', [])
+        kwargs = data_get(self.role.conf, 'cache.kwargs', {})
+        cache = super().get_ansible_cache(self.role.cache_store, *args, **kwargs)
+        
+        if cache.contains(self.role.cache_name):
+            return cache.get(self.role.cache_name)
+        
+        return {}
+    
+    def set_cache(self, value: dict[str, t.Any]) -> None:
+        args = data_get(self.role.conf, 'cache.args', [])
+        kwargs = data_get(self.role.conf, 'cache.kwargs', {})
+        cache = super().get_ansible_cache(self.role.cache_store, *args, **kwargs)
+
+        cache.set(self.role.cache_name, value)
+    
     def _push_action(self, key: str, item: t.Any) -> None:
         key = Str.strip(key, None, '.', '_meta', '.', 'actions', '.')
         key = f'_meta.actions.{key}'
@@ -489,3 +482,11 @@ class Role(Plugin):
         final.extend(list(data_get(self.combine, key, [])))
         final.append(item)
         data_set(self.combine, key, final)
+    
+    def get_ret(self) -> dict:
+        ret = super().get_ret()
+        
+        if filled(self.cache):
+            self.set_cache(self.cache)
+        
+        return ret

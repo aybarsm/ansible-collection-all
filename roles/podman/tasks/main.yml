@@ -1,18 +1,27 @@
 ---
-- name: Include Set Facts Tasks
-  ansible.builtin.include_tasks:
-    file: set_facts.yml
+- name: Init aybarsm.all.podman Role
+  aybarsm.all.role_op:
+    role: podman
+    op: init
+  register: podman__exec_init
   tags: always
 
-- name: Include Deploy Tasks
-  ansible.builtin.include_tasks:
-    file: deploy.yml
-  tags: podman::deploy
+# - name: Include Set Facts Tasks
+#   ansible.builtin.include_tasks:
+#     file: set_facts.yml
+#   tags: always
+
+# - name: Include Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: podman::deploy
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      podman__._meta: "{{ podman__._meta | default('na') }}"
+      # podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
+      podman__exec_init: "{{ podman__exec_init }}"
+      # podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
       # podman__.rootless: "{{ podman__.rootless | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"

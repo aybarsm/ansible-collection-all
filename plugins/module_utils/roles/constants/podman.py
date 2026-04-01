@@ -85,7 +85,7 @@ CONF: dict[str, t.Any] = {
                             'dnodesize': 'auto',
                             'com.sun:auto-snapshot': False
                         },
-                        'permissions': ['create', 'destroy', 'mount', 'snapshot']
+                        'permissions': ['create', 'destroy', 'mount', 'snapshot'],
                     },
                 },
             },

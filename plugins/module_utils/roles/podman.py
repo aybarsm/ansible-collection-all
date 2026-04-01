@@ -22,7 +22,8 @@ class Podman(Role):
     def init(self) -> None:
         super().init()
     
-        data_set(self.ret, '_meta.rootless.users', self.__build_rootless_users())
+        data_set(self.cache, f'{self.host}._meta.rootless.users', self.__build_rootless_users())
+        self.ret = self.cache
     
     def __build_rootless_users(self) -> list[str]:
         ret = list(data_get(self.ret, 'rootless.users', {}).keys())
