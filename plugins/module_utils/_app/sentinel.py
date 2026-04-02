@@ -9,32 +9,6 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 ### BEGIN: ImportManager
 ##### END: ImportManager
 
-class _BaseSentinelObject(abc.ABC):
-    def __repr__(self) -> str:
-        return self.to_repr()
-     
-    def __str__(self) -> str:
-        return self.to_repr()
-    
-    def to_ansible(self) -> str:
-        return self.to_repr()
-
-    @abc.abstractmethod
-    def to_repr(self) -> str:
-        pass
-
-class _SentinelVoid(_BaseSentinelObject):
-    def to_repr(self) -> str:
-        return '<<VOID>>'
-
-class _SentinelStop(_BaseSentinelObject):
-    def to_repr(self) -> str:
-        return '<<STOP>>'
-
-class _SentinelDummy(_BaseSentinelObject):
-    def to_repr(self) -> str:
-        return '<<DUMMY>>'
-
 @dt.dataclass(frozen=True)
 class _Sentinel:
     id: str = dt.field(init=False, default_factory=lambda: str(os.getppid()))
@@ -44,8 +18,12 @@ class _Sentinel:
     DUMMY: _SentinelDummy = dt.field(init=False, default_factory=_SentinelDummy)
 
     @property
-    def UNSET(self) -> _SentinelVoid:
-        return self.VOID
+    def VOID(self) -> str:
+        return f'<<VOID>>{self.hash}'
+
+    @property
+    def UNSET(self) -> str:
+        return f''
     
     @property
     def ABORT(self) -> _SentinelStop:
