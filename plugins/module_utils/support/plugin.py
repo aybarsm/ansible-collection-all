@@ -4,12 +4,13 @@ from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible.plugins.cache import BaseCacheModule
 from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    data_combine, dp, blank, filled, data_get, data_has, from_template, value, sentinel, filled_or,
-    to_text, from_cli, data_set, data_uniq, dump, 
+    data_combine, dp, blank, data_get, data_has, from_template, value, sentinel, filled_or,
+    to_text, from_cli, data_uniq,
 )
 from ansible_collections.aybarsm.all.plugins.module_utils._enum.mode import ModeMatch
 ### END: Imports
@@ -23,6 +24,7 @@ class Plugin:
     module: t.Optional[t.Union[ActionBase, LookupBase]] = None
     ret: dict[str, t.Any] = {}
     ret_using: t.Optional[t.Callable] = None
+    cache: Cache
 
     def __init__(
         self,
@@ -32,6 +34,7 @@ class Plugin:
         args: t.Optional[t.Mapping[str, t.Any]] = None,
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
+        self.cache = Cache()
         self.vars = vars if vars else {}
         self.args = args if args else {}
         self.module = module

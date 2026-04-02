@@ -11,12 +11,12 @@
 #     prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
 #   tags: always
 
-- name: Role aybarsm.all.podman - Resolve Deploy
-  aybarsm.all.role_op:
-    role: podman
-    op: resolve_deploy
-  register: podman__exec_resolve_deploy
-  tags: always
+# - name: Role aybarsm.all.podman - Resolve Deploy
+#   aybarsm.all.role_op:
+#     role: podman
+#     op: resolve_deploy
+#   register: podman__exec_resolve_deploy
+#   tags: always
 
 # - name: Pause until user hits enter
 #   ansible.builtin.pause:
@@ -35,8 +35,9 @@
 - name: Debug
   ansible.builtin.debug:
     msg:
-      podman__exec_init: "{{ podman__exec_init }}"
-      podman__exec_resolve_deploy: "{{ podman__exec_resolve_deploy }}"
+      # podman__exec_init: "{{ podman__exec_init }}"
+      podman__exec_init._meta: "{{ podman__exec_init.result._meta | default('na') }}"
+      # podman__exec_resolve_deploy: "{{ podman__exec_resolve_deploy }}"
       # podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
       # podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
@@ -49,8 +50,6 @@
 #   ansible.builtin.include_tasks:
 #     file: network.yml
 #   tags: podman::network
-
-
 
 # - name: Populate Auth Role Facts
 #   ansible.builtin.include_role:

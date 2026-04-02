@@ -3,8 +3,10 @@ import typing as t
 import typing_extensions as te
 import dataclasses as dt
 import importlib
+from abc import abstractmethod
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils.support.plugin import Plugin
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data
@@ -186,7 +188,6 @@ class RoleVarConfig:
 
 class Role(Plugin):
     role: RoleConfig
-    cache: dict[str, t.Any] = {}
     combine: dict[str, t.Any] = {}
 
     def __init__(
@@ -200,10 +201,11 @@ class Role(Plugin):
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
         self.role = role
-        self.cache = self._get_cache()
+        self.cache = Cache(key_prefix=(f'{self.role.name}.{self.host}' if filled(self.host) else self.role.name))
 
+    @abstractmethod
     def init(self) -> None:
-        data_set(self.cache, self.host, self.build_role_vars())
+        pass
 
     def build_role_vars(
         self, 
@@ -482,11 +484,3 @@ class Role(Plugin):
         final.extend(list(data_get(self.combine, key, [])))
         final.append(item)
         data_set(self.combine, key, final)
-    
-    def get_ret(self) -> dict:
-        ret = super().get_ret()
-        
-        if filled(self.cache):
-            self.set_cache(self.cache)
-        
-        return ret

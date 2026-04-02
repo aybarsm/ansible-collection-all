@@ -16,6 +16,10 @@ def _validate():
     from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
     return Validate
 
+def _str():
+    from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
+    return Str
+
 def _utils():
     from ansible_collections.aybarsm.all.plugins.module_utils.support.utils import Utils
     return Utils
@@ -23,6 +27,10 @@ def _utils():
 def sentinel():
     from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
     return Sentinel
+
+def cache():
+    from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+    return Cache()
 
 def to_text(data, /, **kwargs):
     return _convert().to_text(data, **kwargs)

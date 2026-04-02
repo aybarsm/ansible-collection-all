@@ -206,16 +206,14 @@ class Convert:
         *args: t.Union[str, int], 
         **kwargs
     ) -> list[str]:
-        is_no_empty = kwargs.pop('no_empty', None) == True
         is_no_blank = kwargs.pop('no_blank', None) == True
-        is_no_blank_ = is_no_empty or is_no_blank
         
         ret = []
 
         for item in args:
             parts = str(item).split(separator)
             
-            if is_no_blank_:
+            if is_no_blank:
                 parts = [part for part in parts if part.strip() != '']
             
             ret.extend(parts)
@@ -224,10 +222,12 @@ class Convert:
 
     @staticmethod
     def to_data_path_segments(*args: t.Union[str, int], **kwargs) -> list[str]:
+        kwargs['no_blank'] = True
         return Convert.to_path_segments('.', *args, **kwargs)
 
     @staticmethod
     def to_data_path(*args: t.Union[str, int], **kwargs) -> str:
+        kwargs['no_blank'] = True
         return '.'.join(Convert.to_data_path_segments(*args, **kwargs))
     
     @staticmethod

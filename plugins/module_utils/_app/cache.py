@@ -3,7 +3,8 @@ import threading, os, json, pathlib, tempfile, datetime
 from filelock import FileLock, BaseFileLock
 from ansible.module_utils.common.file import S_IRWU_RG_RO
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    sentinel, data_get, data_set, data_unset, data_has, tap_, from_ts
+    pydash, sentinel, data_get, data_set, data_unset, data_has, data_combine, dp, _str, blank,
+    dp_segments, 
 )
 
 class Cache(t.MutableMapping[str, t.Any]):
@@ -11,16 +12,22 @@ class Cache(t.MutableMapping[str, t.Any]):
     __lock: BaseFileLock
     __data: dict[str, t.Any]
     __retrieved: t.Optional[float] = None
+    __key_prefix: t.Optional[str]
     
-    def __init__(self):
+    def __init__(self, /, key_prefix: t.Optional[str] = None):
         self.__path = pathlib.Path(sentinel().cache_path)
         self.__lock = FileLock(f'{self.path.absolute()}.lock')
+        self.__key_prefix = dp(key_prefix) if key_prefix else None
         self.__data = {}
         self.__retrieve()
     
     @property
     def path(self) -> pathlib.Path:
         return self.__path
+    
+    @property
+    def key_prefix(self) -> t.Optional[str]:
+        return self.__key_prefix
     
     @property
     def data(self) -> dict[str, t.Any]:
@@ -116,30 +123,55 @@ class Cache(t.MutableMapping[str, t.Any]):
     
     def contains(self, key) -> bool:
         return self.has(key)
+    
+    def key(self, key: t.Union[str, int]) -> str:
+        key = str(key)
+        
+        if self.key_prefix:
+            if blank(key):
+                return self.key_prefix
+            
+            strip_ = ['.'] + pydash.intersperse(dp_segments(self.key_prefix), '.') + ['.']
+            key = _str().strip(key, None, *strip_)
+            key = _str().start(key, f'{self.key_prefix}.')
+        
+        return dp(key)
 
     def get(self, key: t.Union[str, int], default: t.Any = None) -> t.Any:
         with self.__lock:
-            return data_get(self.__data, key, default)
+            return data_get(self.__data, self.key(key), default)
 
     def set(self, key: t.Union[str, int], value: t.Any) -> None:
         with self.__lock:
             if self.requires_retrieval():
                 self.__retrieve()
-            data_set(self.__data, key, value)
+            data_set(self.__data, self.key(key), value)
             self.__save(self.__data)
 
     def unset(self, *keys: t.Union[str, int]):
         with self.__lock:
             if self.requires_retrieval():
                 self.__retrieve()
-            data_unset(self.__data, *keys)
+            data_unset(self.__data, *[self.key(key_) for key_ in keys])
             self.__save(self.__data)
     
     def has(self, *keys: t.Union[str, int], mode = 'ANY') -> bool:
         with self.__lock:
             if self.requires_retrieval():
                 self.__retrieve()
-            return data_has(self.__data, *keys, mode)
+            return data_has(self.__data, *[self.key(key_) for key_ in keys], mode)
+    
+    def combine(self, key: t.Union[str, int], *values: t.Mapping, **kwargs) -> None:
+        if len(values) == 0:
+            return
+        
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
+            current = data_get(self.__data, self.key(key), {})
+            current = data_combine(current, *values, **kwargs)
+            data_set(self.__data, self.key(key), current)
+            self.__save(self.__data)
     
     def flush(self):
         self.clear()

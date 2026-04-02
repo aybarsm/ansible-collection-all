@@ -290,16 +290,17 @@ class Str:
         chars: t.LiteralString | None = None,
         *more: str,
     ) -> str:
-        ret = data.strip(chars)
-        more_ = data_uniq(more)
+        ret = data.strip(chars) if chars else data.strip()
 
-        for item in more_:
+        for item in more:
             if len(item) > 1:
                 ret = Str.chop_both(ret, item)
             else:
                 ret = ret.strip(item)
+            
+            ret = ret.strip(chars) if chars else ret.strip()
         
-        return ret.strip(chars)
+        return ret.strip(chars) if chars else ret.strip()
     
     @staticmethod
     def duplicates(data: str, *of: str,) -> str:
