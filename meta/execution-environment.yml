@@ -16,3 +16,4 @@ dependencies:
     - passlib
     - msgpack
     - psutil
+    - filelock

@@ -1,135 +1,148 @@
 import typing as t
-import pickle, struct, multiprocessing, threading
-from multiprocessing import shared_memory
+import threading, os, json, pathlib, tempfile, datetime
+from filelock import FileLock, BaseFileLock
+from ansible.module_utils.common.file import S_IRWU_RG_RO
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    sentinel, data_get, data_set, data_unset, 
+    sentinel, data_get, data_set, data_unset, data_has, tap_, from_ts
 )
 
-class Cache:
-    __name: str
-    __header_size: int
-    __default_size: int
-    __shm: shared_memory.SharedMemory
-    __lock: threading.Lock
-    __creator: bool = False
-
-    def __init__(
-        self,
-        header_size: int = 8,
-        default_size: int = 1024 * 1024, # 1MB
-    ):
-        self.__header_size = header_size
-        self.__default_size = default_size
-
-        self.__name = f'aybarsm_all_cache'
-        self.__lock = self._get_lock(self.name)
-
-        try:
-            self.__shm = shared_memory.SharedMemory(name=self.name)
-        except FileNotFoundError:
-            self.__shm = shared_memory.SharedMemory(
-                name=self.name,
-                create=True,
-                size=self.size,
-            )
-            self.__creator = True
-            self.clear()
+class Cache(t.MutableMapping[str, t.Any]):
+    __path: pathlib.Path
+    __lock: BaseFileLock
+    __data: dict[str, t.Any]
+    __retrieved: t.Optional[float] = None
+    
+    def __init__(self):
+        self.__path = pathlib.Path(sentinel().cache_path)
+        self.__lock = FileLock(f'{self.path.absolute()}.lock')
+        self.__data = {}
+        self.__retrieve()
     
     @property
-    def name(self) -> str:
-        return self.__name
-
-    @property
-    def header_size(self) -> int:
-        return self.__header_size
+    def path(self) -> pathlib.Path:
+        return self.__path
     
     @property
-    def default_size(self) -> int:
-        return self.__default_size
+    def data(self) -> dict[str, t.Any]:
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
 
-    @property
-    def size(self) -> int:
-        return self.default_size
+            return self.__data
+    
+    @staticmethod
+    def ts() -> float:
+        return datetime.datetime.now(datetime.timezone.utc).timestamp()
+    
+    def requires_retrieval(self) -> bool:
+        if not self.path.exists():
+            return False
+        
+        if not self.__retrieved:
+            return True
+        
+        return self.path.stat().st_ctime > self.__retrieved
 
-    def _get_lock(self, name: str) -> threading.Lock:
-        global _manager, _locks
+    def __src(self, path: t.Optional[t.Union[str, pathlib.Path]] = None) -> pathlib.Path:
+        return pathlib.Path(path) if path else self.path
+    
+    def __load(self, path: t.Optional[t.Union[str, pathlib.Path]] = None) -> dict[str, t.Any]:
+        return json.loads(self.__src(path).read_text())
 
-        try:
-            _manager #type: ignore[assignment]
-        except NameError:
-            _manager = multiprocessing.Manager()
-            _locks = _manager.dict()
+    def __dump(self, data: dict[str, t.Any], path: t.Optional[t.Union[str, pathlib.Path]] = None) -> None:
+        self.__src(path).write_text(json.dumps(data))
 
-        if name not in _locks:
-            _locks[name] = _manager.Lock()
+    def __retrieve(self) -> None:
+        if self.path.exists():
+            try:
+                self.__data = self.__load()
+            except Exception as e:
+                raise e
+        else:
+            self.__data = {}
 
-        return _locks[name]
-
-    def __load(self) -> dict[str, t.Any]:
-        buf = self.__shm.buf
-        size_bytes = buf[:self.header_size] #type: ignore[assignment]
-        data_len = struct.unpack("Q", size_bytes)[0]
-
-        if data_len == 0:
-            return {}
-
-        data = bytes(buf[self.header_size : self.header_size + data_len]) #type: ignore[assignment]
-        return pickle.loads(data)
+        self.__retrieved = self.ts()
 
     def __save(self, data: dict[str, t.Any]) -> None:
-        raw = pickle.dumps(data)
-        total_len = len(raw)
+        tmp_handle, tmp_path = tempfile.mkstemp(dir=str(self.path.parent))
+        try:
+            try:
+                self.__dump(data, tmp_path)
+            except OSError as ex:
+                ex.add_note(f'Failed to write temp cache to {tmp_path} for {str(self.path.absolute())}')
+                raise ex
+            try:
+                os.close(tmp_handle)
+                os.rename(tmp_path, str(self.path.absolute()))
+                os.chmod(str(self.path.absolute()), mode=S_IRWU_RG_RO)
+            except OSError as ex:
+                ex.add_note(f'Failed to move temp cache from {tmp_path} to {str(self.path.absolute())}')
+                raise ex
+        finally:
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
 
-        if total_len + self.header_size > self.size:
-            raise MemoryError("Shared memory cache is full")
+    def __getitem__(self, key: t.Union[str, int]) -> t.Any:
+        return self.get(key)
 
-        buf = self.__shm.buf
+    def __setitem__(self, key: t.Union[str, int], value: t.Any) -> None:
+        self.set(key, value)
 
-        buf[:self.header_size] = struct.pack("Q", total_len) #type: ignore[assignment]
-        buf[self.header_size : self.header_size + total_len] = raw #type: ignore[assignment]
+    def __delitem__(self, key: t.Union[str, int]) -> None:
+        self.unset(key)
+
+    def __iter__(self) -> t.Iterator[str]:
+        return iter(self.data)
+
+    def __len__(self) -> int:
+        return len(self.data)
+
+    def __repr__(self) -> str:
+        return f"Cache({self.data})"
+    
+    def keys(self):
+        return self.data.keys()
+    
+    def values(self):
+        return self.data.values()
+    
+    def items(self):
+        return self.data.items()
 
     def get(self, key: t.Union[str, int], default: t.Any = None) -> t.Any:
         with self.__lock:
-            data = self.__load()
-            return data_get(data, key, default)
+            return data_get(self.__data, key, default)
 
     def set(self, key: t.Union[str, int], value: t.Any) -> None:
         with self.__lock:
-            data = self.__load()
-            data_set(data, key, value)
-            self.__save(data)
+            if self.requires_retrieval():
+                self.__retrieve()
+            data_set(self.__data, key, value)
+            self.__save(self.__data)
 
     def unset(self, *keys: t.Union[str, int]):
         with self.__lock:
-            data = self.__load()
-            data_unset(data, *keys)
-            self.__save(data)
-
+            if self.requires_retrieval():
+                self.__retrieve()
+            data_unset(self.__data, *keys)
+            self.__save(self.__data)
+    
+    def has(self, *keys: t.Union[str, int], mode = 'ANY') -> bool:
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
+            return data_has(self.__data, *keys, mode)
+    
     def clear(self):
         with self.__lock:
             self.__save({})
-
-    def keys(self):
-        with self.__lock:
-            return self.__load().keys()
+            self.__data = {}
     
-    def values(self):
-        with self.__lock:
-            return self.__load().values()
-    
-    def items(self):
-        with self.__lock:
-            return self.__load().items()
-    
-    def all(self) -> dict[str, t.Any]:
-        with self.__lock:
-            return self.__load()
-
-    def close(self):
-        self.__shm.close()
-
-    def unlink(self):
-        self.close()
-
-        if self.__creator:
-            self.__shm.unlink()
+    def destroy(self):
+        self.__lock.release()
+        self.path.unlink(missing_ok=True)
+        # with self.__lock:
+        #     self.path.unlink(missing_ok=True)
+        #     self.__lock.release()

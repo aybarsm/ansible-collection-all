@@ -1,7 +1,8 @@
 ### BEGIN: Imports
 import typing as t
 import dataclasses as dt
-import datetime, abc, xxhash, random, os, psutil, tempfile
+import datetime, abc, xxhash, random, os, psutil, tempfile, pathlib
+from ansible import constants as C
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     from_ts, to_list, data_get, data_uniq, fsp, fs_write, fs_ensure_directory_exists, 
 )
@@ -11,7 +12,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 
 @dt.dataclass(frozen=True)
 class _Sentinel:
-    id: str = dt.field(init=False, default_factory=lambda: str(os.getppid()))
+    id: str = dt.field(init=False, default_factory=lambda: str(pathlib.Path(C.DEFAULT_LOCAL_TMP).name))
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(os.getppid()).create_time(), tz=datetime.timezone.utc))
 
     @property
