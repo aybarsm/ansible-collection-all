@@ -110,11 +110,21 @@ class Utils:
     def fs_write(path: t.Union[pathlib.Path, str], data: t.Union[str, bytes], **kwargs) -> None:
         path = pathlib.Path(path)
         overwrite = kwargs.pop('overwrite', False) == True
+        silent = kwargs.pop('silent', False) == True
         
         if path.exists() and not overwrite:
+            if silent:
+                return
+            
             raise ValueError(f'File [{str(path)}] already exists.')
+            
         
         if isinstance(data, str):
             path.write_text(str(data), **kwargs)
         else:
             path.write_bytes(data, **kwargs)
+    
+    @staticmethod
+    def fs_ensure_directory_exists(*paths: t.Union[pathlib.Path, str]) -> None:
+        for path in paths:
+            pathlib.Path(path).mkdir(parents=True, exist_ok=True)

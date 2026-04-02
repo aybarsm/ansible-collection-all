@@ -64,6 +64,9 @@ def dps(*args, unique: bool = True) -> list[str]:
 def dp_segments(*args, **kwargs):
     return _convert().to_data_path_segments(*args, **kwargs)
 
+def fsp(*args, **kwargs):
+    return _convert().to_fs_path(*args, **kwargs)
+
 def to_list(data):
     return _convert().to_list(data)
 
@@ -145,3 +148,12 @@ def r_pprint(*args, **kwargs):
 
 def is_enumeratable(data):
     return _validate().enumeratable(data)
+
+def fs_read(path, **kwargs):
+    return _utils().fs_read(path, **kwargs)
+
+def fs_write(path, data, **kwargs):
+    return _utils().fs_write(path, data, **kwargs)
+
+def fs_ensure_directory_exists(*paths):
+    return _utils().fs_ensure_directory_exists(*paths)

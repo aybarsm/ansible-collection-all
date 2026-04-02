@@ -1,9 +1,9 @@
 ### BEGIN: Imports
 import typing as t
 import dataclasses as dt
-import datetime, abc, xxhash, random, os, psutil
+import datetime, abc, xxhash, random, os, psutil, tempfile
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    from_ts, to_list, data_get, data_uniq, 
+    from_ts, to_list, data_get, data_uniq, fsp, fs_write, fs_ensure_directory_exists, 
 )
 ##### END: Imports
 ### BEGIN: ImportManager
@@ -13,24 +13,44 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 class _Sentinel:
     id: str = dt.field(init=False, default_factory=lambda: str(os.getppid()))
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(os.getppid()).create_time(), tz=datetime.timezone.utc))
-    VOID: _SentinelVoid = dt.field(init=False, default_factory=_SentinelVoid)
-    STOP: _SentinelStop = dt.field(init=False, default_factory=_SentinelStop)
-    DUMMY: _SentinelDummy = dt.field(init=False, default_factory=_SentinelDummy)
+
+    @property
+    def cache_path(self) -> str:
+        dir = tempfile.gettempdir()
+        file = f'aybarsm_all_f{self.hash}.json'
+        ret = fsp(dir, file)
+        # fs_write(ret, '{}', overwrite=False, silent=True)
+        return ret
+        # from ansible import constants as C
+        # dir = C.DEFAULT_LOCAL_TMP #type: ignore[assignment]
+        # file = f'aybarsm_all_f{self.hash}.json'
+        # ret = fsp(dir, file)
+        # fs_ensure_directory_exists(dir)
+        # fs_write(ret, '{}', overwrite=False, silent=True)
+        # return ret
 
     @property
     def VOID(self) -> str:
-        return f'<<VOID>>{self.hash}'
+        return f'<<VOID[{self.hash}]>>'
 
     @property
     def UNSET(self) -> str:
-        return f''
+        return self.VOID
     
     @property
-    def ABORT(self) -> _SentinelStop:
+    def STOP(self) -> str:
+        return f'<<STOP[{self.hash}]>>'
+
+    @property
+    def ABORT(self) -> str:
         return self.STOP
     
     @property
-    def PLACEHOLDER(self) -> _SentinelDummy:
+    def DUMMY(self) -> str:
+        return f'<<DUMMY[{self.hash}]>>'
+
+    @property
+    def PLACEHOLDER(self) -> str:
         return self.DUMMY
     
     def ts_(self, mod = None) -> t.Union[datetime.datetime, float, str]:
