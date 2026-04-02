@@ -12,23 +12,16 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 
 @dt.dataclass(frozen=True)
 class _Sentinel:
-    id: str = dt.field(init=False, default_factory=lambda: str(pathlib.Path(C.DEFAULT_LOCAL_TMP).name))
+    tmp: str = dt.field(init=False, default_factory=lambda: str(C.DEFAULT_LOCAL_TMP)) #type: ignore[assignment]
+    id: str = dt.field(init=False, default_factory=lambda: xxhash.xxh128_hexdigest(str(C.DEFAULT_LOCAL_TMP))) #type: ignore[assignment]
     ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(os.getppid()).create_time(), tz=datetime.timezone.utc))
+
+    def __post_init__(self):
+        pathlib.Path(self.tmp).mkdir(parents=True, exist_ok=True)
 
     @property
     def cache_path(self) -> str:
-        dir = tempfile.gettempdir()
-        file = f'aybarsm_all_f{self.hash}.json'
-        ret = fsp(dir, file)
-        # fs_write(ret, '{}', overwrite=False, silent=True)
-        return ret
-        # from ansible import constants as C
-        # dir = C.DEFAULT_LOCAL_TMP #type: ignore[assignment]
-        # file = f'aybarsm_all_f{self.hash}.json'
-        # ret = fsp(dir, file)
-        # fs_ensure_directory_exists(dir)
-        # fs_write(ret, '{}', overwrite=False, silent=True)
-        # return ret
+        return fsp(self.tmp, f'aybarsm_all_f{self.hash}.json')
 
     @property
     def VOID(self) -> str:
@@ -59,7 +52,7 @@ class _Sentinel:
     
     @property
     def hash(self) -> str:
-        return xxhash.xxh128_hexdigest(f'{self.id}|{str(self.ts_('long'))}')
+        return self.id
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
         seed = [str(item) for item in to_list(seed)]

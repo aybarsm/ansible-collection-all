@@ -1,7 +1,7 @@
 ### BEGIN: Imports
 from __future__ import annotations
 import typing as t
-# import xxhash, pathlib, tempfile
+import xxhash, pathlib, tempfile
 from ansible.plugins.action import ActionBase
 from ansible import constants as C
 # from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
@@ -28,14 +28,14 @@ class ActionModule(ActionBase):
             module = self,
         )
         # cache = role.get_ansible_cache('jsonfile')
-        # cache = Cache()
-        # current: list[dict] = cache.get('execs', [])
-        # current.append({
-        #     'host': role.host,
-        #     'op': role.get_op(),
-        #     'ts': from_ts(None, 'long'),
-        # })
-        # cache.set('execs', current)
+        cache = Cache()
+        current: list[dict] = cache.get('execs', [])
+        current.append({
+            'host': role.host,
+            'op': role.get_op(),
+            'ts': from_ts(None, 'long'),
+        })
+        cache.set('execs', current)
 
         # cache = role.get_ansible_cache('aybarsm.all.app')
         # exec_ts = str(from_ts(None, 'long'))
@@ -54,19 +54,19 @@ class ActionModule(ActionBase):
         
         # role.ret['local_tmp'] = str(role._template_raw("lookup('ansible.builtin.config', 'DEFAULT_LOCAL_TMP', on_missing='skip')")).strip()
         # dir = C.DEFAULT_LOCAL_TMP
-        # res = pathlib.Path(dir).mkdir(parents=True, exist_ok=True)
+        # pathlib.Path(sentinel().tmp).mkdir(parents=True, exist_ok=True)
         return {'result': {
-            # 'ok': 'OK'
+            # 'tmp': sentinel().tmp,
             # 'callback_keys': list(CallbackBase._v2_v1_method_map.keys()),
             # 'dir': dir,
             # 'res': res,
             # 'tempdir': tempfile.gettempdir(),
-            # 'cache_path': sentinel().cache_path,
-            # 'cache': cache.data,
+            'cache_path': sentinel().cache_path,
+            'cache': cache.data,
             # 'cache_path': str(cache.path.absolute()),
             # 'keys': list(cache.keys()),
             # 'cache': cache.get(cache_var),
-            'LOCAL_TMP': C.DEFAULT_LOCAL_TMP, #type: ignore[assignment]
+            # 'LOCAL_TMP': C.DEFAULT_LOCAL_TMP, #type: ignore[assignment]
             # 'CACHE_PLUGIN': C.CACHE_PLUGIN,
         }}
         # return role.get_result()

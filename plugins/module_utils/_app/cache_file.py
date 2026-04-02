@@ -110,6 +110,12 @@ class Cache(t.MutableMapping[str, t.Any]):
     
     def items(self):
         return self.data.items()
+    
+    def delete(self, key) -> None:
+        self.unset(key)
+    
+    def contains(self, key) -> bool:
+        return self.has(key)
 
     def get(self, key: t.Union[str, int], default: t.Any = None) -> t.Any:
         with self.__lock:
@@ -135,7 +141,10 @@ class Cache(t.MutableMapping[str, t.Any]):
                 self.__retrieve()
             return data_has(self.__data, *keys, mode)
     
-    def clear(self):
+    def flush(self):
+        self.clear()
+
+    def clear(self) -> None:
         with self.__lock:
             self.__save({})
             self.__data = {}
