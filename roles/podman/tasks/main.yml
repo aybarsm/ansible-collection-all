@@ -6,10 +6,10 @@
   register: podman__exec_init
   tags: always
 
-- name: Pause until user hits enter
-  ansible.builtin.pause:
-    prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
-  tags: always
+# - name: Pause until user hits enter
+#   ansible.builtin.pause:
+#     prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
+#   tags: always
 
 - name: Role aybarsm.all.podman - Resolve Deploy
   aybarsm.all.role_op:

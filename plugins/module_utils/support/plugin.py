@@ -222,7 +222,9 @@ class Plugin:
     
     def get_ansible_cache(self, store: t.Optional[str] = None, *args, **kwargs) -> BaseCacheModule:
         if not store:
-            store = str(self._template_raw("lookup('ansible.builtin.config', 'CACHE_PLUGIN', on_missing='skip')")).strip()
+            from ansible import constants as C
+            store = str(C.CACHE_PLUGIN).strip() #type: ignore[assignment]
+            # store = str(self._template_raw("lookup('ansible.builtin.config', 'CACHE_PLUGIN', on_missing='skip')")).strip()
     
         if blank(store):
             raise RuntimeError('Cache store (name) could not be resolved.')
