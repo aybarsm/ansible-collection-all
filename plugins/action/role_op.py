@@ -5,7 +5,7 @@ import xxhash, pathlib, tempfile
 from ansible.plugins.action import ActionBase
 from ansible import constants as C
 # from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
-from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
+from plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     from_ts, sentinel, 
 )

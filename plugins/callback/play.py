@@ -3,7 +3,7 @@ from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 import pathlib
 from ansible.plugins.callback import CallbackBase
-from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
+from plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     from_ts, 
 )
