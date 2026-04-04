@@ -8,18 +8,63 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     pydash, dp, data_combine, sentinel, blank, filled, dump, 
     data_get, data_set, is_enumeratable, data_uniq, data_has, data_blank, 
-    data_filled, from_ts, 
+    data_filled, from_ts, diag, 
 )
+from multiprocessing import Process
 from multiprocessing import current_process, parent_process
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_memory import CacheMemory
+from ansible.utils.multiprocessing import context as mp_context
+from multiprocessing.context import ForkContext
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
 class Podman(Role):
+    
+    def get_ret(self) -> dict:
+        return {
+            'type_module': type(context).__module__,
+            'type_name': type(context).__name__,
+        }
+        # return self.ret
+        # cache = CacheMemory()
+        # return cache._read_dict()
+        # cache = Cache()
+
+        # return cache.all()
+        # return {'ok': 'ok'}
+    
+    def __push_exec(self) -> None:
+        p = mp_context.Process(target=worker, args=(shared_dict,))
+        p.start()
+        p.join()
+        self.ret['execs'] = {
+            'type_module': type(context).__module__,
+            'type_name': type(context).__name__,
+        }
+        # cache = CacheMemory()
+        
+        # execs: list[dict] = cache.get('execs', [])
+        # execs.append({
+        #     'op': self.get_op(),
+        #     'host': self.host,
+        #     'fs': from_ts('long'),
+        # })
+        # cache.set('execs', execs)
+    
     def init(self) -> None:
-        self.cache.combine('', super().build_role_vars())
-        self.__resolve_zfs_eligibility()
-        self.__resolve_rootless_users()
+        self.__push_exec()
+    
+    def init_1(self) -> None:
+        self.__push_exec()
+    
+    def init_2(self) -> None:
+        self.__push_exec()
+
+    # def init(self) -> None:
+        # self.cache.combine('', super().build_role_vars())
+        # self.__resolve_zfs_eligibility()
+        # self.__resolve_rootless_users()
     
     def __resolve_zfs_eligibility(self) -> None:
         is_eligible = self.cache.filled(

@@ -26,6 +26,11 @@
       # get_cache: "{{ lookup('aybarsm.all.role_op', name='podman', op='get_cache')['result'] | default({}) }}"
   tags: always
 
+- name: Pause until user hits enter
+  ansible.builtin.pause:
+    prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
+  tags: always
+
 # - name: Include Network Tasks
 #   ansible.builtin.include_tasks:
 #     file: network.yml

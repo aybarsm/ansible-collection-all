@@ -2,12 +2,12 @@
 from __future__ import absolute_import, division, print_function
 __metaclass__ = type
 from multiprocessing import Process, Manager
-import concurrent
-import pathlib, os
+import concurrent.futures, functools, pathlib, os
 from ansible.plugins.callback import CallbackBase
 from ansible.playbook import Playbook
 from ansible.executor.stats import AggregateStats
-from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+# from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_memory import CacheMemory
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     from_ts, dump, 
 )
@@ -15,10 +15,10 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 ### BEGIN: ImportManager
 ### END: ImportManager
 
-with concurrent.futures.ProcessPoolExecutor() as e:
-    @functools.lru_cache
-    def work(*args, **kwargs):
-        return e.submit(slow_work, *args, **kwargs)
+# with concurrent.futures.ProcessPoolExecutor() as e:
+#     @functools.lru_cache
+#     def work(*args, **kwargs):
+#         return e.submit(slow_work, *args, **kwargs)
 
 DOCUMENTATION = '''
     name: play
@@ -39,26 +39,40 @@ class CallbackModule(CallbackBase):
 
     def __init__(self):
         super(CallbackModule, self).__init__()
+    
+    @staticmethod
+    def __dump_stage(stage: str) -> None:
+        dump({
+            'stage': stage,
+            'pid': str(os.getpid()),
+            'ppid': str(os.getpid()),
+        })
+    
+    # def v2_runner_on_start(self, host, task):
+    #     self.__dump_stage('runner_on_start')
 
     def v2_playbook_on_start(self, playbook: Playbook):
-        os.environ["AYBARSM_ALL_PID"] = str(os.getpid())
-        os.environ["AYBARSM_ALL_PPID"] = str(os.getppid())
-        dump({
-            'type_module': type(playbook).__module__,
-            'type_name': type(playbook).__name__,
-            'plays': playbook.get_plays(),
-        })
-
-    def v2_playbook_on_stats(self, stats: AggregateStats):
-        ret = {
-            'stage': 'stats',
-            'pid': os.environ.get('AYBARSM_ALL_PID', 'N/A'),
-            'ppid': os.environ.get('AYBARSM_ALL_PPID', 'N/A'),
-            'type_module': type(stats).__module__,
-            'type_name': type(stats).__name__,
-        }
+        cache = CacheMemory()
+        # self.__dump_stage('playbook_on_start')
         
-        dump(ret)
+        # os.environ["AYBARSM_ALL_PID"] = str(os.getpid())
+        # os.environ["AYBARSM_ALL_PPID"] = str(os.getppid())
+        # dump({
+        #     'type_module': type(playbook).__module__,
+        #     'type_name': type(playbook).__name__,
+        #     'plays': playbook.get_plays(),
+        # })
+
+    # def v2_playbook_on_stats(self, stats: AggregateStats):
+    #     ret = {
+    #         'stage': 'stats',
+    #         'pid': os.environ.get('AYBARSM_ALL_PID', 'N/A'),
+    #         'ppid': os.environ.get('AYBARSM_ALL_PPID', 'N/A'),
+    #         'type_module': type(stats).__module__,
+    #         'type_name': type(stats).__name__,
+    #     }
+        
+    #     dump(ret)
         # cache = Cache()
         
         # path = pathlib.Path('/var/folders/cl/1dc5mhy97bd19_cqv_2q11gm0000gn/T/aybarsm_all_stats.txt')

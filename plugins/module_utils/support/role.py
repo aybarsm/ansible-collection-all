@@ -2,10 +2,11 @@
 import typing as t
 import typing_extensions as te
 import dataclasses as dt
-import importlib
+import importlib, multiprocessing.managers
 from abc import abstractmethod
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
+from ansible.utils.multiprocessing import context as mp_context
 from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils.support.plugin import Plugin
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
@@ -189,6 +190,7 @@ class RoleVarConfig:
 class Role(Plugin):
     role: RoleConfig
     combine: dict[str, t.Any] = {}
+    manager: multiprocessing.managers.SyncManager
 
     def __init__(
         self,
@@ -200,6 +202,7 @@ class Role(Plugin):
         module: t.Optional[t.Union[ActionBase, LookupBase]] = None,
     ):
         super().__init__(host=host, vars=vars, args=args, module=module)
+        self.manager = mp_context.Manager()
         self.role = role
         self.cache = Cache(key_prefix=(f'{self.role.name}.{self.host}' if filled(self.host) else self.role.name))
 
