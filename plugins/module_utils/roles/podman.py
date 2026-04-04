@@ -8,6 +8,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     pydash, dp, data_combine, sentinel, blank, filled, dump, 
     data_get, data_set, is_enumeratable, data_uniq, data_has, data_blank, 
+    data_filled, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
@@ -15,16 +16,26 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 
 class Podman(Role):
     def init(self) -> None:
-        cache = self.build_role_vars()
-        data_set(cache, '_meta.rootless.users', self.__build_rootless_users(cache))
-        self.cache.set('', data_combine(self.combine, cache, recursive=True))
+        self.cache.set('', self.build_role_vars())
         
-    @staticmethod
-    def __build_rootless_users(role_vars: t.Mapping[str, t.Any]) -> list[str]:
-        ret = list(data_get(role_vars, 'rootless.users', {}).keys())
-        ret.extend(data_get(role_vars, 'rootless.zfs.users', []))
+        self.__resolve_zfs_eligibility()
+        self.__resolve_rootless_users()
+    
+    def __resolve_zfs_eligibility(self) -> None:
+        is_eligible = self.cache.filled(
+            'rootless.zfs.pool.name', 
+            'rootless.zfs.zone.name', 
+            'rootless.zfs.users'
+        )
+        self.cache.set('_meta.rootless.zfs_enabled', is_eligible)
         
-        return list(set(ret))
+    def __resolve_rootless_users(self) -> None:
+        ret = list(self.cache.get('rootless.users', {}).keys())
+        
+        if self.cache.get('_meta.rootless.zfs_enabled') == True:
+            ret.extend(self.cache.get('rootless.zfs.users', []))
+        
+        self.cache.set('_meta.rootless.users', ret)
     
     def resolve_deploy(self) -> None:
         if not self.cache.get('_meta.op.init') != True:
@@ -34,85 +45,89 @@ class Podman(Role):
         self.__resolve_deploy_rootless()
     
     def __resolve_deploy_zfs_bin(self) -> None:
+        if not self.cache.get('_meta.rootless.zfs_enabled'):
+            return
+
         zfs_bin = str(self.get_host_var('podman__find_zfs_bin.stdout', '')).strip()
-        data_set(self.combine, '_meta.paths.zfs.bin', zfs_bin)
+        self.cache.set('_meta.paths.zfs.bin', zfs_bin)
     
     def __resolve_deploy_rootless(self) -> None:
+        rootless_users = self.cache.get('_meta.rootless.users', [])
+        if blank(rootless_users):
+            return
+
         getents = self.build_getents()
-        dump(getents)
 
         if blank(getents['user']) or blank(getents['group']):
             return
 
-    #     podman_config = data_get(self.ret, 'config', {})
-
-    #     for user in data_get(self.ret, '_meta.rootless.users', []):
-    #         getent: dict[str, dict] = {
-    #             'user': dict(getents['user'].get(user, {})),
-    #             'group': {},
-    #         }
+        for user in rootless_users:
+            getent: dict[str, dict] = {
+                'user': dict(getents['user'].get(user, {})),
+                'group': {},
+            }
             
-    #         if filled(getent['user']):
-    #             for grp in getents['group'].values():
-    #                 if grp['gid'] == getent['user']['gid']:
-    #                     getent['group'] = grp.copy()
-    #                     break
-        
-    #         data_set(self.combine, f'rootless.users.{user}.getent', getent)
-
-    #         if data_blank(getent, 'user', 'group'):
-    #             continue
+            if filled(getent['user']):
+                for grp in getents['group'].values():
+                    if grp['gid'] == getent['user']['gid']:
+                        getent['group'] = grp.copy()
+                        break
             
-    #         fs_defaults = {
-    #             'owner': user,
-    #             'group': getent['group']['name'],
-    #             '_module': {
-    #                 'become': True,
-    #             },
-    #         }
+            self.cache.set(f'rootless.users.{user}.getent', getent)
 
-    #         path_user_home = Convert.to_fs_path(getent['user']['home'], no_blank=True)
-    #         data_set(self.combine, f'rootless.users.{user}.paths.home', path_user_home)
+            if data_blank(getent, 'user', 'group'):
+                continue
             
-    #         for dpath, fspath in CONF['rootless']['paths'].items():
-    #             fspath = Convert.to_fs_path(path_user_home, fspath, no_blank=True)
-                
-    #             data_set(self.combine, f'rootless.users.{user}.paths.{dpath}', fspath)
-                
-    #             fs_entry = {
-    #                 'path': fspath,
-    #                 'state': 'directory',
-    #                 'recursive': True,
-    #                 'mode': '0755',
-    #             }
+            fs_defaults = {
+                'owner': user,
+                'group': getent['group']['name'],
+                '_module': {
+                    'become': True,
+                },
+            }
 
-    #             fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
-    #             self._push_action('fs.file', fs_entry)
+            path_user_home = Convert.to_fs_path(getent['user']['home'], no_blank=True)
+            self.cache.set(f'rootless.users.{user}.paths.home', path_user_home)
             
-    #         path_config_base = data_get(self.combine, f'rootless.users.{user}.paths.config.containers.base', '')
-    #         for cfg_key_, cfg_entry_ in podman_config.items():
-    #             cfg_entry = pydash.clone_deep(cfg_entry_) if filled(cfg_entry_) else {}
-    #             cfg_entry_user = pydash.clone_deep(data_get(self.ret, f'rootless.users.{user}.{cfg_key_}', {}))
+            for dpath, fspath in CONF['rootless']['paths'].items():
+                fspath = Convert.to_fs_path(path_user_home, fspath, no_blank=True)
                 
-    #             if isinstance(cfg_entry, t.Mapping) and isinstance(cfg_entry_user, t.Mapping):
-    #                 cfg_entry = data_combine(cfg_entry, cfg_entry_user, recursive=True)
+                self.cache.set(f'rootless.users.{user}.paths.{dpath}', fspath)
                 
-    #             if not isinstance(cfg_entry, t.Mapping) or data_blank(cfg_entry, 'src', 'dest', 'content'):
-    #                 continue
+                fs_entry = {
+                    'path': fspath,
+                    'state': 'directory',
+                    'recursive': True,
+                    'mode': '0755',
+                }
 
-    #             src = str(cfg_entry['src']).strip()
-    #             dest = str(cfg_entry['dest']).strip()
-    #             filename = os.path.basename(dest)
-    #             action_target = 'template' if src.endswith('.j2') else 'copy'
-    #             dest = Convert.to_fs_path(path_config_base, filename, no_blank=True)
+                fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
+                self.cache.push('_meta.actions.fs.file', fs_entry)
+            
+            path_config_base = self.cache.get(f'rootless.users.{user}.paths.config.containers.base', '')
+            for cfg_key_, cfg_entry_ in self.cache.items():
+                cfg_entry = pydash.clone_deep(cfg_entry_) if filled(cfg_entry_) else {}
+                cfg_entry_user = pydash.clone_deep(self.cache.get(f'rootless.users.{user}.{cfg_key_}', {}))
+                
+                if isinstance(cfg_entry, t.Mapping) and isinstance(cfg_entry_user, t.Mapping):
+                    cfg_entry = data_combine(cfg_entry, cfg_entry_user, recursive=True)
+                
+                if not isinstance(cfg_entry, t.Mapping) or data_blank(cfg_entry, 'src', 'dest', 'content'):
+                    continue
 
-    #             fs_entry = {
-    #                 'src': src,
-    #                 'dest': dest,
-    #                 'mode': '0655',
-    #                 '_content': cfg_entry.get('content', 'NANANA'),
-    #                 '_any_blank': data_blank(cfg_entry, 'src', 'dest', 'content'),
-    #             }
+                src = str(cfg_entry['src']).strip()
+                dest = str(cfg_entry['dest']).strip()
+                filename = os.path.basename(dest)
+                action_target = 'template' if src.endswith('.j2') else 'copy'
+                dest = Convert.to_fs_path(path_config_base, filename, no_blank=True)
 
-    #             fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
-    #             self._push_action(f'fs.{action_target}', fs_entry)                
+                fs_entry = {
+                    'src': src,
+                    'dest': dest,
+                    'mode': '0655',
+                    '_content': cfg_entry.get('content', 'NANANA'),
+                    '_any_blank': data_blank(cfg_entry, 'src', 'dest', 'content'),
+                }
+
+                fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
+                self.cache.push(f'_meta.actions.fs.{action_target}', fs_entry)

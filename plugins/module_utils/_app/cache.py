@@ -4,7 +4,7 @@ from filelock import FileLock, BaseFileLock
 from ansible.module_utils.common.file import S_IRWU_RG_RO
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     pydash, sentinel, data_get, data_set, data_unset, data_has, data_combine, dp, _str, blank,
-    dp_segments, 
+    dp_segments, data_blank, data_filled, data_push, data_unshift, 
 )
 
 class Cache(t.MutableMapping[str, t.Any]):
@@ -181,9 +181,36 @@ class Cache(t.MutableMapping[str, t.Any]):
             self.__save({})
             self.__data = {}
     
-    def destroy(self):
-        self.__lock.release()
-        self.path.unlink(missing_ok=True)
-        # with self.__lock:
-        #     self.path.unlink(missing_ok=True)
-        #     self.__lock.release()
+    def blank(self, *keys, match = 'ANY') -> bool:
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
+            return data_blank(self.__data, *[self.key(key_) for key_ in keys], match)
+    
+    def filled(self, *keys, match = 'ALL') -> bool:
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
+            return data_filled(self.__data, *[self.key(key_) for key_ in keys], match)
+    
+    def __push_unshift(self, action: t.Literal['push', 'unshift'], key, *items) -> None:
+        if blank(items):
+            return
+
+        with self.__lock:
+            if self.requires_retrieval():
+                self.__retrieve()
+            current = data_get(self.__data, self.key(key), [])
+            if action == 'push':
+                pydash.push(current, *items)
+            elif action == 'unshift':
+                pydash.unshift(current, *items)
+            data_set(self.__data, self.key(key), current)
+            self.__save(self.__data) 
+    
+    def push(self, key, *items) -> None:
+        self.__push_unshift('push', key, *items)
+    
+    def unshift(self, key, *items) -> None:
+        self.__push_unshift('unshift', key, *items)
+            

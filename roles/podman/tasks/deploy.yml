@@ -17,7 +17,7 @@
   ansible.builtin.shell:
     cmd: readlink -f "$(command -v zfs)"
   register: podman__find_zfs_bin
-  when: podman__._meta.rootless.users | length > 0
+  when: podman__._meta.rootless.zfs_enabled
   changed_when: false
   failed_when: podman__find_zfs_bin is aybarsm.all.task_cmd_failed
   tags: always
@@ -30,15 +30,9 @@
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
-#       # auth__.getent: "{{ auth__.getent | default('na') }}"
-#       # podman__: "{{ podman__ | default('na') }}"
-#       # podman__._meta: "{{ podman__._meta | default('na') }}"
-#       # podman__.rootless: "{{ podman__.rootless | default('na') }}"
-#       podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
+# #       # auth__.getent: "{{ auth__.getent | default('na') }}"
+# #       # podman__: "{{ podman__ | default('na') }}"
+#       podman__._meta: "{{ podman__._meta | default('na') }}"
+# #       # podman__.rootless: "{{ podman__.rootless | default('na') }}"
+# #       podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
 #   tags: always
-
-
-
-
-
-

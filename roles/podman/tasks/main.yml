@@ -13,6 +13,7 @@
 - name: Debug
   ansible.builtin.debug:
     msg:
+      podman__.rootless: "{{ podman__.rootless | default('na') }}"
       podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"
       # auth__: "{{ auth__ | default('na') }}"
