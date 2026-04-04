@@ -1,6 +1,6 @@
 ### BEGIN: Imports
 import typing as t
-import os.path
+import os.path, psutil
 from ansible_collections.aybarsm.all.plugins.module_utils.roles.constants.podman import CONF
 from ansible_collections.aybarsm.all.plugins.module_utils.support.role import Role
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
@@ -8,16 +8,16 @@ from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     pydash, dp, data_combine, sentinel, blank, filled, dump, 
     data_get, data_set, is_enumeratable, data_uniq, data_has, data_blank, 
-    data_filled, 
+    data_filled, from_ts, 
 )
+from multiprocessing import current_process, parent_process
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
 class Podman(Role):
     def init(self) -> None:
-        self.cache.set('', self.build_role_vars())
-        
+        self.cache.combine('', super().build_role_vars())
         self.__resolve_zfs_eligibility()
         self.__resolve_rootless_users()
     
@@ -102,12 +102,16 @@ class Podman(Role):
                 }
 
                 fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
-                self.cache.push('_meta.actions.fs.file', fs_entry)
+                self.cache.push('_meta.actions.fs__file', fs_entry)
             
             path_config_base = self.cache.get(f'rootless.users.{user}.paths.config.containers.base', '')
-            for cfg_key_, cfg_entry_ in self.cache.items():
+            for cfg_key_, cfg_entry_ in self.cache.get('config', {}).items():
                 cfg_entry = pydash.clone_deep(cfg_entry_) if filled(cfg_entry_) else {}
                 cfg_entry_user = pydash.clone_deep(self.cache.get(f'rootless.users.{user}.{cfg_key_}', {}))
+                
+                self.cache.push(f'_meta.actions_debug', {
+                    'cfg_key_': cfg_key_,
+                })
                 
                 if isinstance(cfg_entry, t.Mapping) and isinstance(cfg_entry_user, t.Mapping):
                     cfg_entry = data_combine(cfg_entry, cfg_entry_user, recursive=True)
@@ -118,7 +122,7 @@ class Podman(Role):
                 src = str(cfg_entry['src']).strip()
                 dest = str(cfg_entry['dest']).strip()
                 filename = os.path.basename(dest)
-                action_target = 'template' if src.endswith('.j2') else 'copy'
+                action_target = 'fs__' + ('template' if src.endswith('.j2') else 'copy')
                 dest = Convert.to_fs_path(path_config_base, filename, no_blank=True)
 
                 fs_entry = {
@@ -130,4 +134,4 @@ class Podman(Role):
                 }
 
                 fs_entry = data_combine(fs_defaults, fs_entry, recursive=True)
-                self.cache.push(f'_meta.actions.fs.{action_target}', fs_entry)
+                self.cache.push(f'_meta.actions.{action_target}', fs_entry)

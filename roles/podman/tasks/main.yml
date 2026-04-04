@@ -13,9 +13,15 @@
 - name: Debug
   ansible.builtin.debug:
     msg:
-      podman__.rootless: "{{ podman__.rootless | default('na') }}"
-      podman__._meta: "{{ podman__._meta | default('na') }}"
+      podman__._meta.actions_debug: "{{ podman__._meta.actions_debug | default('na') }}"
+      # podman__._meta.actions: "{{ podman__._meta.actions | default('na') }}"
+      podman__._meta.actions.fs__template: "{{ podman__._meta.actions.fs__template | default('na') }}"
+      podman__._meta.actions.fs__copy: "{{ podman__._meta.actions.fs__copy | default('na') }}"
+      # podman__.rootless: "{{ podman__.rootless | default('na') }}"
+      # podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"
+      # podman__exec_init1: "{{ podman__exec_init1 | default('NA') }}"
+      # podman__exec_init2: "{{ podman__exec_init2 | default('NA') }}"
       # auth__: "{{ auth__ | default('na') }}"
       # get_cache: "{{ lookup('aybarsm.all.role_op', name='podman', op='get_cache')['result'] | default({}) }}"
   tags: always

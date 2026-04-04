@@ -23,7 +23,7 @@ class Plugin:
     vars: t.Mapping[str, t.Any] = {}
     module: t.Optional[t.Union[ActionBase, LookupBase]] = None
     ret: dict[str, t.Any] = {}
-    ret_using: t.Optional[t.Callable] = None
+    executed: bool = False
     cache: Cache
 
     def __init__(
@@ -77,13 +77,21 @@ class Plugin:
     def get_op(self) -> str:
         return str(self.get_arg('op', '')).strip()
     
-    def get_ret(self) -> dict:
+    def execute_op(self) -> None:
+        if self.executed:
+            return
+        
         op = self.get_op()
 
         if op != '' and hasattr(self, op) and callable(getattr(self, op)):
             getattr(self, op)()
         else:
             raise ValueError(f'Unknown Operation: {op}')
+
+        self.executed = True
+    
+    def get_ret(self) -> dict:
+        self.execute_op()
         
         return self.ret
 

@@ -4,17 +4,39 @@ import dataclasses as dt
 import datetime, abc, xxhash, random, os, psutil, tempfile, pathlib
 from ansible import constants as C
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    from_ts, to_list, data_get, data_uniq, fsp, fs_write, fs_ensure_directory_exists, 
+    from_ts, to_list, data_get, data_uniq, fsp, fs_write, fs_ensure_directory_exists,
 )
 ##### END: Imports
 ### BEGIN: ImportManager
 ##### END: ImportManager
 
+def get_main_id() -> int:
+    current = psutil.Process(os.getpid())
+    pids: list[int] = []
+    
+    while current is not None:
+        if current.name().lower() != 'python':
+            break
+        
+        pids.append(current.pid)
+        
+        try:
+            current = current.parent()
+        except Exception as e:
+            raise e
+    
+    if len(pids) == 0:
+        raise RuntimeError('Unable to locate main process id')
+    
+    return pids[-1]
+
+_SentinelMainPid = get_main_id()
+
 @dt.dataclass(frozen=True)
 class _Sentinel:
     tmp: str = dt.field(init=False, default_factory=lambda: str(C.DEFAULT_LOCAL_TMP)) #type: ignore[assignment]
-    id: str = dt.field(init=False, default_factory=lambda: xxhash.xxh128_hexdigest(str(C.DEFAULT_LOCAL_TMP))) #type: ignore[assignment]
-    ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(os.getppid()).create_time(), tz=datetime.timezone.utc))
+    id: str = dt.field(init=False, default_factory=lambda: str(_SentinelMainPid))
+    ts: datetime.datetime = dt.field(init=False, default_factory=lambda: datetime.datetime.fromtimestamp(psutil.Process(_SentinelMainPid).create_time(), tz=datetime.timezone.utc))
 
     def __post_init__(self):
         pathlib.Path(self.tmp).mkdir(parents=True, exist_ok=True)
@@ -52,7 +74,7 @@ class _Sentinel:
     
     @property
     def hash(self) -> str:
-        return self.id
+        return xxhash.xxh128_hexdigest(f'{self.id}|{str(self.ts_('long'))}')
     
     def rand(self, seed: str | int | float | t.Sequence[t.Union[str, int, float]] = []) -> str:
         seed = [str(item) for item in to_list(seed)]

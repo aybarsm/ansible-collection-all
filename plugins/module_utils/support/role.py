@@ -203,10 +203,6 @@ class Role(Plugin):
         self.role = role
         self.cache = Cache(key_prefix=(f'{self.role.name}.{self.host}' if filled(self.host) else self.role.name))
 
-    @abstractmethod
-    def init(self) -> None:
-        pass
-
     def build_role_vars(
         self, 
         config: t.Mapping[str, t.Union[t.Mapping[str, t.Any], RoleVarConfig]] = {},
@@ -460,42 +456,14 @@ class Role(Plugin):
 
         return ret
     
-    def _get_cache(self) -> dict[str, t.Any]:
-        args = data_get(self.role.conf, 'cache.args', [])
-        kwargs = data_get(self.role.conf, 'cache.kwargs', {})
-        cache = super().get_ansible_cache(self.role.cache_store, *args, **kwargs)
-        
-        if cache.contains(self.role.cache_name):
-            return cache.get(self.role.cache_name)
-        
-        return {}
-    
-    def set_cache(self, value: dict[str, t.Any]) -> None:
-        args = data_get(self.role.conf, 'cache.args', [])
-        kwargs = data_get(self.role.conf, 'cache.kwargs', {})
-        cache = super().get_ansible_cache(self.role.cache_store, *args, **kwargs)
-
-        cache.set(self.role.cache_name, value)
-    
-    def _push_action(self, key: str, item: t.Any) -> None:
-        key = Str.strip(key, None, '.', '_meta', '.', 'actions', '.')
-        key = f'_meta.actions.{key}'
-        final = list(data_get(self.ret, key, []))
-        final.extend(list(data_get(self.combine, key, [])))
-        final.append(item)
-        data_set(self.combine, key, final)
-    
     def _op_meta(self) -> None:
         data_set(self.ret, f'_meta.{self.get_op()}', True)
     
     def get_ret(self) -> dict:
-        data_set(self.combine, f'_meta.op.{self.get_op()}', True)
-        ret = super().get_ret()
+        super().execute_op()
+        self.cache.set(f'_meta.op.{self.get_op()}', True)
         
         if isinstance(self.module, LookupBase):
             ret = self.cache.get('', {})
 
         return ret
-
-    def get_cache(self) -> None:
-        self.ret = self.cache.get('', {})
