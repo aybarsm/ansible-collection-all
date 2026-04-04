@@ -484,3 +484,18 @@ class Role(Plugin):
         final.extend(list(data_get(self.combine, key, [])))
         final.append(item)
         data_set(self.combine, key, final)
+    
+    def _op_meta(self) -> None:
+        data_set(self.ret, f'_meta.{self.get_op()}', True)
+    
+    def get_ret(self) -> dict:
+        data_set(self.combine, f'_meta.op.{self.get_op()}', True)
+        ret = super().get_ret()
+        
+        if isinstance(self.module, LookupBase):
+            ret = self.cache.get('', {})
+
+        return ret
+
+    def get_cache(self) -> None:
+        self.ret = self.cache.get('', {})

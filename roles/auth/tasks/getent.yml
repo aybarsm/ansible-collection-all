@@ -1,7 +1,8 @@
 ---
-- name: Include Auth Role set_facts Tasks
-  ansible.builtin.include_tasks:
-    file: set_facts.yml
+- name: Set Auth Role Initial Facts
+  ansible.builtin.set_fact:
+    auth__: "{{ lookup('aybarsm.all.role_op', role='auth', op='init')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].auth__ is undefined
   tags: always
 
 - name: Getent User
@@ -18,9 +19,4 @@
     database: "{{ auth__.config.getent.group.database }}"
   when: auth__._meta.actions.getent.group
   register: auth__exec_getent_group
-  tags: always
-
-- name: Update Auth Role Facts
-  ansible.builtin.set_fact:
-    auth__: "{{ lookup('aybarsm.all.role_op', name='auth', op='resolve_getent')['result'] | default({}) }}"
   tags: always

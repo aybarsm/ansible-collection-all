@@ -15,34 +15,34 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 
 class Podman(Role):
     def init(self) -> None:
-        vars = self.build_role_vars()
-        self.cache.set('', vars)
-        self.cache.set('_meta.rootless.users', self.__build_rootless_users())
-        self.ret = self.cache.get('')
-    
-    def __build_rootless_users(self) -> list[str]:
-        ret = list(self.cache.get('rootless.users', {}).keys())
-        ret.extend(self.cache.get('rootless.zfs.users', []))
+        cache = self.build_role_vars()
+        data_set(cache, '_meta.rootless.users', self.__build_rootless_users(cache))
+        self.cache.set('', data_combine(self.combine, cache, recursive=True))
+        
+    @staticmethod
+    def __build_rootless_users(role_vars: t.Mapping[str, t.Any]) -> list[str]:
+        ret = list(data_get(role_vars, 'rootless.users', {}).keys())
+        ret.extend(data_get(role_vars, 'rootless.zfs.users', []))
         
         return list(set(ret))
     
-    # def resolve_deploy(self) -> None:
-    #     self.ret = self.cache
-    #     # self.ret = data_get(self.cache, self.host, {})
-    #     # self.__resolve_deploy_zfs_bin()
-    #     # self.__resolve_deploy_rootless()
-
-    #     # self.__resolve_ret()
+    def resolve_deploy(self) -> None:
+        if not self.cache.get('_meta.op.init') != True:
+            self.init()
+        
+        self.__resolve_deploy_zfs_bin()
+        self.__resolve_deploy_rootless()
     
-    # def __resolve_deploy_zfs_bin(self) -> None:
-    #     zfs_bin = str(self.get_host_var('podman__find_zfs_bin.stdout', '')).strip()
-    #     data_set(self.combine, '_meta.paths.zfs.bin', zfs_bin)
+    def __resolve_deploy_zfs_bin(self) -> None:
+        zfs_bin = str(self.get_host_var('podman__find_zfs_bin.stdout', '')).strip()
+        data_set(self.combine, '_meta.paths.zfs.bin', zfs_bin)
     
-    # def __resolve_deploy_rootless(self) -> None:
-    #     getents = self.build_getents()
+    def __resolve_deploy_rootless(self) -> None:
+        getents = self.build_getents()
+        dump(getents)
 
-    #     if blank(getents['user']) or blank(getents['group']):
-    #         return
+        if blank(getents['user']) or blank(getents['group']):
+            return
 
     #     podman_config = data_get(self.ret, 'config', {})
 

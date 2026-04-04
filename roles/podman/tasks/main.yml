@@ -1,49 +1,22 @@
 ---
-- name: Init aybarsm.all.podman Role
-  aybarsm.all.role_op:
-    role: podman
-    op: init
-  register: podman__exec_init
+- name: Set Podman Role Initial Facts
+  ansible.builtin.set_fact:
+    podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].podman__ is undefined
   tags: always
 
-# - name: Pause until user hits enter
-#   ansible.builtin.pause:
-#     prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
-#   tags: always
-
-# - name: Role aybarsm.all.podman - Resolve Deploy
-#   aybarsm.all.role_op:
-#     role: podman
-#     op: resolve_deploy
-#   register: podman__exec_resolve_deploy
-#   tags: always
-
-# - name: Pause until user hits enter
-#   ansible.builtin.pause:
-#     prompt: "Press Enter to continue, or Ctrl+c then 'a' to abort"
-
-# - name: Include Set Facts Tasks
-#   ansible.builtin.include_tasks:
-#     file: set_facts.yml
-#   tags: always
-
-# - name: Include Deploy Tasks
-#   ansible.builtin.include_tasks:
-#     file: deploy.yml
-#   tags: podman::deploy
+- name: Include Deploy Tasks
+  ansible.builtin.include_tasks:
+    file: deploy.yml
+  tags: podman::deploy
 
 - name: Debug
   ansible.builtin.debug:
     msg:
-      # podman__exec_init: "{{ podman__exec_init }}"
-      podman__exec_init._meta: "{{ podman__exec_init.result._meta | default('na') }}"
-      # podman__exec_resolve_deploy: "{{ podman__exec_resolve_deploy }}"
-      # podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
-      # podman__._meta: "{{ podman__._meta | default('na') }}"
-      # podman__.rootless.users: "{{ podman__.rootless.users | default('na') }}"
-      # podman__.rootless: "{{ podman__.rootless | default('na') }}"
+      podman__._meta: "{{ podman__._meta | default('na') }}"
       # podman__: "{{ podman__ | default('na') }}"
-      # podman__network: "{{ podman__network | default('na') }}"
+      # auth__: "{{ auth__ | default('na') }}"
+      # get_cache: "{{ lookup('aybarsm.all.role_op', name='podman', op='get_cache')['result'] | default({}) }}"
   tags: always
 
 # - name: Include Network Tasks

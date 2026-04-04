@@ -1,7 +1,8 @@
 ---
-- name: Include Podman Role set_facts Tasks
-  ansible.builtin.include_tasks:
-    file: set_facts.yml
+- name: Set Podman Role Initial Facts
+  ansible.builtin.set_fact:
+    podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='init')['result'] | default({}) }}"
+  when: hostvars[inventory_hostname].podman__ is undefined
   tags: always
 
 - name: Include aybarsm.all.auth getent Tasks
@@ -21,9 +22,9 @@
   failed_when: podman__find_zfs_bin is aybarsm.all.task_cmd_failed
   tags: always
 
-- name: Update Podman Role Facts
+- name: Update Podman Role Facts - Resolve Deploy
   ansible.builtin.set_fact:
-    podman__: "{{ lookup('aybarsm.all.role_op', name='podman', op='resolve_deploy')['result'] | default({}) }}"
+    podman__: "{{ lookup('aybarsm.all.role_op', role='podman', op='resolve_deploy')['result'] | default({}) }}"
   tags: always
 
 # - name: Debug

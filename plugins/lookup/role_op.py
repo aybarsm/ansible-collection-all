@@ -14,7 +14,7 @@ DOCUMENTATION = """
     description:
       - Role Operation
     options:
-        name:
+        role:
             description: Role Name
             required: True
             type: string
