@@ -20,7 +20,6 @@ from multiprocessing.context import ForkContext
 ### END: ImportManager
 
 class Podman(Role):
-    
     def get_ret(self) -> dict:
         return {
             'type_module': type(context).__module__,
