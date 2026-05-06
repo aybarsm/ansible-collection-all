@@ -28,9 +28,12 @@ def sentinel():
     from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
     return Sentinel
 
-def cache():
-    from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+def cache_file():
+    from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
     return Cache()
+
+def get_cache():
+    return cache_file()
 
 def to_text(data, /, **kwargs):
     return _convert().to_text(data, **kwargs)

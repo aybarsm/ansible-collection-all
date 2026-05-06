@@ -7,7 +7,7 @@ from abc import abstractmethod
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible.utils.multiprocessing import context as mp_context
-from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils.support.plugin import Plugin
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.data import Data

@@ -13,7 +13,7 @@ from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
 from multiprocessing import Process
 from multiprocessing import current_process, parent_process
 from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_memory import CacheMemory
-from ansible.utils.multiprocessing import context as mp_context
+from ansible.utils.multiprocessing import context as AnsibleContext
 from multiprocessing.context import ForkContext
 ### END: Imports
 ### BEGIN: ImportManager
@@ -21,10 +21,10 @@ from multiprocessing.context import ForkContext
 
 class Podman(Role):
     def get_ret(self) -> dict:
-        return {
-            'type_module': type(context).__module__,
-            'type_name': type(context).__name__,
-        }
+        self.execute_op()
+        self.ret = dict(sentinel().get_storage())
+        data_set(self.ret, '_meta.op', self.get_op())
+        return self.ret
         # return self.ret
         # cache = CacheMemory()
         # return cache._read_dict()
@@ -33,14 +33,45 @@ class Podman(Role):
         # return cache.all()
         # return {'ok': 'ok'}
     
+    # def __push_exec_op(self, cache: dict[str, t.Any]) -> None:
+    #     execs: list[dict] = data_get(cache, 'execs', [])
+    #     execs.append({
+    #         'op': self.get_op(),
+    #         'host': self.host,
+    #         'fs': from_ts('long'),
+    #     })
+    #     data_set(cache, 'execs', execs)
+    #     self.ret = cache.copy()
+    #     dump({
+    #         'cache': cache,
+    #     })
+
     def __push_exec(self) -> None:
-        p = mp_context.Process(target=worker, args=(shared_dict,))
-        p.start()
-        p.join()
-        self.ret['execs'] = {
-            'type_module': type(context).__module__,
-            'type_name': type(context).__name__,
+        cache = sentinel().get_storage()
+        execs: list[dict] = data_get(cache, 'execs', [])
+        exec_item = {
+            'op': self.get_op(),
+            'host': self.host,
+            'fs': from_ts(None, 'long'),
         }
+        execs.append(exec_item)
+        data_set(cache, 'execs', execs)
+        sentinel().set_storage(cache)
+        dump(exec_item)
+
+        # p = AnsibleContext.Process(target=self.__push_exec_op, args=(self.ret,))
+        # p.start()
+        # p.join()
+        # self.ret['execs'] = {
+        #     'mp_context': {
+        #         'type_module': type(mp_context).__module__,
+        #         'type_name': type(mp_context).__name__,
+        #     },
+        #     'p': {
+        #         'type_module': type(p).__module__,
+        #         'type_name': type(p).__name__,
+        #     },
+        # }
         # cache = CacheMemory()
         
         # execs: list[dict] = cache.get('execs', [])

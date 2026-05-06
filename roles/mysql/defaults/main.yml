@@ -1,3 +1,5 @@
+---
+
 mysql__remote: false
 mysql__init_query: ~
 mysql__root_password: ~
@@ -8,6 +10,6 @@ mysql__template_my_cnf: templates/my.cnf.j2
 mysql__apt_repo_deb_url: https://repo.mysql.com/mysql-apt-config_0.8.34-1_all.deb
 mysql__apt_preference: ~
 mysql__apt_preference_path: /etc/apt/preferences.d/mysql
-mysql__apt_packages: [mysql-server]
+mysql__apt_packages: [mysql-server, python3-pymysql]
 mysql__template_service_override: ~
 mysql__service_override_path: etc/systemd/system/mysql.service.d/override.conf

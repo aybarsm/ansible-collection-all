@@ -1,7 +1,7 @@
 ### BEGIN: Imports
 from __future__ import annotations
 from ansible.plugins.cache import BaseCacheModule
-from plugins.module_utils._app.cache import Cache
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
 ##### END: Imports
 ### BEGIN: ImportManager
 ##### END: ImportManager

@@ -1,24 +1,22 @@
 ### BEGIN: Imports
 from __future__ import absolute_import, division, print_function
 __metaclass__ = type
+import typing as t
 from multiprocessing import Process, Manager
 import concurrent.futures, functools, pathlib, os
 from ansible.plugins.callback import CallbackBase
+from multiprocessing.managers import DictProxy
 from ansible.playbook import Playbook
 from ansible.executor.stats import AggregateStats
 # from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_memory import CacheMemory
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
-    from_ts, dump, 
+    from_ts, dump, sentinel, 
 )
+from ansible.utils.multiprocessing import context as AnsibleContext
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
-
-# with concurrent.futures.ProcessPoolExecutor() as e:
-#     @functools.lru_cache
-#     def work(*args, **kwargs):
-#         return e.submit(slow_work, *args, **kwargs)
 
 DOCUMENTATION = '''
     name: play
@@ -36,23 +34,37 @@ class CallbackModule(CallbackBase):
     CALLBACK_TYPE = 'notification'
     CALLBACK_NAME = 'aybarsm.all.play'
     CALLBACK_NEEDS_ENABLED = True
+    # manager: t.Optional[SyncManager] = None
+    # storage: DictProxy[t.Any, t.Any]
 
     def __init__(self):
+        # global shared_manager, shared_storage
         super(CallbackModule, self).__init__()
+        sentinel().get_storage()
+        # self.storage = sentinel().get_storage()
+        
+        # if not shared_manager:
+        #     shared_manager = AnsibleContext.Manager()
+        
+        # if not shared_storage:
+        #     shared_storage = shared_manager.dict()
     
-    @staticmethod
-    def __dump_stage(stage: str) -> None:
-        dump({
-            'stage': stage,
-            'pid': str(os.getpid()),
-            'ppid': str(os.getpid()),
-        })
+    # @staticmethod
+    # def __dump_stage(stage: str) -> None:
+    #     dump({
+    #         'stage': stage,
+    #         'pid': str(os.getpid()),
+    #         'ppid': str(os.getpid()),
+    #     })
     
     # def v2_runner_on_start(self, host, task):
     #     self.__dump_stage('runner_on_start')
 
     def v2_playbook_on_start(self, playbook: Playbook):
-        cache = CacheMemory()
+        ok = 'ok'
+        # self.manager = AnsibleContext.Manager()
+        # self.manager.dict({})
+        # cache = CacheMemory()
         # self.__dump_stage('playbook_on_start')
         
         # os.environ["AYBARSM_ALL_PID"] = str(os.getpid())
@@ -63,7 +75,8 @@ class CallbackModule(CallbackBase):
         #     'plays': playbook.get_plays(),
         # })
 
-    # def v2_playbook_on_stats(self, stats: AggregateStats):
+    def v2_playbook_on_stats(self, stats: AggregateStats):
+            sentinel().manager.shutdown()
     #     ret = {
     #         'stage': 'stats',
     #         'pid': os.environ.get('AYBARSM_ALL_PID', 'N/A'),

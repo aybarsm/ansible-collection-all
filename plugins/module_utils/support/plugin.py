@@ -1,10 +1,13 @@
 ### BEGIN: Imports
 import typing as t
+from contextlib import contextmanager
+from multiprocessing.context import ForkContext
 from ansible.plugins.action import ActionBase
 from ansible.plugins.lookup import LookupBase
 from ansible.plugins.cache import BaseCacheModule
+from ansible.utils.multiprocessing import context as AnsibleContext
 from ansible.errors import AnsibleLookupError, AnsibleAction as AnsibleActionError
-from ansible_collections.aybarsm.all.plugins.module_utils._app.cache import Cache
+from ansible_collections.aybarsm.all.plugins.module_utils._app.cache_file import Cache
 from ansible_collections.aybarsm.all.plugins.module_utils.support.convert import Convert
 from ansible_collections.aybarsm.all.plugins.module_utils.support.validate import Validate
 from ansible_collections.aybarsm.all.plugins.module_utils.support.str import Str
@@ -247,3 +250,5 @@ class Plugin:
             raise RuntimeError(f'Cache [{store}] could not be resolved.')
     
         return ret
+    
+    
