@@ -17,5 +17,8 @@ class TestModule(object):
             'task_cmd_changed': Validate.task_cmd_changed,
             'task_cmd_failed': Validate.task_cmd_failed,
             'contains': Validate.contains,
+            'iterable': lambda data: isinstance(data, t.Iterable),
+            'mapping': lambda data: isinstance(data, t.Mapping),
+            'enumeratable': Validate.enumeratable,
             'bool': lambda data: data == True or data == False
         }

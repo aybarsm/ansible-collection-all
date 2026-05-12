@@ -1,15 +1,30 @@
 ### BEGIN: Imports
 import typing as t
-import datetime, re
+import datetime, re, copy
 from ansible_collections.aybarsm.all.plugins.module_utils._app.sentinel import Sentinel
 from ansible_collections.aybarsm.all.plugins.module_utils._app.methods import (
     pydash, filled, data_get, data_set, data_has, data_combine, data_keys, is_enumeratable, 
+    _str, 
 )
 ### END: Imports
 ### BEGIN: ImportManager
 ### END: ImportManager
 
 class Convert:
+    @staticmethod
+    def to_copied(data: t.Any) -> t.Any:
+        try:
+            return copy.deepcopy(data)
+        except Exception:
+            pass
+        
+        try:
+            return copy.copy(data)
+        except Exception:
+            pass
+        
+        return data
+    
     @staticmethod
     def to_text(data: t.Any, /, **kwargs) -> str:
         from ansible.module_utils.common.text.converters import to_text
@@ -535,3 +550,33 @@ class Convert:
     @staticmethod
     def to_type_name(data: t.Any) -> str:
         return data.__name__ if isinstance(data, type) else type(data).__name__
+
+    @staticmethod
+    def to_mysql_my_cnf_line(key: str, val: t.Any) -> str:
+        key = str(key).strip()
+
+        if val == True:
+            return f'{key} = ON'
+        elif val == False:
+            return f'{key} = OFF'
+        elif val == None:
+            return key
+        elif isinstance(val, str) and ',' in val:
+            val = _str().wrap(str(val), '"', '"')
+        elif not isinstance(val, int):
+            val = str(val)
+        
+        return f'{key} = {val}'
+
+    @staticmethod
+    def to_mysql_my_cnf(data: t.Mapping) -> dict:
+        ret: dict[str, list[str]] = {}
+
+        for section, entries in data.items():
+            section = str(section).strip().lower()
+            ret[section] = []
+
+            for key, val in entries.items():
+                ret[section].append(Convert.to_mysql_my_cnf_line(key, val))
+        
+        return ret

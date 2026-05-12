@@ -16,4 +16,6 @@ class FilterModule(object):
             'from_lua': Convert.from_lua,
             'to_toml': Convert.to_toml,
             'from_toml': Convert.from_toml,
+            'to_mysql_my_cnf_line': Convert.to_mysql_my_cnf_line,
+            'to_mysql_my_cnf': Convert.to_mysql_my_cnf,
         }

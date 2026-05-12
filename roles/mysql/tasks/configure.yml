@@ -1,0 +1,43 @@
+---
+- name: Configure Service Override
+  tags: always
+  vars:
+    __base: "{{ mysql__role.service.override | default({}, true) }}"
+  when:
+    - __base.content | default({}, true) is aybarsm.all.filled
+    - __base.template.src is aybarsm.all.filled
+    - __base.template.dest is aybarsm.all.filled
+  block:
+    - name: Ensure Service Override Directory Exists
+      ansible.builtin.include_role:
+        name: aybarsm.all.fs
+        tasks_from: file.yml
+      vars:
+        __combine:
+          src: "{{ omit }}"
+          dest: "{{ omit }}"
+          path: "{{ __base.template.dest | dirname }}"
+          recurse: true
+          state: directory
+          _module:
+            become: true
+        fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
+
+    - name: Deploy Service Override Template
+      ansible.builtin.include_role:
+        name: aybarsm.all.fs
+        tasks_from: template.yml
+      vars:
+        __combine:
+          _module:
+            become: true
+        fs__template: "{{ [__base.template] }}"
+  always:
+    - name: Reload Systemd Daemon
+      become: true
+      ansible.builtin.systemd_service:
+        daemon_reexec: true
+        daemon_reload: true
+      vars:
+        __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
+      when: __rel.changed

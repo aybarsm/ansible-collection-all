@@ -1,5 +1,5 @@
 ---
-- name: Populate Required Primary Facts
+- name: Populate Required Facts
   ansible.builtin.setup:
     filter: "{{ __req_facts }}"
   vars:
@@ -7,23 +7,19 @@
   when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
   tags: always
 
-- name: Populate Packages Facts
-  ansible.builtin.package_facts:
-    manager: auto
-  when: ansible_facts.packages is undefined
-  tags: always
-
-- name: Include OS Family Specific Deploy Tasks
+- name: Include Deploy Tasks
   ansible.builtin.include_tasks:
-    file: "deploy-{{ ansible_facts.os_family | lower }}.yml"
+    file: deploy.yml
   tags: mysql::deploy
 
 # - name: Debug
 #   ansible.builtin.debug:
 #     msg:
+#       my_cnf: "{{ mysql__role.cnf.content | aybarsm.all.to_mysql_my_cnf }}"
+#       my_cnf_resolved: "{{ lookup('template', 'templates/my.cnf.j2') | split('\n') }}"
 #       # mysql__role: "{{ mysql__role }}"
 #       # ansible_facts: "{{ ansible_facts }}"
-#       apt_packages: "{{ {'name': mysql__role.apt.packages} | aybarsm.all.to_lofs({'_module': {'become': true}}) | map('combine', {'_module': {'hebe': 'ok'}}, recursive=True) }}"
+#       # apt_packages: "{{ {'name': mysql__role.apt.packages} | aybarsm.all.to_lofs({'_module': {'become': true}}) | map('combine', {'_module': {'hebe': 'ok'}}, recursive=True) }}"
 #   tags: always
 
 # - name: Include Mysql Deploy Tasks
