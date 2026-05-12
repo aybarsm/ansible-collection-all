@@ -31,8 +31,6 @@ mysql__role_default:
         dest: /etc/apt/preferences.d/mysql
         owner: root
         group: root
-        _module:
-          become: true
     config:
       url: https://repo.mysql.com/mysql-apt-config.deb
   service:
@@ -43,10 +41,9 @@ mysql__role_default:
         dest: /etc/systemd/system/mysql.service.d/override.conf
         owner: root
         group: root
-        _module:
-          become: true
   cnf:
     content: ~
+    test: mysqld --validate-config
     template:
       src: templates/my.cnf.j2
       dest: /etc/mysql/my.cnf

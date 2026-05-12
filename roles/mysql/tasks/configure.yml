@@ -1,14 +1,54 @@
 ---
-- name: Configure Service Override
+# - name: Configure Service Override
+#   become: true
+#   tags: always
+#   vars:
+#     __base: "{{ mysql__role.service.override | default({}, true) }}"
+#   when:
+#     - __base.content | default({}, true) is aybarsm.all.filled
+#     - __base.template.src is aybarsm.all.filled
+#     - __base.template.dest is aybarsm.all.filled
+#   block:
+#     - name: Ensure Service Override Directory Exists
+#       ansible.builtin.include_role:
+#         name: aybarsm.all.fs
+#         tasks_from: file.yml
+#       vars:
+#         __combine:
+#           src: "{{ omit }}"
+#           dest: "{{ omit }}"
+#           path: "{{ __base.template.dest | dirname }}"
+#           recurse: true
+#           state: directory
+#         fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
+
+#     - name: Deploy Service Override Template
+#       ansible.builtin.include_role:
+#         name: aybarsm.all.fs
+#         tasks_from: template.yml
+#       vars:
+#         fs__template: "{{ [__base.template] }}"
+#   always:
+#     - name: Reload Systemd Daemon
+#       ansible.builtin.systemd_service:
+#         daemon_reexec: true
+#         daemon_reload: true
+#       vars:
+#         __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
+#       when: __rel.changed
+
+- name: Configure Cnf
+  become: true
   tags: always
   vars:
-    __base: "{{ mysql__role.service.override | default({}, true) }}"
+    __base: "{{ mysql__role.cnf | default({}, true) }}"
+    __validates: "{{ __base.test | default('') is aybarsm.all.filled }}"
   when:
     - __base.content | default({}, true) is aybarsm.all.filled
     - __base.template.src is aybarsm.all.filled
     - __base.template.dest is aybarsm.all.filled
   block:
-    - name: Ensure Service Override Directory Exists
+    - name: Ensure Cnf Directory Exists
       ansible.builtin.include_role:
         name: aybarsm.all.fs
         tasks_from: file.yml
@@ -19,25 +59,129 @@
           path: "{{ __base.template.dest | dirname }}"
           recurse: true
           state: directory
-          _module:
-            become: true
         fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
 
-    - name: Deploy Service Override Template
+    - name: Deploy Cnf Template
       ansible.builtin.include_role:
         name: aybarsm.all.fs
         tasks_from: template.yml
       vars:
         __combine:
-          _module:
-            become: true
-        fs__template: "{{ [__base.template] }}"
-  always:
-    - name: Reload Systemd Daemon
-      become: true
-      ansible.builtin.systemd_service:
-        daemon_reexec: true
-        daemon_reload: true
+          backup: "{{ true if __validates else __base.template.backup | default(omit, true) }}"
+        fs__template: "{{ [__base.template | combine(__combine, recursive=True)] }}"
+
+    - name: Validate Cnf
+      ansible.builtin.command:
+        cmd: "{{ __base.test }}"
       vars:
         __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
-      when: __rel.changed
+      when:
+        - __validates
+        - __rel.changed
+      register: mysql__configure_validate_cnf
+      changed_when: false
+      failed_when: false
+  always:
+    - name: Restore FS
+      become: true
+      tags: always
+      vars:
+        __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
+        __is_failed: "{{ __rel.changed and mysql__configure_validate_cnf is aybarsm.all.task_cmd_failed }}"
+        __has_backup: "{{ __rel.backup_file is defined }}"
+        __cleanup: "{{ __rel.backup_file if __has_backup else __base.template.dest }}"
+      when: __is_failed
+      block:
+        - name: Cnf Validation Failed
+          ansible.builtin.debug:
+            msg: "{{ mysql__configure_validate_cnf.stderr_lines }}"
+
+        - name: Retrieve Stats of Backup Cnf File
+          ansible.builtin.stat:
+            path: "{{ __rel.backup_file }}"
+          register: mysql__configure_stat_backup_cnf
+          when: __has_backup
+
+        - name: Restore Backup Cnf File
+          # noqa: risky-file-permissions
+          ansible.builtin.copy:
+            src: "{{ __rel.backup_file }}"
+            dest: "{{ __base.template.dest }}"
+            backup: false
+            remote_src: true
+            mode: preserve
+            owner: "{{ mysql__configure_stat_backup_cnf.stat.pw_name }}"
+            group: "{{ mysql__configure_stat_backup_cnf.stat.gr_name }}"
+            # owner: "{{ __rel.invocation.module_args.owner | default(omit, true) }}"
+            # group: "{{ __rel.invocation.module_args.group | default(omit, true) }}"
+          when: __has_backup
+
+        - name: Cleanup Invalid Cnf File
+          ansible.builtin.file:
+            path: "{{ __cleanup }}"
+            state: absent
+
+    - name: Debug - Execute FS Tasks
+      ansible.builtin.debug:
+        msg:
+          fs__exec_template: "{{ fs__exec_template }}"
+          __rel: "{{ __rel }}"
+          mysql__configure_validate_cnf: "{{ mysql__configure_validate_cnf }}"
+          is_rel_changed: "{{ __rel.changed }}"
+          is_invalid: "{{ mysql__configure_validate_cnf is aybarsm.all.task_cmd_failed }}"
+          should_remove: "{{ __rel.backup_file | default(__base.template.dest) }}"
+      vars:
+        __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
+
+
+
+
+
+    # - name: Reload Systemd Daemon
+    #   ansible.builtin.systemd_service:
+    #     daemon_reexec: true
+    #     daemon_reload: true
+    #   vars:
+    #     __rel: "{{ fs__exec_template.results | default([]) | selectattr('invocation.module_args.dest', 'eq', __base.template.dest) | first | default({'changed': false}) }}"
+    #   when: __rel.changed
+
+# - name: Deploy Cnf
+#   become: true
+#   tags: always
+#   vars:
+#     __base: "{{ mysql__role.cnf | default({}, true) }}"
+#   when:
+#     - __base.content | default({}, true) is aybarsm.all.filled
+#     - __base.template.src is aybarsm.all.filled
+#     - __base.template.dest is aybarsm.all.filled
+#   block:
+#     - name: Ensure Cnf Directory Exists
+#       ansible.builtin.include_role:
+#         name: aybarsm.all.fs
+#         tasks_from: file.yml
+#       vars:
+#         __combine:
+#           src: "{{ omit }}"
+#           dest: "{{ omit }}"
+#           path: "{{ __base.template.dest | dirname }}"
+#           recurse: true
+#           state: directory
+#           _module:
+#             become: true
+#         fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
+
+#     - name: Deploy Cnf Template
+#       ansible.builtin.include_role:
+#         name: aybarsm.all.fs
+#         tasks_from: template.yml
+#       vars:
+#         __combine:
+#           backup: true
+#           _module:
+#             become: true
+#         fs__template: "{{ [__base.template] }}"
+#   always:
+#     - name: Debug - Execute FS Tasks
+#       ansible.builtin.debug:
+#         msg:
+#           fs__exec_template: "{{ fs__exec_template | default('NA') }}"

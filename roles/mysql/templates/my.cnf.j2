@@ -1,3 +1,4 @@
+{{ ansible_managed | comment }}
 {%  for section, lines in (mysql__role.cnf.content | aybarsm.all.to_mysql_my_cnf).items() %}
 [{{ section | lower }}]
 {{ lines | sort | join('\n') }}
