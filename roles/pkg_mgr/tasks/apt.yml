@@ -1,0 +1,35 @@
+---
+- name: Run ansible.builtin.apt Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  become_user: "{{ item._module.become_user | default(omit, true) }}"
+  ansible.builtin.apt:
+    allow_change_held_packages: "{{ item.allow_change_held_packages | default(omit, true) }}"
+    allow_downgrade: "{{ item.allow_downgrade | default(omit, true) }}"
+    allow_unauthenticated: "{{ item.allow_unauthenticated | default(omit, true) }}"
+    auto_install_module_deps: "{{ item.auto_install_module_deps | default(omit, true) }}"
+    autoclean: "{{ item.autoclean | default(omit, true) }}"
+    autoremove: "{{ item.autoremove | default(omit, true) }}"
+    cache_valid_time: "{{ item.cache_valid_time | default(omit, true) }}"
+    clean: "{{ item.clean | default(omit, true) }}"
+    deb: "{{ item.deb | default(omit, true) }}"
+    default_release: "{{ item.default_release | default(omit, true) }}"
+    dpkg_options: "{{ item.dpkg_options | default(omit, true) }}"
+    fail_on_autoremove: "{{ item.fail_on_autoremove | default(omit, true) }}"
+    force: "{{ item.force | default(omit, true) }}"
+    force_apt_get: "{{ item.force_apt_get | default(omit, true) }}"
+    install_recommends: "{{ item.install_recommends | default(omit, true) }}"
+    lock_timeout: "{{ item.lock_timeout | default(omit, true) }}"
+    name: "{{ item.name | default(omit, true) }}"
+    only_upgrade: "{{ item.only_upgrade | default(omit, true) }}"
+    policy_rc_d: "{{ item.policy_rc_d | default(omit, true) }}"
+    purge: "{{ item.purge | default(omit, true) }}"
+    state: "{{ item.state | default(omit, true) }}"
+    update_cache: "{{ item.update_cache | default(omit, true) }}"
+    update_cache_retries: "{{ item.update_cache_retries | default(omit, true) }}"
+    update_cache_retry_max_delay: "{{ item.update_cache_retry_max_delay | default(omit, true) }}"
+    upgrade: "{{ item.upgrade | default(omit, true) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ pkg_mgr__apt }}"
+  when: pkg_mgr__apt | default([]) | length > 0
+  register: pkg_mgr__exec_apt_apt
+  tags: always

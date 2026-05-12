@@ -1,4 +1,54 @@
 ---
+mysql__role_cli: {}
+mysql__role_host: {}
+mysql__role_group: {}
+mysql__role_all: {}
+mysql__role_data: {}
+
+mysql__role_default:
+  defaults:
+    check_hostname: "{{ omit }}"
+    login_db: "{{ omit }}"
+    login_host: "{{ omit }}"
+    login_password: "{{ omit }}"
+    login_port: "{{ omit }}"
+    login_unix_socket: "{{ omit }}"
+    login_user: "{{ omit }}"
+    _module:
+      become: "{{ omit }}"
+      delegate_to: "{{ omit }}"
+      no_log: "{{ omit }}"
+  deploy:
+    fs_file: []
+    fs_copy: []
+    fs_template: []
+    query: []
+  apt:
+    packages: [mysql-server, python3-pymysql]
+    preference:
+      template:
+        src: templates/service.override.conf.j2
+        dest: /etc/apt/preferences.d/mysql
+        owner: root
+        group: root
+        _module:
+          become: true
+    config:
+      url: https://repo.mysql.com/mysql-apt-config.deb
+  service:
+    override:
+      content: ~
+      template:
+        src: templates/service.override.conf.j2
+        dest: /usr/local/lib/systemd/system/mysql.service.d/override.conf
+        owner: root
+        group: root
+        _module:
+          become: true
+  cnf:
+    template:
+      src: templates/my.cnf.j2
+      dest: /etc/mysql/my.cnf
 
 mysql__remote: false
 mysql__init_query: ~
@@ -13,3 +63,4 @@ mysql__apt_preference_path: /etc/apt/preferences.d/mysql
 mysql__apt_packages: [mysql-server, python3-pymysql]
 mysql__template_service_override: ~
 mysql__service_override_path: etc/systemd/system/mysql.service.d/override.conf
+

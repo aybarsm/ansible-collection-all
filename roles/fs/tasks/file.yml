@@ -23,7 +23,7 @@
     state: "{{ item.state | default(omit, true) }}"
     unsafe_writes: "{{ item.unsafe_writes | default(omit, true) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ fs__['file'] }}"
-  when: fs__['file'] | default([]) | length > 0
+  loop: "{{ fs__file }}"
+  when: fs__file | default([]) | length > 0
   register: fs__exec_file
   tags: always

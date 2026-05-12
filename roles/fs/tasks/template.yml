@@ -29,7 +29,7 @@
     variable_end_string: "{{ item.variable_end_string | default(omit, true) }}"
     variable_start_string: "{{ item.variable_start_string | default(omit, true) }}"
   delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
-  loop: "{{ fs__['template'] }}"
-  when: fs__['template'] | default([]) | length > 0
+  loop: "{{ fs__template }}"
+  when: fs__template | default([]) | length > 0
   register: fs__exec_template
   tags: always

@@ -1,0 +1,4 @@
+{% for section, lines in (mysql__role.service.override.content | default({})).items() %}
+[{{ section }}]
+{{ lines | join('\n') }}
+{% endfor %}

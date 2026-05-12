@@ -1,54 +1,83 @@
 ---
-- name: Include Mysql Deploy Tasks
-  ansible.builtin.include_tasks:
-    file: "deploy-{{ ansible_os_family | lower }}.yml"
-  tags: deploy
+- name: Populate Required Primary Facts
+  ansible.builtin.setup:
+    filter: "{{ __req_facts }}"
+  vars:
+    __req_facts: [architecture, os_family, distribution_release, system, pkg_mgr]
+  when: ansible_facts is not aybarsm.all.contains(*__req_facts, match='all', lookup='key')
+  tags: always
 
-- name: Include Mysql Info Tasks
-  ansible.builtin.include_tasks:
-    file: info.yml
-    apply:
-      tags: always
-  tags: info
+- name: Populate Packages Facts
+  ansible.builtin.package_facts:
+    manager: auto
+  when: ansible_facts.packages is undefined
+  tags: always
 
-- name: Include Mysql Query Tasks
+- name: Include OS Family Specific Deploy Tasks
   ansible.builtin.include_tasks:
-    file: query.yml
-    apply:
-      tags: always
-  tags: query
+    file: "deploy-{{ ansible_facts.os_family | lower }}.yml"
+  tags: mysql::deploy
 
-- name: Include Mysql Variable tasks
-  ansible.builtin.include_tasks:
-    file: variables.yml
-    apply:
-      tags: always
-  tags: variables
+# - name: Debug
+#   ansible.builtin.debug:
+#     msg:
+#       # mysql__role: "{{ mysql__role }}"
+#       # ansible_facts: "{{ ansible_facts }}"
+#       apt_packages: "{{ {'name': mysql__role.apt.packages} | aybarsm.all.to_lofs({'_module': {'become': true}}) | map('combine', {'_module': {'hebe': 'ok'}}, recursive=True) }}"
+#   tags: always
 
-- name: Include Mysql Replication tasks
-  ansible.builtin.include_tasks:
-    file: replication.yml
-    apply:
-      tags: always
-  tags: replication
+# - name: Include Mysql Deploy Tasks
+#   ansible.builtin.include_tasks:
+#     file: deploy.yml
+#   tags: mysql::deploy
 
-- name: Include Mysql Db Tasks
-  ansible.builtin.include_tasks:
-    file: db.yml
-    apply:
-      tags: always
-  tags: db
 
-- name: Include Mysql Role tasks
-  ansible.builtin.include_tasks:
-    file: role.yml
-    apply:
-      tags: always
-  tags: role
 
-- name: Include Mysql User tasks
-  ansible.builtin.include_tasks:
-    file: user.yml
-    apply:
-      tags: always
-  tags: user
+# - name: Include Mysql Info Tasks
+#   ansible.builtin.include_tasks:
+#     file: info.yml
+#     apply:
+#       tags: always
+#   tags: info
+
+# - name: Include Mysql Query Tasks
+#   ansible.builtin.include_tasks:
+#     file: query.yml
+#     apply:
+#       tags: always
+#   tags: query
+
+# - name: Include Mysql Variable tasks
+#   ansible.builtin.include_tasks:
+#     file: variables.yml
+#     apply:
+#       tags: always
+#   tags: variables
+
+# - name: Include Mysql Replication tasks
+#   ansible.builtin.include_tasks:
+#     file: replication.yml
+#     apply:
+#       tags: always
+#   tags: replication
+
+# - name: Include Mysql Db Tasks
+#   ansible.builtin.include_tasks:
+#     file: db.yml
+#     apply:
+#       tags: always
+#   tags: db
+
+# - name: Include Mysql Role tasks
+#   ansible.builtin.include_tasks:
+#     file: role.yml
+#     apply:
+#       tags: always
+#   tags: role
+
+# - name: Include Mysql User tasks
+#   ansible.builtin.include_tasks:
+#     file: user.yml
+#     apply:
+#       tags: always
+#   tags: user

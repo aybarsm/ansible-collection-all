@@ -1,137 +1,148 @@
 ---
-- name: Configure Mysql Repo Preferences
-  become: true
-  ansible.builtin.copy:
-    dest: "{{ mysql__apt_preference_path }}"
-    content: "{{ mysql__apt_preference }}" 
-  when:
-    - mysql__apt_preference | default('', true) is aybarsm.utils.filled
-    - mysql__apt_preference_path | default('', true) is aybarsm.utils.filled
-  tags: always
+# - name: Download APT Config
+#   become: true
+#   ansible.builtin.get_url:
+#     force: true
+#     url: "{{ mysql__role.apt.config.url }}"
+#     dest: /tmp/mysql-apt-config.deb
+#     mode: '0555'
+#   when: ansible_facts.packages['mysql-apt-config'] is undefined
+#   register: mysql__deploy_download_apt_config
+#   tags: always
 
-- name: Configure Mysql Repo and Packages
-  become: true
-  ansible.builtin.apt:
-    deb: "{{ item.deb | default(omit) }}"
-    name: "{{ item.name | default(omit) }}"
-    update_cache: true
-    state: present
-  loop:
-    - deb: "{{ mysql__apt_repo_deb_url }}"
-    - name: "{{ mysql__apt_packages }}"
-  tags: always
-
-- name: Create Mysql Service Override Directory
-  become: true
-  ansible.builtin.file:
-    path: "{{ mysql__service_override_path | dirname }}"
-    state: directory
-    recurse: true
-  when:
-    - mysql__template_service_override | default('', true) is aybarsm.utils.filled
-    - mysql__service_override_path | default('', true) is aybarsm.utils.filled
-  tags: always
-
-- name: Configure Mysql Service Override
-  become: true
-  ansible.builtin.copy:
-    src: "{{ mysql__template_service_override }}"
-    dest: "{{ mysql__service_override_path }}" 
-  register: mysql__exec_deploy_service_override
-  when:
-    - mysql__template_service_override | default('', true) is aybarsm.utils.filled
-    - mysql__service_override_path | default('', true) is aybarsm.utils.filled
-  tags: always
-
-- name: Reload Systemd Service Daemon and Restart Mysql Service
-  become: true
-  ansible.builtin.systemd_service:
-    daemon_reexec: true
-    daemon_reload: true
-    name: "{{ mysql__service_name | default('mysql.service', true) }}"
-    state: restarted
-    enabled: true
-  when: mysql__exec_deploy_service_override is changed
-  tags: always
-
-- name: Set MySQL IC Facts
-  ansible.builtin.set_fact:
-    mysql__init_query: "{{ mysql__ic.init.query | default((mysql__init_query | default([]))) }}"
-    mysql__init_user: "{{ ({'host': ((mysql__ic_ips | difference(['localhost', '127.0.0.1', '::1']) + ['localhost', '127.0.0.1', '::1']) | sort)} | aybarsm.utils.to_lofs(mysql__ic.init.user)) if mysql__ic.init.user | default({}, true) is aybarsm.utils.filled else (mysql__init_user | default([])) }}"
-  when: __mysql__is_ic
-  tags: always
-
-- name: Include Mysql Init Query Tasks
-  ansible.builtin.include_tasks:
-    file: query.yml
-    apply:
-      tags: always
-  vars:
-    mysql__login_unix_socket: /var/run/mysqld/mysqld.sock
-    mysql__login_user: root
-    mysql__become: true
-    mysql__login_host: ~
-    mysql__delegate_to: ~
-    mysql__login_password: ~
-    mysql__login_db: ~
-    mysql__query: "{{ mysql__init_query }}"
-  when: mysql__init_query | default('', true) is aybarsm.utils.filled
-  tags: always
-
-- name: Include Mysql Init User Tasks  
-  ansible.builtin.include_tasks:
-    file: user.yml
-    apply:
-      tags: always
-  vars:
-    mysql__login_unix_socket: /var/run/mysqld/mysqld.sock
-    mysql__login_user: root
-    mysql__become: true
-    mysql__login_host: ~
-    mysql__delegate_to: ~
-    mysql__login_password: ~
-    mysql__login_db: ~
-    mysql__user: "{{ mysql__init_user }}"
-  when: mysql__init_user | default('', true) is aybarsm.utils.filled
-  tags: always
-
-# - name: Include Mysql Init User Tasks
-#   ansible.builtin.include_tasks:
-#     file: user.yml
-#     apply:
-#       tags: always
+# - name: Deploy APT Preference Template
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: template.yml
 #   vars:
-#     mysql__user:
-#       - login_host: localhost
-#         login_user: root
-#         login_unix_socket: /var/run/mysqld/mysqld.sock
-#         name: root
-#         password_expire: never
-#         state: present
-#         column_case_sensitive: true
-#         plugin: caching_sha2_password
-#         plugin_auth_string: "{{ _s_mysql_defaults_init_pw }}"
-#         host: '%'
-#         priv: '*.*:ALL,GRANT'
-#       - login_host: localhost
-#         login_user: root
-#         login_unix_socket: /var/run/mysqld/mysqld.sock
-#         name: root
-#         state: absent
-#         host: 'localhost'
+#     fs__template: "{{ [mysql__role.apt.preference.template | combine({'_module': {'become': true}}, recursive=True)] }}"
+#   when:
+#     - mysql__role.apt.preference.template.src is aybarsm.all.filled
+#     - mysql__role.apt.preference.template.dest is aybarsm.all.filled
 #   tags: always
-#   when: mysql__root_password is not none
 
-# - name: Uninstall Python Tools
+# - name: Install APT Config
+#   become: true
 #   ansible.builtin.apt:
-#     name: python3-mysqldb
-#     state: absent
-#     purge: true
-#     autoremove: true
-#   when: mysql__root_password is not none or mysql__init_query is not none
+#     deb: "{{ mysql__deploy_download_apt_config.dest }}"
+#     state: present
+#     update_cache: true
+#   environment:
+#     DEBIAN_FRONTEND: noninteractive
+#   when: mysql__deploy_download_apt_config.dest is defined
+#   register: mysql__deploy_install_apt_config
 #   tags: always
 
-# - name: Restart Mysql
-#   ansible.builtin.service:
-#     name: mysql
-#     state: restart
+# - name: Stop Service Before Installation
+#   become: true
+#   ansible.builtin.systemd_service:
+#     name: mysql.service
+#     state: stopped
+#   failed_when: false
+#   tags: always
+
+# - name: Install APT Packages
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.pkg_mgr
+#     tasks_from: apt.yml
+#   vars:
+#     pkg_mgr__apt: "{{ {'name': mysql__role.apt.packages} | aybarsm.all.to_lofs({'update_cache': true, '_module': {'become': true}}) }}"
+#   tags: always
+
+- name: Deploy Service Override
+  tags: always
+  vars:
+    override: "{{ mysql__role.service.override | default({}, true) | combine({'_module': {'become': true}}, recursive=True) }}"
+  when:
+    - override.content | default({}, true) is aybarsm.all.filled
+    - override.template.src is aybarsm.all.filled
+    - override.template.dest is aybarsm.all.filled
+  block:
+    - name: Deploy Service Override Directory
+      ansible.builtin.include_role:
+        name: aybarsm.all.fs
+        tasks_from: file.yml
+      vars:
+        __combine:
+          src: "{{ omit }}"
+          dest: "{{ omit }}"
+          path: "{{ override.template.dest | dirname }}"
+          recurse: true
+          state: directory
+        fs__file: "{{ [override.template | combine({'src': omit, 'dest': omit, 'path': (override.template.dest | dirname), 'recurse': true, 'state': 'directory'}, recursive=True)] }}"
+
+    - name: Deploy Service Override Template
+      ansible.builtin.include_role:
+        name: aybarsm.all.fs
+        tasks_from: template.yml
+      vars:
+        fs__template: "{{ [override.template] }}"
+      register: mysql__deploy_template_service_override
+  always:
+    - name: Debug
+      ansible.builtin.debug:
+        msg:
+          mysql__deploy_template_service_override: "{{ mysql__deploy_template_service_override | default('NA') }}"
+      tags: always
+
+# - name: Deploy Service Override Directory
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: file.yml
+#   vars:
+#     fs__template: "{{ [mysql__role.service.override.template | combine({'_module': {'become': true}}, recursive=True)] }}"
+#   when:
+#     - mysql__role.service.override.content | default({}, true) is aybarsm.all.filled
+#     - mysql__role.service.override.template.src is aybarsm.all.filled
+#     - mysql__role.service.override.template.dest is aybarsm.all.filled
+#   tags: always
+
+# - name: Deploy Service Override Template
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: template.yml
+#   vars:
+#     fs__template: "{{ [mysql__role.service.override.template | combine({'_module': {'become': true}}, recursive=True)] }}"
+#   when:
+#     - mysql__role.service.override.content | default({}, true) is aybarsm.all.filled
+#     - mysql__role.service.override.template.src is aybarsm.all.filled
+#     - mysql__role.service.override.template.dest is aybarsm.all.filled
+#   tags: always
+
+# - name: Install FS File Tasks
+#   become: true
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: file.yml
+#   vars:
+#     fs__file: "{{ mysql__role.deploy.fs_file | map('combine', {'_module': {'become': true}}, recursive=True) }}"
+#   when: mysql__role.deploy.fs_file | length > 0
+#   tags: always
+
+# - name: Install FS Copy Tasks
+#   become: true
+#   ansible.builtin.include_role:
+#     name: aybarsm.all.fs
+#     tasks_from: copy.yml
+#   vars:
+#     fs__file: "{{ mysql__role.deploy.fs_file }}"
+#   when: mysql__role.deploy.fs_file | length > 0
+#   tags: always
+
+- name: Debug
+  ansible.builtin.debug:
+    msg:
+      # mysql__deploy_download_apt_config: "{{ mysql__deploy_download_apt_config }}"
+      # mysql__deploy_stat_apt_list: "{{ mysql__deploy_stat_apt_list }}"
+      # mysql__deploy_install_apt_config: "{{ mysql__deploy_install_apt_config }}"
+      # fs__file: "{{ [override.template | combine({'src': omit, 'dest': omit, 'path': (override.template.dest | dirname), 'recurse': true, 'state': 'directory'}, recursive=True)] }}"
+      fs__file: "{{ [override.template | combine(__combine, recursive=True)] }}"
+  vars:
+    __combine:
+      src: "{{ omit }}"
+      dest: "{{ omit }}"
+      path: "{{ override.template.dest | dirname }}"
+      recurse: true
+      state: directory
+    override: "{{ mysql__role.service.override | default({}, true) | combine({'_module': {'become': true}}, recursive=True) }}"
+  tags: always
