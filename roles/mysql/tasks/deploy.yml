@@ -1,173 +1,24 @@
 ---
-# - name: Populate Packages Facts
-#   ansible.builtin.package_facts:
-#     manager: auto
-#   when: ansible_facts.packages is undefined
-#   tags: always
+- name: Populate Packages Facts
+  ansible.builtin.package_facts:
+    manager: auto
+  when: ansible_facts.packages is undefined
+  tags: always
 
-# - name: Stop Service Before Package Installation
-#   become: true
-#   ansible.builtin.systemd_service:
-#     name: mysql.service
-#     state: stopped
-#   failed_when: false
-#   tags: always
+- name: Stop Service Before Package Installation
+  become: true
+  ansible.builtin.systemd_service:
+    name: mysql.service
+    state: stopped
+  failed_when: false
+  tags: always
 
-# - name: Include OS Family Specific Deployment Tasks
-#   ansible.builtin.include_tasks:
-#     file: "deploy-{{ ansible_facts.os_family | lower }}.yml"
-#   tags: always
+- name: Include OS Family Specific Deployment Tasks
+  ansible.builtin.include_tasks:
+    file: "deploy-{{ ansible_facts.os_family | lower }}.yml"
+  tags: always
 
 - name: Include Configure Tasks
   ansible.builtin.include_tasks:
     file: configure.yml
   tags: always
-
-# - name: Deploy Cnf
-#   tags: always
-#   vars:
-#     __base: "{{ mysql__role.cnf | default({}, true) }}"
-#   when:
-#     - __base.content | default({}, true) is aybarsm.all.filled
-#     - __base.template.src is aybarsm.all.filled
-#     - __base.template.dest is aybarsm.all.filled
-#   block:
-#     - name: Ensure Cnf Directory Exists
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: file.yml
-#       vars:
-#         __combine:
-#           src: "{{ omit }}"
-#           dest: "{{ omit }}"
-#           path: "{{ __base.template.dest | dirname }}"
-#           recurse: true
-#           state: directory
-#           _module:
-#             become: true
-#         fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
-
-#     - name: Deploy Cnf Template
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: template.yml
-#       vars:
-#         __combine:
-#           backup: true
-#           _module:
-#             become: true
-#         fs__template: "{{ [__base.template] }}"
-
-#   always:
-#     - name: Debug - Execute FS Tasks
-#       ansible.builtin.debug:
-#         msg:
-#           fs__exec_template: "{{ fs__exec_template | default('NA') }}"
-
-# - name: Deploy Cnf
-#   tags: always
-#   vars:
-#     __combine:
-#       _module:
-#         become: true
-#     __base: "{{ mysql__role.cnf | default({}, true) | combine(__combine, recursive=True) }}"
-#   when:
-#     - __base.content | default({}, true) is aybarsm.all.filled
-#     - __base.template.src is aybarsm.all.filled
-#     - __base.template.dest is aybarsm.all.filled
-#   block:
-#     - name: Deploy Cnf Directory
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: file.yml
-#       vars:
-#         __combine:
-#           src: "{{ omit }}"
-#           dest: "{{ omit }}"
-#           path: "{{ __base.template.dest | dirname }}"
-#           recurse: true
-#           state: directory
-#         fs__file: "{{ [__base.template | combine(__combine, recursive=True)] }}"
-
-#     - name: Deploy Cnf Template
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: template.yml
-#       vars:
-#         __combine:
-#           backup: true
-#         fs__template: "{{ [__base.template | combine(__combine, recursive=True)] }}"
-#   always:
-#     - name: Debug - Execute FS Tasks
-#       ansible.builtin.debug:
-#         msg:
-#           fs__exec_template: "{{ fs__exec_template | default('NA') }}"
-
-# - name: Execute FS Tasks
-#   tags: always
-#   vars:
-#     __combine:
-#       _module:
-#         become: true
-#     fs__file: "{{ mysql__role.deploy.fs_file | map('combine', __combine, recursive=True) }}"
-#     fs__copy: "{{ mysql__role.deploy.fs_copy | map('combine', __combine, recursive=True) }}"
-#     fs__template: "{{ mysql__role.deploy.fs_template | map('combine', __combine, recursive=True) }}"
-#   when: fs__file + fs__copy + fs__template | length > 0
-#   block:
-#     - name: Execute FS File Tasks
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: file.yml
-
-#     - name: Execute FS Copy Tasks
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: copy.yml
-
-#     - name: Execute FS Template Tasks
-#       ansible.builtin.include_role:
-#         name: aybarsm.all.fs
-#         tasks_from: template.yml
-#   always:
-#     - name: Debug - Execute FS Tasks
-#       ansible.builtin.debug:
-#         msg:
-#           fs__file: "{{ fs__file }}"
-#           fs__copy: "{{ fs__copy }}"
-#           fs__template: "{{ fs__template }}"
-
-# - name: Execute FS File Tasks
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.fs
-#     tasks_from: file.yml
-#   vars:
-#     __combine:
-#       _module:
-#         become: true
-#     fs__file: "{{ mysql__role.deploy.fs_file | map('combine', __combine, recursive=True) }}"
-#   when: mysql__role.deploy.fs_file | length > 0
-#   tags: always
-
-# - name: Execute FS Copy Tasks
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.fs
-#     tasks_from: copy.yml
-#   vars:
-#     __combine:
-#       _module:
-#         become: true
-#     fs__copy: "{{ mysql__role.deploy.fs_copy | map('combine', __combine, recursive=True) }}"
-#   when: mysql__role.deploy.fs_copy | length > 0
-#   tags: always
-
-# - name: Execute FS Template Tasks
-#   ansible.builtin.include_role:
-#     name: aybarsm.all.fs
-#     tasks_from: template.yml
-#   vars:
-#     __combine:
-#       _module:
-#         become: true
-#     fs__template: "{{ mysql__role.deploy.fs_template | map('combine', __combine, recursive=True) }}"
-#   when: mysql__role.deploy.fs_template | length > 0
-#   tags: always

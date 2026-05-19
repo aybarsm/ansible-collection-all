@@ -1,0 +1,21 @@
+---
+- name: Run containers.podman.podman_quadlet Module
+  become: "{{ item._module.become | default(omit, true) }}"
+  become_user: "{{ item._module.become_user | default(omit, true) }}"
+  containers.podman.podman_quadlet:
+    all: "{{ item.all | default(omit, true) }}"
+    cmd_args: "{{ item.cmd_args | default(omit, true) }}"
+    debug: "{{ item.debug | default(omit, true) }}"
+    executable: "{{ item.executable | default(omit, true) }}"
+    files: "{{ item.files | default(omit, true) }}"
+    force: "{{ item.force | default(omit, true) }}"
+    name: "{{ item.name | default(omit, true) }}"
+    quadlet_dir: "{{ item.quadlet_dir | default(omit, true) }}"
+    reload_systemd: "{{ item.reload_systemd | default(omit, true) }}"
+    src: "{{ item.src | default(omit, true) }}"
+    state: "{{ item.state | default(omit, true) }}"
+  delegate_to: "{{ item._module.delegate_to | default(omit, true) }}"
+  loop: "{{ podman__quadlet }}"
+  when: podman__quadlet | default([]) | length > 0
+  register: podman__exec_quadlet
+  tags: always

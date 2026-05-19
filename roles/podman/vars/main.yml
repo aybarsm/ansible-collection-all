@@ -1,1 +1,2 @@
 ---
+podman__podlet: "{{ podman__podlet_default | combine((podman__podlet_data | default({})), (podman__podlet_all | default({})), (podman__podlet_group | default({})), (podman__podlet_host | default({})), (podman__podlet_cli | default({})), recursive=true) }}"
